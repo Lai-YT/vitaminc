@@ -45,8 +45,8 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
   // clang-format off
   cmd_options.custom_help("[options] file");
   cmd_options.add_options()
+      ("d, dump", "Dump the abstract syntax tree without code generation", cxxopts::value<bool>()->default_value("false"))
       ("o, output", "Write output to <file>", cxxopts::value<std::string>()->default_value("a.out"), "<file>")
-      ("d, dump", "Dump the abstract syntax tree", cxxopts::value<bool>()->default_value("false"))
       ("t, target", "Specify target IR", cxxopts::value<std::string>()->default_value("qbe"), "[qbe|llvm]")
       ("h, help", "Display available options")
       ;
@@ -101,6 +101,7 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
     AstDumper ast_dumper{Indenter{' ', Indenter::SizePerLevel{2},
                                   Indenter::MaxLevel{max_level}}};
     trans_unit->Accept(ast_dumper);
+    return 0;
   }
 
   auto input_basename = input_path.stem().string();
