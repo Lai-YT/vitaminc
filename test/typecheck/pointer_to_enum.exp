@@ -1,7 +1,7 @@
 TransUnitNode <1:1>
   ExternDeclNode <1:1>
     DeclStmtNode <1:1>
-      EnumDeclNode <1:6> Bool
+      EnumDeclNode <1:6> enum Bool
         EnumConstDeclNode <2:3> TRUE: int
           IntConstExprNode <2:10> 0: int
         EnumConstDeclNode <3:3> FALSE: int
@@ -25,7 +25,7 @@ TransUnitNode <1:1>
             IdExprNode <10:9> TRUE: enum Bool
               IntConstExprNode <10:9> 0: int
         DeclStmtNode <12:3>
-          EnumDeclNode <12:7> (unnamed)
+          EnumDeclNode <12:7> enum (unnamed)
             EnumConstDeclNode <13:5> CIRCLE: int
               IntConstExprNode <13:14> 0: int
             EnumConstDeclNode <14:5> SQUARE: int

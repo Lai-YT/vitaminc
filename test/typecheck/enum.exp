@@ -1,7 +1,7 @@
 TransUnitNode <1:1>
   ExternDeclNode <1:1>
     DeclStmtNode <1:1>
-      EnumDeclNode <1:5> (unnamed)
+      EnumDeclNode <1:5> enum (unnamed)
         EnumConstDeclNode <2:3> FALSE: int
         EnumConstDeclNode <3:3> TRUE: int
   ExternDeclNode <6:1>
@@ -12,7 +12,7 @@ TransUnitNode <1:1>
             IdExprNode <7:11> TRUE: enum (unnamed)
               IntConstExprNode <7:11> 1: int
         DeclStmtNode <9:3>
-          EnumDeclNode <9:8> Color
+          EnumDeclNode <9:8> enum Color
             EnumConstDeclNode <10:5> RED: int
             EnumConstDeclNode <11:5> GREEN: int
               IntConstExprNode <11:13> 2: int
@@ -29,7 +29,7 @@ TransUnitNode <1:1>
           VarDeclNode <18:7> c: int
             IdExprNode <18:11> b: enum Color
         DeclStmtNode <22:3>
-          EnumDeclNode <22:7> (unnamed)
+          EnumDeclNode <22:7> enum (unnamed)
             EnumConstDeclNode <23:5> MONDAY: int
               IntConstExprNode <23:14> 1: int
             EnumConstDeclNode <24:5> TUESDAY: int

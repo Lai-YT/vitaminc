@@ -10,7 +10,7 @@ TransUnitNode <1:1>
             FieldNode <6:9> circle: int
             FieldNode <7:9> triangle: int
         DeclStmtNode <10:3>
-          RecordDeclNode <10:8> union definition
+          RecordDeclNode <10:8> union (unnamed) definition
             FieldNode <11:9> a: int
             FieldNode <12:9> b: int
             FieldNode <13:9> c: int
