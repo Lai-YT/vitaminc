@@ -1,9 +1,12 @@
 #ifndef TYPE_CHECKER_HPP_
 #define TYPE_CHECKER_HPP_
 
+#include <memory>
+
 #include "ast/ast.hpp"
 #include "ast/visitor.hpp"
 #include "support/scope.hpp"
+#include "support/type.hpp"
 
 /// @brief A modifying pass; resolves the type of expressions.
 class TypeChecker : public ModifyingVisitor {
