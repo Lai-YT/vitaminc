@@ -1,0 +1,35 @@
+TransUnitNode <1:1>
+  ExternDeclNode <1:1>
+    DeclStmtNode <1:1>
+      EnumDeclNode <1:6> Bool
+        EnumConstDeclNode <2:3> TRUE: int
+          IntConstExprNode <2:10> 0: int
+        EnumConstDeclNode <3:3> FALSE: int
+          IntConstExprNode <3:11> 1: int
+  ExternDeclNode <6:1>
+    FuncDefNode <6:5> main: int ()
+      CompoundStmtNode <6:12>
+        DeclStmtNode <7:3>
+          VarDeclNode <7:13> b: enum Bool
+        DeclStmtNode <8:3>
+          VarDeclNode <8:14> bp: enum Bool*
+        ExprStmtNode <9:3>
+          SimpleAssignmentExprNode <9:6> enum Bool*
+            IdExprNode <9:3> bp: enum Bool*
+            UnaryExprNode <9:8> enum Bool* &
+              IdExprNode <9:9> b: enum Bool
+        ExprStmtNode <10:3>
+          SimpleAssignmentExprNode <10:7> enum Bool
+            UnaryExprNode <10:3> enum Bool *
+              IdExprNode <10:4> bp: enum Bool*
+            IdExprNode <10:9> TRUE: enum Bool
+              IntConstExprNode <10:9> 0: int
+        DeclStmtNode <12:3>
+          EnumDeclNode <12:7> (unnamed)
+            EnumConstDeclNode <13:5> CIRCLE: int
+              IntConstExprNode <13:14> 0: int
+            EnumConstDeclNode <14:5> SQUARE: int
+              IntConstExprNode <14:14> 1: int
+          VarDeclNode <15:6> p: enum (unnamed)*
+        ReturnStmtNode <17:3>
+          IntConstExprNode <17:10> 0: int

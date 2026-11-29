@@ -48,6 +48,55 @@ auto
 
 }  // namespace
 
+std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
+  if (type.IsPrim()) {
+    return type.Clone();
+  }
+
+  // Lookup the definition.
+  // NOTE: unnamed types should always be defined at appearance; no resolution
+  // required.
+
+  if (const auto* enum_type = dynamic_cast<const EnumType*>(&type)) {
+    if (enum_type->id().empty()) {
+      return enum_type->Clone();
+    }
+    return env_.LookUpType(enum_type->id())->type->Clone();
+  }
+
+  if (const auto* record_type = dynamic_cast<const RecordType*>(&type)) {
+    if (record_type->id().empty()) {
+      return record_type->Clone();
+    }
+    return env_.LookUpType(record_type->id())->type->Clone();
+  }
+
+  // Resolve recursively.
+
+  if (const auto* ptr_type = dynamic_cast<const PtrType*>(&type)) {
+    return std::make_unique<PtrType>(ResolveType_(ptr_type->base_type()));
+  }
+
+  if (const auto* arr_type = dynamic_cast<const ArrType*>(&type)) {
+    return std::make_unique<ArrType>(ResolveType_(arr_type->element_type()),
+                                     arr_type->len());
+  }
+
+  if (const auto* func_type = dynamic_cast<const FuncType*>(&type)) {
+    auto ret_type = ResolveType_(func_type->return_type());
+    auto param_types = std::vector<std::unique_ptr<Type>>{};
+    param_types.reserve(func_type->param_types().size());
+
+    for (auto& param_type : func_type->param_types()) {
+      param_types.push_back(ResolveType_(*param_type));
+    }
+    return std::make_unique<FuncType>(
+        std::move(ret_type), std::move(param_types), func_type->IsVariadic());
+  }
+
+  assert(false);
+}
+
 void TypeChecker::Visit(DeclStmtNode& decl_stmt) {
   for (auto& decl : decl_stmt.decls) {
     decl->Accept(*this);
@@ -55,6 +104,8 @@ void TypeChecker::Visit(DeclStmtNode& decl_stmt) {
 }
 
 void TypeChecker::Visit(VarDeclNode& decl) {
+  decl.type = ResolveType_(*decl.type);
+
   if (decl.init) {
     if (env_.CurrentScopeKind() == ScopeKind::kFile) {
       decl.init->is_global = true;
@@ -81,6 +132,8 @@ void TypeChecker::Visit(VarDeclNode& decl) {
 }
 
 void TypeChecker::Visit(ArrDeclNode& arr_decl) {
+  arr_decl.type = ResolveType_(*arr_decl.type);
+
   if (env_.ProbeSymbol(arr_decl.id)) {
     // TODO: redefinition of 'id'
   } else {
@@ -134,29 +187,11 @@ void TypeChecker::Visit(FieldNode& field) {
 void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
   if (env_.ProbeSymbol(record_var_decl.id)) {
     // TODO: redefinition of 'id'
+    assert(false);
   } else {
-    // NOTE: record_var_decl doesn't know its own type, it needs to look up in
-    // the type table to update its type.
-    // struct birth { // RecordDeclNode -> stores type entry in type table
-    //   int date;
-    // };
-    //
-    // struct birth bd1 { .date = 1 }; // RecordVarDeclNode -> search type entry
-    // to update its type.
-    // record_type_id is "birth" in the above example.
-    std::unique_ptr<Type> record_type = nullptr;
-    if (auto record_type_id =
-            dynamic_cast<RecordType&>(*record_var_decl.type).id();
-        !record_type_id.empty()) {
-      record_type = env_.LookUpType(record_type_id)->type->Clone();
-    } else {
-      // NOTE: unnamed types should always be defined at appearance; no
-      // resolution required.
-      record_type = record_var_decl.type->Clone();
-    }
-    auto symbol =
-        std::make_unique<SymbolEntry>(record_var_decl.id, record_type->Clone());
-
+    record_var_decl.type = ResolveType_(*record_var_decl.type);
+    auto symbol = std::make_unique<SymbolEntry>(record_var_decl.id,
+                                                record_var_decl.type->Clone());
     // TODO: type check between fields and initialized members.
     for (auto& init : record_var_decl.inits) {
       init->Accept(*this);
@@ -169,8 +204,6 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
       record_var_decl.is_global = true;
       id_is_global[record_var_decl.id] = true;
     }
-
-    record_var_decl.type = record_type->Clone();
   }
 }
 
@@ -211,13 +244,15 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
 }
 
 void TypeChecker::Visit(FuncDeclNode& func_decl) {
-  if (auto symbol = env_.ProbeSymbol(func_decl.id); symbol) {
+  if (auto symbol = env_.ProbeSymbol(func_decl.id)) {
     if (!func_decl.type->IsEqual(*symbol->type)) {
       // TODO: conflicting types
       assert(false);
     }
     return;
   }
+
+  func_decl.type = ResolveType_(*func_decl.type);
 
   env_.PushScope(ScopeKind::kParam);
   for (auto& parameter : func_decl.parameters) {
@@ -265,6 +300,8 @@ void TypeChecker::Visit(FuncDefNode& func_def) {
       symbol && symbol->is_function_definition) {
     // TODO: redefinition of function
   }
+
+  func_def.type = ResolveType_(*func_def.type);
 
   env_.PushScope(ScopeKind::kFunc);
   // NOTE: This block scope will be merged with the function body. Don't pop it.
@@ -612,16 +649,26 @@ void TypeChecker::Visit(PostfixArithExprNode& postfix_expr) {
 
 void TypeChecker::Visit(RecordMemExprNode& mem_expr) {
   mem_expr.expr->Accept(*this);
-  if (auto* record_type =
-          dynamic_cast<RecordType*>((mem_expr.expr->type).get())) {
-    if (record_type->IsMember(mem_expr.id)) {
-      mem_expr.type = record_type->MemberType(mem_expr.id).Clone();
-    } else {
-      assert(false);
-      // TODO: Throw error if mem_expr.id is not a symbol's member.
-    }
+  const RecordType* record_type = nullptr;
+  if (mem_expr.op == PostfixOperator::kArrow) {
+    // Should be a pointer to record.
+    auto* ptr_type = dynamic_cast<PtrType*>(mem_expr.expr->type.get());
+    assert(ptr_type);
+    record_type = dynamic_cast<const RecordType*>(&ptr_type->base_type());
+  } else if (mem_expr.op == PostfixOperator::kDot) {
+    record_type = dynamic_cast<const RecordType*>(mem_expr.expr->type.get());
   } else {
+    assert(false);
+  }
+  if (!record_type) {
     // TODO: Throw error since symbol is not struct nor union type.
+    assert(false);
+  }
+  if (record_type->IsMember(mem_expr.id)) {
+    mem_expr.type = record_type->MemberType(mem_expr.id).Clone();
+  } else {
+    assert(false);
+    // TODO: Throw error if mem_expr.id is not a symbol's member.
   }
 }
 

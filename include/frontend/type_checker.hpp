@@ -58,6 +58,10 @@ class TypeChecker : public ModifyingVisitor {
 
   /// @brief Installs the built-in functions into the environment.
   void InstallBuiltins_(ScopeStack&);
+
+  /// @brief Reconstruct a type while resolving named type references using
+  /// definitions in the current scope.
+  std::unique_ptr<Type> ResolveType_(const Type&);
 };
 
 #endif  // TYPE_CHECKER_HPP_
