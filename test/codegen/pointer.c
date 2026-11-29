@@ -1,3 +1,5 @@
+int *global_ptr;
+
 int main() {
   int a = 10;
   int *b = &a, *c;
@@ -21,6 +23,11 @@ int main() {
   int y = 2;
   int z = *&x + *&y;
   __builtin_print(z);
+
+  global_ptr = &x;
+  __builtin_print(*global_ptr);
+  *global_ptr = 3;
+  __builtin_print(*global_ptr);
 
   return 0;
 }

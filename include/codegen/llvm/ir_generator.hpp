@@ -82,6 +82,9 @@ class LLVMIRGenerator : public NonModifyingVisitor {
   /// @brief Wrapping IR builder to provide handy LLVM types and functions for
   /// IR generation.
   util::LLVMIRBuilderHelper builder_helper_;
+
+  /// @brief Generates and returns the address of an lvalue expression.
+  llvm::Value* GenerateLValueAddress_(const ExprNode&);
 };
 
 #endif  // LLVM_IR_GENERATOR_HPP_

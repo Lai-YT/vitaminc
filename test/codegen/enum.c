@@ -3,6 +3,11 @@ enum {
   TRUE,
 };
 
+enum E {
+  X = 3,
+  Y = 4,
+};
+
 int main() {
   // Convertible to int.
   int f = TRUE;
@@ -38,6 +43,14 @@ int main() {
   __builtin_print(FRIDAY);
   __builtin_print(SATURDAY);
   __builtin_print(SUNDAY);
+
+  enum E u;
+  u = X;
+  __builtin_print(u);
+  enum E* v;
+  v = &u;
+  *v = Y;
+  __builtin_print(*v);
 
   return 0;
 }

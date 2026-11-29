@@ -117,6 +117,9 @@ class QbeIrGenerator : public NonModifyingVisitor {
   /// corresponding memory locations.
   void AllocMemForParams_(const std::vector<std::unique_ptr<ParamNode>>&);
 
+  /// @brief Generates and returns the address of an lvalue expression.
+  int GenerateLValueAddress_(const ExprNode&);
+
   /// @brief Called by the code generation of `SwitchStmtNode` to generate the
   /// statement of its cases.
   void GenerateCases_(const SwitchStmtNode&);

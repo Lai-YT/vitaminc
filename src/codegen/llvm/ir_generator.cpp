@@ -108,12 +108,6 @@ auto id_to_val  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables):
                 // data member introduces unnecessary dependency.
     = std::map<std::string, llvm::Value*>{};
 
-auto
-    val_to_id_addr  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables):
-                    // Accessible only within this translation unit; declaring
-                    // as a data member introduces unnecessary dependency.
-    = std::map<llvm::Value*, llvm::Value*>{};
-
 /// @brief Every expression generates a LLVM object that is the subclass of
 /// `llvm::Value`. This object is stored, so we can propagate to later use.
 class PrevValueRecorder {
@@ -581,23 +575,21 @@ void LLVMIRGenerator::Visit(const NullExprNode& null_expr) {
 }
 
 void LLVMIRGenerator::Visit(const IdExprNode& id_expr) {
-  if (id_expr.type->IsFunc()) {
-    auto* func = module_.getFunction(id_expr.id);
-    assert(func);
-    val_recorder.Record(func);
+  if (id_expr.type->IsFunc() || id_expr.type->IsArr()) {
+    auto* addr = GenerateLValueAddress_(id_expr);
+    val_recorder.Record(addr);
     return;
   }
+
   if (id_expr.const_expr) {
     id_expr.const_expr->Accept(*this);
     return;
   }
-  assert(id_to_val.count(id_expr.id) != 0);
-  auto id_val = id_to_val.at(id_expr.id);
 
+  auto id_val = id_to_val.at(id_expr.id);
   auto id_type = builder_helper_.GetLLVMType(*(id_expr.type));
   auto res = builder_.CreateLoad(id_type, id_val);
   val_recorder.Record(res);
-  val_to_id_addr[res] = id_val;
 }
 
 void LLVMIRGenerator::Visit(const IntConstExprNode& int_expr) {
@@ -611,33 +603,18 @@ void LLVMIRGenerator::Visit(const ArgExprNode& arg_expr) {
 }
 
 void LLVMIRGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
-  arr_sub_expr.arr->Accept(*this);
-  auto val = val_recorder.ValOfPrevExpr();
-  auto type = builder_helper_.GetLLVMType(*(arr_sub_expr.arr->type));
-  arr_sub_expr.index->Accept(*this);
-
-  auto idx_list = std::vector<llvm::Value*>{};
+  auto res_addr = GenerateLValueAddress_(arr_sub_expr);
   llvm::Type* elem_type = nullptr;
-  llvm::Type* gep_type = nullptr;
-  llvm::Value* base_addr = nullptr;
-  if (type->isArrayTy()) {
-    base_addr = val_to_id_addr.at(val);
-    gep_type = type;
-    idx_list = {llvm::ConstantInt::get(builder_.getInt32Ty(), 0),
-                val_recorder.ValOfPrevExpr()};
-    elem_type = type->getArrayElementType();
+  if (const auto* arr_type =
+          dynamic_cast<const ArrType*>(arr_sub_expr.arr->type.get())) {
+    elem_type = builder_helper_.GetLLVMType(arr_type->element_type());
+  } else if (const auto* ptr_type =
+                 dynamic_cast<const PtrType*>(arr_sub_expr.arr->type.get())) {
+    elem_type = builder_helper_.GetLLVMType(ptr_type->base_type());
   } else {
-    assert(type->isPointerTy());
-    const auto& ptr_type =
-        dynamic_cast<PtrType&>(*arr_sub_expr.arr->type);
-    base_addr = val;
-    elem_type = builder_helper_.GetLLVMType(ptr_type.base_type());
-    gep_type = elem_type;
-    idx_list = {val_recorder.ValOfPrevExpr()};
+    assert(false);
   }
-  auto res_addr = builder_.CreateGEP(gep_type, base_addr, idx_list);
   auto res_val = builder_.CreateLoad(elem_type, res_addr);
-  val_to_id_addr[res_val] = res_addr;
   val_recorder.Record(res_val);
 }
 
@@ -744,24 +721,16 @@ void LLVMIRGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
 }
 
 void LLVMIRGenerator::Visit(const RecordMemExprNode& mem_expr) {
-  mem_expr.expr->Accept(*this);
-  auto val = val_recorder.ValOfPrevExpr();
-  auto base_addr = val_to_id_addr.at(val);
-  auto llvm_type = builder_helper_.GetLLVMType(*(mem_expr.expr->type));
-  auto& record_type = dynamic_cast<RecordType&>(*mem_expr.expr->type);
-
-  auto res_addr = builder_.CreateStructGEP(
-      llvm_type, base_addr, record_type.MemberIndex(mem_expr.id));
+  auto* res_addr = GenerateLValueAddress_(mem_expr);
   auto res_val = builder_.CreateLoad(
-      builder_helper_.GetLLVMType(record_type.MemberType(mem_expr.id)),
-      res_addr);
-  val_to_id_addr[res_val] = res_addr;
+      builder_helper_.GetLLVMType(*mem_expr.type), res_addr);
   val_recorder.Record(res_val);
 }
 
 void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
   if (auto* operand =
-          std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand)) {
+          std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand);
+      operand && unary_expr.op != UnaryOperator::kAddr) {
     (*operand)->Accept(*this);
   }
 
@@ -776,7 +745,9 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
       auto one = llvm::ConstantInt::get(operand->getType(), 1, true);
       auto res =
           builder_.CreateBinOp(GetBinaryOperator(arith_op), operand, one);
-      builder_.CreateStore(res, val_to_id_addr.at(operand));
+      builder_.CreateStore(
+          res, GenerateLValueAddress_(
+                   *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand)));
       val_recorder.Record(res);
     } break;
     case UnaryOperator::kPos: {
@@ -801,22 +772,18 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
       val_recorder.Record(res);
     } break;
     case UnaryOperator::kAddr: {
-      if (const auto& operand_type =
-              std::get<std::unique_ptr<ExprNode>>(unary_expr.operand)->type;
-          operand_type->IsFunc() || operand_type->IsArr()) {
-        // No-op; the value is still the function/array itself.
-        break;
-      }
-      auto operand = val_recorder.ValOfPrevExpr();
-      auto operand_addr = val_to_id_addr.at(operand);
-      val_recorder.Record(operand_addr);
+      const auto& operand =
+          std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
+      auto* addr = GenerateLValueAddress_(*operand);
+      val_recorder.Record(addr);
     } break;
     case UnaryOperator::kDeref: {
       const auto& operand_type =
           std::get<std::unique_ptr<ExprNode>>(unary_expr.operand)->type;
       // Is function pointer.
-      if (operand_type->IsPtr() &&
-          dynamic_cast<PtrType&>(*operand_type).base_type().IsFunc()) {
+      if (const auto* ptr_type =
+              dynamic_cast<const PtrType*>(operand_type.get());
+          ptr_type && ptr_type->base_type().IsFunc()) {
         // No-op; the value is still the function itself.
         break;
       }
@@ -825,7 +792,6 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
       auto res = builder_.CreateLoad(
           builder_helper_.GetLLVMType(*(unary_expr.type)), operand);
       val_recorder.Record(res);
-      val_to_id_addr[res] = operand;
     } break;
     case UnaryOperator::kSizeof: {
       const auto& operand_type = std::visit(
@@ -904,10 +870,89 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
 }
 
 void LLVMIRGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
-  assign_expr.lhs->Accept(*this);
-  auto lhs = val_recorder.ValOfPrevExpr();
+  auto lhs_addr_num = GenerateLValueAddress_(*assign_expr.lhs);
   assign_expr.rhs->Accept(*this);
   auto rhs = val_recorder.ValOfPrevExpr();
-  builder_.CreateStore(rhs, val_to_id_addr.at(lhs));
+  builder_.CreateStore(rhs, lhs_addr_num);
   val_recorder.Record(rhs);
+}
+
+llvm::Value* LLVMIRGenerator::GenerateLValueAddress_(const ExprNode& expr) {
+  if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
+    if (id_expr->type->IsFunc()) {
+      auto* func = module_.getFunction(id_expr->id);
+      assert(func);
+      return func;
+    }
+
+    if (id_expr->is_global) {
+      return module_.getGlobalVariable(id_expr->id);
+    }
+
+    if (const auto* arr_type =
+            dynamic_cast<const ArrType*>(id_expr->type.get())) {
+      auto* alloca = id_to_val.at(id_expr->id);
+      auto* gep_type = builder_helper_.GetLLVMType(*arr_type);
+      auto* zero = llvm::ConstantInt::get(builder_.getInt32Ty(), 0);
+      return builder_.CreateGEP(gep_type, alloca, {zero, zero});
+    }
+
+    return id_to_val.at(id_expr->id);
+  }
+
+  if (const auto* arr_sub_expr = dynamic_cast<const ArrSubExprNode*>(&expr)) {
+    llvm::Value* base_addr = nullptr;
+    arr_sub_expr->index->Accept(*this);
+    auto* index = val_recorder.ValOfPrevExpr();
+    auto idx_list = std::vector<llvm::Value*>{};
+    llvm::Type* gep_type = nullptr;
+    if (const auto* arr_type =
+            dynamic_cast<const ArrType*>(arr_sub_expr->arr->type.get())) {
+      base_addr = GenerateLValueAddress_(*arr_sub_expr->arr);
+      gep_type = builder_helper_.GetLLVMType(*arr_type);
+      idx_list = {llvm::ConstantInt::get(builder_.getInt32Ty(), 0), index};
+    } else if (const auto* ptr_type = dynamic_cast<const PtrType*>(
+                   arr_sub_expr->arr->type.get())) {
+      arr_sub_expr->arr->Accept(*this);
+      base_addr = val_recorder.ValOfPrevExpr();
+      gep_type = builder_helper_.GetLLVMType(ptr_type->base_type());
+      idx_list = {index};
+    } else {
+      assert(false);
+    }
+    return builder_.CreateGEP(gep_type, base_addr, idx_list);
+  }
+
+  if (const auto* unary_expr = dynamic_cast<const UnaryExprNode*>(&expr);
+      unary_expr && unary_expr->op == UnaryOperator::kDeref) {
+    const auto& operand =
+        std::get<std::unique_ptr<ExprNode>>(unary_expr->operand);
+    assert(operand->type->IsPtr());
+    auto* ptr_addr = GenerateLValueAddress_(*operand);
+    return builder_.CreateLoad(builder_helper_.GetLLVMType(*operand->type),
+                               ptr_addr);
+  }
+
+  if (const auto* mem_expr = dynamic_cast<const RecordMemExprNode*>(&expr)) {
+    llvm::Value* base_addr = nullptr;
+    const Type* record_type = nullptr;
+    if (mem_expr->op == PostfixOperator::kArrow) {
+      mem_expr->expr->Accept(*this);
+      base_addr = val_recorder.ValOfPrevExpr();
+      const auto& ptr_type =
+          dynamic_cast<const PtrType&>(*mem_expr->expr->type);
+      record_type = &ptr_type.base_type();
+    } else {
+      base_addr = GenerateLValueAddress_(*mem_expr->expr);
+      record_type = mem_expr->expr->type.get();
+    }
+
+    auto index =
+        dynamic_cast<const RecordType*>(record_type)->MemberIndex(mem_expr->id);
+    return builder_.CreateStructGEP(builder_helper_.GetLLVMType(*record_type),
+                                    base_addr, index);
+  }
+
+  assert(false);
+  return nullptr;
 }

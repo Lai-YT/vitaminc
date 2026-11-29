@@ -32,5 +32,23 @@ int main() {
   __builtin_print(library.sci_fi);
   __builtin_print(library.history);
 
+  struct point {
+    int x;
+    int y;
+  } p;
+  p.x = 1;
+  p.y = 2;
+  __builtin_print(p.x);
+  __builtin_print(p.y);
+
+  struct point *pp;
+  pp = &p;
+  __builtin_print(pp->x);
+  __builtin_print(pp->y);
+  pp->x = 3;
+  pp->y = 4;
+  __builtin_print(pp->x);
+  __builtin_print(pp->y);
+
   return 0;
 }

@@ -1,4 +1,7 @@
+int global_arr[2] = {1, 2};
+
 int main() {
+  // NOTE: Local scope array should not be 0-initialized, and the generated IR has to be checked manually.
   int a[4];
 
   a[0] = 1;
@@ -22,7 +25,8 @@ int main() {
   __builtin_print(e[1]);
   __builtin_print(e[2]);
 
-  // NOTE: Local scope array should not be 0-initialized, and the generated IR has to be checked manually.
-  int f[2];
+  global_arr[1] = 3;
+  __builtin_print(global_arr[0]);
+  __builtin_print(global_arr[1]);
   return 0;
 }

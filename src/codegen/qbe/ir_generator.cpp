@@ -163,29 +163,6 @@ class QbeContext {
     return num_recorder_.TakePrevExprNum();
   }
 
-  /// @brief An identifier is loaded into a temporary, but an lvalue operation
-  /// may need the identifier's underlying storage location. Keep a mapping back
-  /// to it.
-  void SetLValueAddrNumForTemp(int temp_num, int addr_num) {
-    temp_num_to_lvalue_addr_num_[temp_num] = addr_num;
-  }
-
-  int GetLValueAddrNumForTemp(int temp_num) const {
-    return temp_num_to_lvalue_addr_num_.at(temp_num);
-  }
-
-  /// @brief An identifier is loaded into a temporary, but an lvalue operation
-  /// may need the identifier's underlying storage location. Keep a mapping back
-  /// to it.
-  /// @note Global variables are referenced directly through their names.
-  void SetGlobalIdForTemp(int temp_num, const std::string& id) {
-    temp_num_to_global_id_[temp_num] = id;
-  }
-
-  const std::string& GetGlobalIdForTemp(int temp_num) const {
-    return temp_num_to_global_id_.at(temp_num);
-  }
-
   void PushJumpTargetContext(BlockLabel continue_target,
                              BlockLabel break_target) {
     jump_target_ctxs_.push_back(
@@ -280,9 +257,6 @@ class QbeContext {
 
   std::map<std::string, int> id_to_num_{};
 
-  std::map<int, int> temp_num_to_lvalue_addr_num_{};
-  std::map<int, std::string> temp_num_to_global_id_{};
-
   struct JumpTargetContext {
     BlockLabel continue_target;
     BlockLabel break_target;
@@ -339,20 +313,9 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
     if (decl.init) {
       decl.init->Accept(*this);
       int init_num = ctx_->TakePrevExprNum();
-      // A pointer declaration may have two options for its right hand side:
       if (decl.init->type->IsPtr() || decl.init->type->IsFunc()) {
-        // 1. int* a = &b; rhs is a reference of integer. We need to store b's
-        // address to a, where we need to map b's reg_num back to its id_num.
-        if (dynamic_cast<UnaryExprNode*>((decl.init).get())) {
-          WriteInstr_("storel {}, {}",
-                      FuncScopeTemp{ctx_->GetLValueAddrNumForTemp(init_num)},
-                      FuncScopeTemp{id_num});
-        } else {
-          // 2. int* a = c; c itself stores the address of another integer. We
-          // can directly use the address c currently holds.
-          WriteInstr_("storel {}, {}", FuncScopeTemp{init_num},
-                      FuncScopeTemp{id_num});
-        }
+        WriteInstr_("storel {}, {}", FuncScopeTemp{init_num},
+                    FuncScopeTemp{id_num});
       } else {
         WriteInstr_("storew {}, {}", FuncScopeTemp{init_num},
                     FuncScopeTemp{id_num});
@@ -863,20 +826,18 @@ void QbeIrGenerator::Visit(const NullExprNode& null_expr) {
 }
 
 void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
-  // If the id is a function, the result is the address of the function.
-  if (id_expr.type->IsFunc()) {
-    int res_num = ctx_->NextLocalNum();
-    // The function name is already a function pointer.
-    WriteInstr_("{} =l copy {}", FuncScopeTemp{res_num},
-                user_defined::GlobalPointer{id_expr.id});
-    ctx_->RecordPrevExprNum(res_num);
-    return;
-  }
   // The id expression acts as a constant expression.
   if (id_expr.const_expr) {
     id_expr.const_expr->Accept(*this);
     return;
   }
+
+  if (id_expr.type->IsArr() || id_expr.type->IsFunc()) {
+    const int addr_num = GenerateLValueAddress_(id_expr);
+    ctx_->RecordPrevExprNum(addr_num);
+    return;
+  }
+
   if (id_expr.is_global) {
     int reg_num = ctx_->NextLocalNum();
     if (id_expr.type->IsPtr()) {
@@ -887,13 +848,12 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
                   user_defined::GlobalPointer{id_expr.id});
     }
     ctx_->RecordPrevExprNum(reg_num);
-    ctx_->SetGlobalIdForTemp(reg_num, id_expr.id);
   } else {
     /// @brief Plays the role of a "pointer". Its value has to be loaded to
     /// the register before use.
     int id_num = ctx_->GetNumOfId(id_expr.id);
     int reg_num = ctx_->NextLocalNum();
-    if (id_expr.type->IsPtr() || id_expr.type->IsFunc()) {
+    if (id_expr.type->IsPtr()) {
       WriteInstr_("{} =l loadl {}", FuncScopeTemp{reg_num},
                   FuncScopeTemp{id_num});
     } else {
@@ -901,9 +861,6 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
                   FuncScopeTemp{id_num});
     }
     ctx_->RecordPrevExprNum(reg_num);
-    // Map the temporary reg_num to id_num, so that upper level nodes can store
-    // value to id_num instead of reg_num.
-    ctx_->SetLValueAddrNumForTemp(reg_num, id_num);
   }
 }
 
@@ -923,56 +880,18 @@ void QbeIrGenerator::Visit(const ArgExprNode& arg_expr) {
 }
 
 void QbeIrGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
-  arr_sub_expr.arr->Accept(*this);
-  const int reg_num = ctx_->TakePrevExprNum();
-  arr_sub_expr.index->Accept(*this);
-  const int index_num = ctx_->TakePrevExprNum();
-
-  // extend word to long
-  const int extended_num = ctx_->NextLocalNum();
-  WriteInstr_("{} =l extsw {}", FuncScopeTemp{extended_num},
-              FuncScopeTemp{index_num});
-
-  // offset = index number * element size
-  // e.g. int a[3]
-  // a[1]'s offset = 1 * 4 (int size)
-  const int offset = ctx_->NextLocalNum();
-  std::size_t elem_size = 0;
-  if (const auto* arr_type =
-          dynamic_cast<ArrType*>(arr_sub_expr.arr->type.get())) {
-    elem_size = arr_type->element_type().size();
-  } else if (const auto* ptr_type =
-                 dynamic_cast<PtrType*>(arr_sub_expr.arr->type.get())) {
-    elem_size = ptr_type->base_type().size();
-  } else {
-    assert(false);
-  }
-  WriteInstr_("{} =l mul {}, {}", FuncScopeTemp{offset},
-              FuncScopeTemp{extended_num}, elem_size);
-
-  // res_addr = base_addr + offset
-  const int res_addr_num = ctx_->NextLocalNum();
-  if (dynamic_cast<ArrType*>(arr_sub_expr.arr->type.get())) {
-    if (arr_sub_expr.is_global) {
-      const auto id = ctx_->GetGlobalIdForTemp(reg_num);
-      WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
-                  user_defined::GlobalPointer{id}, FuncScopeTemp{offset});
-    } else {
-      const int base_addr = ctx_->GetLValueAddrNumForTemp(reg_num);
-      WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
-                  FuncScopeTemp{base_addr}, FuncScopeTemp{offset});
-    }
-  } else {
-    // A pointer expression evaluates to the address of its first element.
-    WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
-                FuncScopeTemp{reg_num}, FuncScopeTemp{offset});
-  }
+  const int res_addr_num = GenerateLValueAddress_(arr_sub_expr);
 
   // load value from res_addr
   const int res_num = ctx_->NextLocalNum();
-  WriteInstr_("{} =w loadw {}", FuncScopeTemp{res_num},
-              FuncScopeTemp{res_addr_num});
-  ctx_->SetLValueAddrNumForTemp(res_num, res_addr_num);
+  if (arr_sub_expr.type->IsPtr() || arr_sub_expr.type->IsArr() ||
+      arr_sub_expr.type->IsFunc()) {
+    WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
+                FuncScopeTemp{res_addr_num});
+  } else {
+    WriteInstr_("{} =w loadw {}", FuncScopeTemp{res_num},
+                FuncScopeTemp{res_addr_num});
+  }
   ctx_->RecordPrevExprNum(res_num);
 }
 
@@ -1016,8 +935,13 @@ void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
   // Evaluate the arguments.
   std::vector<int> arg_nums{};
   for (const auto& arg : call_expr.args) {
-    arg->Accept(*this);
-    const int arg_num = ctx_->TakePrevExprNum();
+    int arg_num = 0;
+    if (arg->arg->type->IsArr()) {
+      arg_num = GenerateLValueAddress_(*arg->arg);
+    } else {
+      arg->Accept(*this);
+      arg_num = ctx_->TakePrevExprNum();
+    }
     arg_nums.push_back(arg_num);
   }
 
@@ -1072,25 +996,23 @@ void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
 }
 
 void QbeIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
-  mem_expr.expr->Accept(*this);
-  const auto num = ctx_->TakePrevExprNum();
-  const auto id_num = ctx_->GetLValueAddrNumForTemp(num);
-  auto& record_type = dynamic_cast<RecordType&>(*mem_expr.expr->type);
-
-  const auto res_addr_num = ctx_->NextLocalNum();
-  WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
-              FuncScopeTemp{id_num}, record_type.OffsetOf(mem_expr.id));
+  const int res_addr_num = GenerateLValueAddress_(mem_expr);
 
   const int res_num = ctx_->NextLocalNum();
-  WriteInstr_("{} =w loadw {}", FuncScopeTemp{res_num},
-              FuncScopeTemp{res_addr_num});
-  ctx_->SetLValueAddrNumForTemp(res_num, res_addr_num);
+  if (mem_expr.type->IsPtr() || mem_expr.type->IsArr()) {
+    WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
+                FuncScopeTemp{res_addr_num});
+  } else {
+    WriteInstr_("{} =w loadw {}", FuncScopeTemp{res_num},
+                FuncScopeTemp{res_addr_num});
+  }
   ctx_->RecordPrevExprNum(res_num);
 }
 
 void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
   if (auto* operand =
-          std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand)) {
+          std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand);
+      operand && unary_expr.op != UnaryOperator::kAddr) {
     (*operand)->Accept(*this);
   }
 
@@ -1105,10 +1027,10 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
                                 : BinaryOperator::kSub;
       WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
                   GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
-      const auto& id_expr = dynamic_cast<IdExprNode&>(
-          *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand));
+      const auto& operand =
+          *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
       WriteInstr_("storew {}, {}", FuncScopeTemp{res_num},
-                  FuncScopeTemp{ctx_->GetNumOfId(id_expr.id)});
+                  FuncScopeTemp{GenerateLValueAddress_(operand)});
       ctx_->RecordPrevExprNum(res_num);
     } break;
     case UnaryOperator::kPos:
@@ -1143,19 +1065,8 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
     case UnaryOperator::kAddr: {
       const auto& operand =
           std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
-      if (operand->type->IsFunc()) {
-        // No-op; the function itself already evaluates to the address.
-        break;
-      }
-      const int reg_num = ctx_->TakePrevExprNum();
-      const int id_num = ctx_->GetLValueAddrNumForTemp(reg_num);
-      // Since each expression has to generate a temporary, we need to copy the
-      // id to a new temporary, and update the mapping.
-      const int res_num = ctx_->NextLocalNum();
-      WriteInstr_("{} =l copy {}", FuncScopeTemp{res_num},
-                  FuncScopeTemp{id_num});
-      ctx_->SetLValueAddrNumForTemp(res_num, id_num);
-      ctx_->RecordPrevExprNum(res_num);
+      const int addr_num = GenerateLValueAddress_(*operand);
+      ctx_->RecordPrevExprNum(addr_num);
     } break;
     case UnaryOperator::kDeref: {
       const auto& operand_type =
@@ -1181,7 +1092,6 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
                     FuncScopeTemp{reg_num});
       }
       ctx_->RecordPrevExprNum(res_num);
-      ctx_->SetLValueAddrNumForTemp(res_num, reg_num);
     } break;
     case UnaryOperator::kSizeof: {
       int res_num = ctx_->NextLocalNum();
@@ -1270,38 +1180,102 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
 }
 
 void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
-  assign_expr.lhs->Accept(*this);
-  int lhs_num = ctx_->TakePrevExprNum();
+  const int lhs_addr_num = GenerateLValueAddress_(*assign_expr.lhs);
   assign_expr.rhs->Accept(*this);
-  int rhs_num = ctx_->TakePrevExprNum();
+  const int rhs_num = ctx_->TakePrevExprNum();
   if (assign_expr.lhs->type->IsPtr()) {
-    // Assign pointer address to another pointer.
-    if (assign_expr.lhs->is_global) {
-      WriteInstr_(
-          "storel {}, {}", FuncScopeTemp{rhs_num},
-          user_defined::GlobalPointer{ctx_->GetGlobalIdForTemp(lhs_num)});
-    } else {
-      WriteInstr_("storel {}, {}", FuncScopeTemp{rhs_num},
-                  FuncScopeTemp{ctx_->GetLValueAddrNumForTemp(lhs_num)});
-    }
+    WriteInstr_("storel {}, {}", FuncScopeTemp{rhs_num},
+                FuncScopeTemp{lhs_addr_num});
   } else {
-    if (assign_expr.lhs->is_global) {
-      // Global array subscripting will return the target address instead of the
-      // address of `id`.
-      if (dynamic_cast<ArrSubExprNode*>(assign_expr.lhs.get())) {
-        WriteInstr_("storew {}, {}", FuncScopeTemp{rhs_num},
-                    FuncScopeTemp{ctx_->GetLValueAddrNumForTemp(lhs_num)});
-      } else {
-        WriteInstr_(
-            "storew {}, {}", FuncScopeTemp{rhs_num},
-            user_defined::GlobalPointer{ctx_->GetGlobalIdForTemp(lhs_num)});
-      }
-    } else {
-      WriteInstr_("storew {}, {}", FuncScopeTemp{rhs_num},
-                  FuncScopeTemp{ctx_->GetLValueAddrNumForTemp(lhs_num)});
-    }
+    WriteInstr_("storew {}, {}", FuncScopeTemp{rhs_num},
+                FuncScopeTemp{lhs_addr_num});
   }
   ctx_->RecordPrevExprNum(rhs_num);
+}
+
+int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
+  if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
+    if (id_expr->is_global || id_expr->type->IsFunc()) {
+      const int addr_num = ctx_->NextLocalNum();
+      WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
+                  user_defined::GlobalPointer{id_expr->id});
+      return addr_num;
+    }
+
+    if (id_expr->type->IsArr()) {
+      const int addr_num = ctx_->NextLocalNum();
+      WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
+                  FuncScopeTemp{ctx_->GetNumOfId(id_expr->id)});
+      return addr_num;
+    }
+
+    return ctx_->GetNumOfId(id_expr->id);
+  }
+
+  if (const auto* arr_sub_expr = dynamic_cast<const ArrSubExprNode*>(&expr)) {
+    int base_addr_num = 0;
+    const Type* element_type = nullptr;
+    if (const auto* arr_type =
+            dynamic_cast<const ArrType*>(arr_sub_expr->arr->type.get())) {
+      base_addr_num = GenerateLValueAddress_(*arr_sub_expr->arr);
+      element_type = &arr_type->element_type();
+    } else if (const auto* ptr_type = dynamic_cast<const PtrType*>(
+                   arr_sub_expr->arr->type.get())) {
+      arr_sub_expr->arr->Accept(*this);
+      base_addr_num = ctx_->TakePrevExprNum();
+      element_type = &ptr_type->base_type();
+    } else {
+      assert(false);
+      return 0;
+    }
+
+    arr_sub_expr->index->Accept(*this);
+    const int index_num = ctx_->TakePrevExprNum();
+    const int extended_num = ctx_->NextLocalNum();
+    WriteInstr_("{} =l extsw {}", FuncScopeTemp{extended_num},
+                FuncScopeTemp{index_num});
+
+    const int offset_num = ctx_->NextLocalNum();
+    WriteInstr_("{} =l mul {}, {}", FuncScopeTemp{offset_num},
+                FuncScopeTemp{extended_num}, element_type->size());
+
+    const int addr_num = ctx_->NextLocalNum();
+    WriteInstr_("{} =l add {}, {}", FuncScopeTemp{addr_num},
+                FuncScopeTemp{base_addr_num}, FuncScopeTemp{offset_num});
+    return addr_num;
+  }
+
+  if (const auto* unary_expr = dynamic_cast<const UnaryExprNode*>(&expr);
+      unary_expr && unary_expr->op == UnaryOperator::kDeref) {
+    const auto& operand =
+        std::get<std::unique_ptr<ExprNode>>(unary_expr->operand);
+    operand->Accept(*this);
+    return ctx_->TakePrevExprNum();
+  }
+
+  if (const auto* mem_expr = dynamic_cast<const RecordMemExprNode*>(&expr)) {
+    int base_addr_num = 0;
+    const RecordType* record_type = nullptr;
+    if (mem_expr->op == PostfixOperator::kArrow) {
+      mem_expr->expr->Accept(*this);
+      base_addr_num = ctx_->TakePrevExprNum();
+      const auto& ptr_type =
+          dynamic_cast<const PtrType&>(*mem_expr->expr->type);
+      record_type = &dynamic_cast<const RecordType&>(ptr_type.base_type());
+    } else {
+      base_addr_num = GenerateLValueAddress_(*mem_expr->expr);
+      record_type = &dynamic_cast<const RecordType&>(*mem_expr->expr->type);
+    }
+
+    const int addr_num = ctx_->NextLocalNum();
+    WriteInstr_("{} =l add {}, {}", FuncScopeTemp{addr_num},
+                FuncScopeTemp{base_addr_num},
+                record_type->OffsetOf(mem_expr->id));
+    return addr_num;
+  }
+
+  assert(false);
+  return 0;
 }
 
 void QbeIrGenerator::VWrite_(fmt::string_view format, fmt::format_args args) {
