@@ -1,4 +1,6 @@
 #include <fmt/core.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -11,6 +13,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "ast/ast.hpp"
 #include "ast/ast_dumper.hpp"
@@ -30,6 +33,12 @@ extern void yylex_destroy();  // NOLINT(readability-identifier-naming): extern
 enum class EmitStage : std::uint8_t { kAst, kIr, kAsm, kExec };
 
 enum class Target : std::uint8_t { kQbe, kLLVM };
+
+// @brief Executes the command specified by `args` in a child process and waits
+// for its termination.
+// @return 0 on success or 1 if process creation, execution, waiting, or command
+// execution fails.
+int ExecuteAndWait(std::vector<std::string>& args);
 
 int Compile(std::unique_ptr<AstNode> trans_unit,
             const std::string& input_basename,
@@ -178,8 +187,8 @@ int CompilePipeline(const std::optional<std::string>& output_name,
 
   const auto exec_name =
       get_stage_filename_or_default(EmitStage::kExec, output_name, "a.out");
-  const auto cc_cmd = fmt::format("clang-18 -o {} {}", exec_name, asm_name);
-  return std::system(cc_cmd.c_str());
+  auto cc_cmd = std::vector<std::string>{"clang-18", "-o", exec_name, asm_name};
+  return ExecuteAndWait(cc_cmd);
 }
 
 int CompileQbe(std::unique_ptr<AstNode> trans_unit, const std::string& basename,
@@ -190,8 +199,8 @@ int CompileQbe(std::unique_ptr<AstNode> trans_unit, const std::string& basename,
   };
 
   auto emit_asm = [](const auto& ir_name, const auto& asm_name) {
-    const auto qbe_cmd = fmt::format("qbe -o {} {}", asm_name, ir_name);
-    return std::system(qbe_cmd.c_str());
+    auto cmd = std::vector<std::string>{"qbe", "-o", asm_name, ir_name};
+    return ExecuteAndWait(cmd);
   };
 
   return CompilePipeline(output_name, stage, fmt::format("{}.ssa", basename),
@@ -209,9 +218,9 @@ int CompileLLVM(std::unique_ptr<AstNode> trans_unit,
   };
 
   auto emit_asm = [](const auto& ir_name, const auto& asm_name) {
-    const auto llvm_cmd =
-        fmt::format("clang-18 -S -o {} {}", asm_name, ir_name);
-    return std::system(llvm_cmd.c_str());
+    auto cmd =
+        std::vector<std::string>{"clang-18", "-S", "-o", asm_name, ir_name};
+    return ExecuteAndWait(cmd);
   };
 
   return CompilePipeline(output_name, stage, fmt::format("{}.ll", basename),
@@ -231,4 +240,42 @@ int Compile(std::unique_ptr<AstNode> trans_unit,
                          stage);
   }
   return 1;
+}
+
+int ExecuteAndWait(std::vector<std::string>& args) {
+  auto execute = [](std::vector<std::string>& args) {
+    auto argv = std::vector<char*>{};
+    for (auto& arg : args) {
+      argv.push_back(arg.data());
+    }
+    argv.push_back(nullptr);
+    execvp(argv.at(0), argv.data());
+    // `exec*` returns on failure.
+    std::perror("execvp");
+    _exit(1);  // Don't trigger atexit handler.
+  };
+
+  auto wait = [](auto pid) {
+    int status = 0;
+    if (waitpid(pid, &status, /* is terminated */ 0) == -1) {
+      std::perror("waitpid");
+      return 1;
+    }
+    // NOLINTNEXTLINE(misc-include-cleaner): included in <sys/wait.h>
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+      return 1;
+    }
+    return 0;
+  };
+
+  auto pid = fork();
+  if (pid < 0) {
+    std::perror("fork");
+    std::exit(1);
+  } else if (/* is child */ pid == 0) {
+    execute(args);
+  } else /* is parent */ {
+    return wait(pid);
+  }
+  return 0;
 }
