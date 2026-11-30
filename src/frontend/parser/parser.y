@@ -57,6 +57,14 @@ std::unique_ptr<Type> ResolveType(std::unique_ptr<Type> resolved_type,
 
   /// @brief A set that stores unique custom types for every file.
   std::set<std::string> custom_types;
+
+// Clang complains about `yynerr_` being unused.
+// This is fixed upstream but not included in the 3.8.2 release.
+// https://cgit.git.savannah.gnu.org/cgit/bison.git/commit/?id=a166d5450e3f47587b98f6005f9f5627dbe21a5b
+// Downgrade the diagnostic to a warning manually.
+#if defined(__clang__)
+  #pragma clang diagnostic warning "-Wunused-but-set-variable"
+#endif
 }
 
 %skeleton "lalr1.cc"
