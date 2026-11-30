@@ -72,6 +72,6 @@ jobs:
       - name: Install Turnt
         run: pip install turnt
       - name: Build
-        run: make
+        run: make CXX=${{ matrix.cxx }}
       - name: Run ${{ matrix.test }} test
-        run: make -C test/ -j test-${{ matrix.test }} CXX=${{ matrix.cxx }}
+        run: make -C test/ -j test-${{ matrix.test }}
