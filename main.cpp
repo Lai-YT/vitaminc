@@ -1,5 +1,6 @@
 #include <fmt/core.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cxxopts.hpp>
@@ -7,6 +8,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -25,13 +27,14 @@ extern FILE*
 extern void yylex_destroy();  // NOLINT(readability-identifier-naming): extern
                               // from flex generated code.
 
-int CompileQbe(std::unique_ptr<AstNode> trans_unit,
-               const std::string& input_basename,
-               const std::string& output_name);
+enum class EmitStage : std::uint8_t { kAst, kIr, kAsm, kExec };
 
-int CompileLLVM(std::unique_ptr<AstNode> trans_unit,
-                const std::string& input_basename,
-                const std::string& output_name);
+enum class Target : std::uint8_t { kQbe, kLLVM };
+
+int Compile(std::unique_ptr<AstNode> trans_unit,
+            const std::string& input_basename,
+            const std::optional<std::string>& output_name, Target target,
+            EmitStage stage);
 
 int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
            // catch all exceptions isn't reasonable.
@@ -45,46 +48,72 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
   // clang-format off
   cmd_options.custom_help("[options] file");
   cmd_options.add_options()
-      ("d, dump", "Dump the abstract syntax tree without code generation", cxxopts::value<bool>()->default_value("false"))
-      ("o, output", "Write output to <file>", cxxopts::value<std::string>()->default_value("a.out"), "<file>")
+      ("d, dump-ast", "Dump the abstract syntax tree to standard output without code generation", cxxopts::value<bool>()->default_value("false"))
       ("t, target", "Specify target IR", cxxopts::value<std::string>()->default_value("qbe"), "[qbe|llvm]")
+      ("emit-ir", "Stop after generating IR", cxxopts::value<bool>()->default_value("false"))
+      ("S", "Stop after generating assembly", cxxopts::value<bool>()->default_value("false"))
+      ("o, output", "Write output to <file>", cxxopts::value<std::string>(), "<file>")
       ("h, help", "Display available options")
       ;
   // clang-format on
 
-  auto opts = cmd_options.parse(argc, argv);
+  auto opts = cxxopts::ParseResult{};
+  try {
+    opts = cmd_options.parse(argc, argv);
+  } catch (const cxxopts::exceptions::exception& e) {
+    std::cerr << e.what() << '\n';
+    std::exit(1);
+  }
+
   if (opts.count("help")) {
     std::cerr << cmd_options.help() << '\n';
     std::exit(0);
   }
 
-  auto args = opts.unmatched();
+  auto stage = EmitStage::kExec;
+  if (opts["dump-ast"].as<bool>()) {
+    stage = EmitStage::kAst;
+  } else if (opts["emit-ir"].as<bool>()) {
+    stage = EmitStage::kIr;
+  } else if (opts["S"].as<bool>()) {
+    stage = EmitStage::kAsm;
+  }
+
+  auto target = Target::kQbe;
+  if (opts["target"].as<std::string>() == "qbe") {
+    target = Target::kQbe;
+  } else if (opts["target"].as<std::string>() == "llvm") {
+    target = Target::kLLVM;
+  } else {
+    std::cerr << "unknown target" << '\n';
+    std::exit(1);
+  }
+
+  const auto& args = opts.unmatched();
   if (args.size() == 0) {
     std::cerr << "no input files" << '\n';
-    std::exit(0);
+    std::exit(1);
   }
 
   // TODO: support compiling multiple files
   if (args.size() > 1) {
     std::cerr << "cannot compile more than one input file" << '\n';
-    std::exit(0);
+    std::exit(1);
   }
 
-  auto input_path = std::filesystem::path(args.at(0));
-  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
-  yyin = fopen(input_path.c_str(), "r");
-  if (yyin == nullptr) {
+  const auto input_path = std::filesystem::path(args.at(0));
+  auto input_file = std::unique_ptr<std::FILE, decltype(&std::fclose)>{
+      fopen(input_path.c_str(), "r"), std::fclose};
+  yyin = input_file.get();
+  if (!yyin) {
     std::cerr << "cannot open input file" << '\n';
-    std::exit(0);
+    std::exit(1);
   }
 
   /// @brief The root node of the translation unit.
   auto trans_unit = std::unique_ptr<AstNode>{};
   yy::parser parser{trans_unit};
   int ret = parser.parse();
-
-  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
-  fclose(yyin);
   yylex_destroy();
 
   // 0 on success, 1 otherwise
@@ -96,7 +125,8 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
   auto scopes = ScopeStack{};
   TypeChecker type_checker{scopes};
   trans_unit->Accept(type_checker);
-  if (opts["dump"].as<bool>()) {
+
+  if (stage == EmitStage::kAst) {
     const auto max_level = 80u;
     AstDumper ast_dumper{Indenter{' ', Indenter::SizePerLevel{2},
                                   Indenter::MaxLevel{max_level}}};
@@ -104,59 +134,101 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
     return 0;
   }
 
-  auto input_basename = input_path.stem().string();
-  auto output = opts["output"].as<std::string>();
-  // generate intermediate representation based on target option
-  if (opts["target"].as<std::string>() == "qbe") {
-    return CompileQbe(std::move(trans_unit), input_basename, output);
-  } else if (opts["target"].as<std::string>() == "llvm") {
-    return CompileLLVM(std::move(trans_unit), input_basename, output);
-  } else {
-    std::cerr << "unknown target" << '\n';
-    std::exit(0);
-  }
-
-  return 0;
+  const auto input_basename = input_path.stem();
+  const auto output = opts.count("output")
+                          ? std::optional{opts["output"].as<std::string>()}
+                          : std::nullopt;
+  return Compile(std::move(trans_unit), input_basename, output, target, stage);
 }
 
-int CompileQbe(std::unique_ptr<AstNode> trans_unit,
-               const std::string& input_basename,
-               const std::string& output_name) {
-  auto output_ir = std::ofstream{fmt::format("{}.ssa", input_basename)};
-  QbeIrGenerator code_generator{output_ir};
-  trans_unit->Accept(code_generator);
+template <typename EmitIr, typename EmitAsm>
+int CompilePipeline(const std::optional<std::string>& output_name,
+                    EmitStage last_stage, const std::string& ir_default,
+                    const std::string& asm_default, const EmitIr& emit_ir,
+                    const EmitAsm& emit_asm) {
+  /// @return `output` if `this_stage` is the `last_stage` and `output` has a
+  /// value, otherwise `default`.
+  auto get_stage_filename_or_default =
+      [last_stage](EmitStage this_stage,
+                   const std::optional<std::string>& output,
+                   const std::string& default_) {
+        if (this_stage == last_stage && output.has_value()) {
+          return output.value();
+        }
+        return default_;
+      };
 
+  const auto ir_name =
+      get_stage_filename_or_default(EmitStage::kIr, output_name, ir_default);
+
+  auto output_ir = std::ofstream{ir_name};
+  emit_ir(output_ir);
   output_ir.close();
 
-  // generate assembly
-  std::string qbe_command = fmt::format("qbe -o {0}.s {0}.ssa", input_basename);
-  auto qbe_ret = std::system(qbe_command.c_str());
-  // 0 on success, 1 otherwise
-  if (qbe_ret) {
-    return qbe_ret;
-  }
-  // generate executable
-  std::string cc_command =
-      fmt::format("cc -o {} {}.s", output_name, input_basename);
-  auto cc_ret = std::system(cc_command.c_str());
-  // 0 on success, 1 otherwise
-  if (cc_ret) {
-    return cc_ret;
+  if (last_stage == EmitStage::kIr) {
+    return 0;
   }
 
-  return 0;
+  const auto asm_name =
+      get_stage_filename_or_default(EmitStage::kAsm, output_name, asm_default);
+  const auto asm_ret = emit_asm(ir_name, asm_name);
+  if (last_stage == EmitStage::kAsm || asm_ret) {
+    return asm_ret;
+  }
+
+  const auto exec_name =
+      get_stage_filename_or_default(EmitStage::kExec, output_name, "a.out");
+  const auto cc_cmd = fmt::format("clang-18 -o {} {}", exec_name, asm_name);
+  return std::system(cc_cmd.c_str());
+}
+
+int CompileQbe(std::unique_ptr<AstNode> trans_unit, const std::string& basename,
+               const std::optional<std::string>& output_name, EmitStage stage) {
+  auto emit_ir = [&](std::ostream& output_ir) {
+    QbeIrGenerator code_generator{output_ir};
+    trans_unit->Accept(code_generator);
+  };
+
+  auto emit_asm = [](const auto& ir_name, const auto& asm_name) {
+    const auto qbe_cmd = fmt::format("qbe -o {} {}", asm_name, ir_name);
+    return std::system(qbe_cmd.c_str());
+  };
+
+  return CompilePipeline(output_name, stage, fmt::format("{}.ssa", basename),
+                         fmt::format("{}.qbe.s", basename), emit_ir, emit_asm);
 }
 
 int CompileLLVM(std::unique_ptr<AstNode> trans_unit,
-                const std::string& input_basename,
-                const std::string& output_name) {
-  auto output_ir = std::ofstream{fmt::format("{}.ll", input_basename)};
-  LLVMIRGenerator code_generator{output_ir, input_basename};
-  trans_unit->Accept(code_generator);
-  // TODO: Write to stdout based on cxxopts.
-  // Write LLVM IR to output file "*.ll".
-  code_generator.PrintIR();
+                const std::string& basename,
+                const std::optional<std::string>& output_name,
+                EmitStage stage) {
+  auto emit_ir = [&](std::ostream& output_ir) {
+    LLVMIRGenerator code_generator{output_ir, basename};
+    trans_unit->Accept(code_generator);
+    code_generator.PrintIR();
+  };
 
-  output_ir.close();
-  return 0;
+  auto emit_asm = [](const auto& ir_name, const auto& asm_name) {
+    const auto llvm_cmd =
+        fmt::format("clang-18 -S -o {} {}", asm_name, ir_name);
+    return std::system(llvm_cmd.c_str());
+  };
+
+  return CompilePipeline(output_name, stage, fmt::format("{}.ll", basename),
+                         fmt::format("{}.llvm.s", basename), emit_ir, emit_asm);
+}
+
+int Compile(std::unique_ptr<AstNode> trans_unit,
+            const std::string& input_basename,
+            const std::optional<std::string>& output_name, Target target,
+            EmitStage stage) {
+  switch (target) {
+    case Target::kQbe:
+      return CompileQbe(std::move(trans_unit), input_basename, output_name,
+                        stage);
+    case Target::kLLVM:
+      return CompileLLVM(std::move(trans_unit), input_basename, output_name,
+                         stage);
+  }
+  return 1;
 }

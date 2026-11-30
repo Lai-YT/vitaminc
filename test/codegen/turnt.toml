@@ -1,7 +1,7 @@
 [envs.qbe]
-command = """../../vitaminc -o {base}.o {filename} && ./{base}.o"""
+command = """../../vitaminc -o {base}.qbe.out {filename} && ./{base}.qbe.out"""
 output.exp = "-"
 
 [envs.llvm]
-command = """../../vitaminc --target llvm {filename} && lli-18 {base}.ll"""
+command = """../../vitaminc --target llvm -o {base}.llvm.out {filename} && ./{base}.llvm.out"""
 output.exp = "-"

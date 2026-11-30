@@ -50,9 +50,12 @@ A simple C compiler.
 Usage:
   ./vitaminc [options] file
 
-  -o, --output <file>      Write output to <file> (default: a.out)
-  -d, --dump               Dump the abstract syntax tree
+  -d, --dump-ast           Dump the abstract syntax tree to standard output
+                           without code generation
   -t, --target [qbe|llvm]  Specify target IR (default: qbe)
+      --emit-ir            Stop after generating IR
+  -S                       Stop after generating assembly
+  -o, --output <file>      Write output to <file>
   -h, --help               Display available options
 ```
 
