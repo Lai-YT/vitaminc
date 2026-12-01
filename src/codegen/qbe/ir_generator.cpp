@@ -442,6 +442,10 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   }
 }
 
+void QbeIrGenerator::Visit(const FuncDeclNode&) {
+  // Function declaration is not required in QBE IR.
+}
+
 void QbeIrGenerator::Visit(const ParamNode& parameter) {
   int id_num = ctx_->NextLocalNum();
   // TODO: support different data types

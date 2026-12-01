@@ -285,16 +285,30 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   }
 }
 
+void LLVMIRGenerator::Visit(const FuncDeclNode& func_decl) {
+  if (!module_.getFunction(func_decl.id)) {
+    auto func_type = llvm::dyn_cast<llvm::FunctionType>(
+        builder_helper_.GetLLVMType(*(func_decl.type)));
+    llvm::Function::Create(func_type, llvm::GlobalValue::ExternalLinkage,
+                           func_decl.id, module_);
+  }
+}
+
 void LLVMIRGenerator::Visit(const ParamNode& parameter) {
   /* Do nothing */
 }
 
 void LLVMIRGenerator::Visit(const FuncDefNode& func_def) {
-  // Explicit cast to llvm::FunctionType to avoid compiler error.
-  auto func_type = llvm::dyn_cast<llvm::FunctionType>(
-      builder_helper_.GetLLVMType(*(func_def.type)));
-  auto func = llvm::Function::Create(
-      func_type, llvm::GlobalValue::ExternalLinkage, func_def.id, module_);
+  // If there's already a declaration, insert the function body to it.
+  // Otherwise, create one.
+  auto func = module_.getFunction(func_def.id);
+  if (!func) {
+    // Explicit cast to llvm::FunctionType to avoid compiler error.
+    auto func_type = llvm::dyn_cast<llvm::FunctionType>(
+        builder_helper_.GetLLVMType(*(func_def.type)));
+    func = llvm::Function::Create(func_type, llvm::GlobalValue::ExternalLinkage,
+                                  func_def.id, module_);
+  }
 
   auto body = llvm::BasicBlock::Create(context_, "body", func);
   builder_.SetInsertPoint(body);
