@@ -163,7 +163,7 @@ void LLVMIRGenerator::Visit(const DeclStmtNode& decl_stmt) {
 }
 
 void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
-  auto var_type = builder_helper_.GetLLVMType(*(decl.type));
+  auto var_type = builder_helper_.GetOrCreateLLVMType(*(decl.type));
   if (decl.is_global) {
     auto global = module_.getOrInsertGlobal(decl.id, var_type);
     auto global_var = llvm::dyn_cast<llvm::GlobalVariable>(global);
@@ -190,7 +190,7 @@ void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
 }
 
 void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
-  auto type = builder_helper_.GetLLVMType(*(arr_decl.type));
+  auto type = builder_helper_.GetOrCreateLLVMType(*(arr_decl.type));
   if (arr_decl.is_global) {
     auto global_arr = module_.getOrInsertGlobal(arr_decl.id, type);
     id_to_val[arr_decl.id] = global_arr;
@@ -252,7 +252,7 @@ void LLVMIRGenerator::Visit(const FieldNode& field) {
 
 void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   auto& record_type = dynamic_cast<RecordType&>(*record_var_decl.type);
-  auto type = builder_helper_.GetLLVMType(*(record_var_decl.type));
+  auto type = builder_helper_.GetOrCreateLLVMType(*(record_var_decl.type));
   auto base_addr = builder_.CreateAlloca(type);
   id_to_val[record_var_decl.id] = base_addr;
 
@@ -288,7 +288,7 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
 void LLVMIRGenerator::Visit(const FuncDeclNode& func_decl) {
   if (!module_.getFunction(func_decl.id)) {
     auto func_type = llvm::dyn_cast<llvm::FunctionType>(
-        builder_helper_.GetLLVMType(*(func_decl.type)));
+        builder_helper_.GetOrCreateLLVMType(*(func_decl.type)));
     llvm::Function::Create(func_type, llvm::GlobalValue::ExternalLinkage,
                            func_decl.id, module_);
   }
@@ -305,7 +305,7 @@ void LLVMIRGenerator::Visit(const FuncDefNode& func_def) {
   if (!func) {
     // Explicit cast to llvm::FunctionType to avoid compiler error.
     auto func_type = llvm::dyn_cast<llvm::FunctionType>(
-        builder_helper_.GetLLVMType(*(func_def.type)));
+        builder_helper_.GetOrCreateLLVMType(*(func_def.type)));
     func = llvm::Function::Create(func_type, llvm::GlobalValue::ExternalLinkage,
                                   func_def.id, module_);
   }
@@ -601,7 +601,7 @@ void LLVMIRGenerator::Visit(const IdExprNode& id_expr) {
   }
 
   auto id_val = id_to_val.at(id_expr.id);
-  auto id_type = builder_helper_.GetLLVMType(*(id_expr.type));
+  auto id_type = builder_helper_.GetOrCreateLLVMType(*(id_expr.type));
   auto res = builder_.CreateLoad(id_type, id_val);
   val_recorder.Record(res);
 }
@@ -621,10 +621,10 @@ void LLVMIRGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
   llvm::Type* elem_type = nullptr;
   if (const auto* arr_type =
           dynamic_cast<const ArrType*>(arr_sub_expr.arr->type.get())) {
-    elem_type = builder_helper_.GetLLVMType(arr_type->element_type());
+    elem_type = builder_helper_.GetOrCreateLLVMType(arr_type->element_type());
   } else if (const auto* ptr_type =
                  dynamic_cast<const PtrType*>(arr_sub_expr.arr->type.get())) {
-    elem_type = builder_helper_.GetLLVMType(ptr_type->base_type());
+    elem_type = builder_helper_.GetOrCreateLLVMType(ptr_type->base_type());
   } else {
     assert(false);
   }
@@ -700,13 +700,14 @@ void LLVMIRGenerator::Visit(const FuncCallExprNode& call_expr) {
     llvm::Type* expr_type = nullptr;
     if (auto ptr_type =
             dynamic_cast<PtrType*>((call_expr.func_expr->type).get())) {
-      expr_type = builder_helper_.GetLLVMType(ptr_type->base_type());
+      expr_type = builder_helper_.GetOrCreateLLVMType(ptr_type->base_type());
     } else {
       // If the expression is a dereferenced function pointer, the type of the
       // value diverges from the type of the expression, with the former being a
       // pointer type and the latter being a function type.
       assert(call_expr.func_expr->type->IsFunc());
-      expr_type = builder_helper_.GetLLVMType(*(call_expr.func_expr->type));
+      expr_type =
+          builder_helper_.GetOrCreateLLVMType(*(call_expr.func_expr->type));
     }
 
     if (auto func_type = llvm::dyn_cast<llvm::FunctionType>(expr_type)) {
@@ -726,7 +727,7 @@ void LLVMIRGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   llvm::Value* res = nullptr;
   if (postfix_expr.operand->type->IsPtr()) {
     auto index = postfix_expr.op == PostfixOperator::kIncr ? 1 : -1;
-    auto base_type = builder_helper_.GetLLVMType(
+    auto base_type = builder_helper_.GetOrCreateLLVMType(
         dynamic_cast<const PtrType&>(*postfix_expr.operand->type).base_type());
     res = builder_.CreateGEP(base_type, operand, {builder_.getInt32(index)});
   } else {
@@ -743,7 +744,7 @@ void LLVMIRGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
 void LLVMIRGenerator::Visit(const RecordMemExprNode& mem_expr) {
   auto* res_addr = GenerateLValueAddress_(mem_expr);
   auto res_val = builder_.CreateLoad(
-      builder_helper_.GetLLVMType(*mem_expr.type), res_addr);
+      builder_helper_.GetOrCreateLLVMType(*mem_expr.type), res_addr);
   val_recorder.Record(res_val);
 }
 
@@ -763,7 +764,7 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
       llvm::Value* res = nullptr;
       if (operand.type->IsPtr()) {
         auto index = unary_expr.op == UnaryOperator::kIncr ? 1 : -1;
-        auto base_type = builder_helper_.GetLLVMType(
+        auto base_type = builder_helper_.GetOrCreateLLVMType(
             dynamic_cast<const PtrType&>(*operand.type).base_type());
         res = builder_.CreateGEP(base_type, val, {builder_.getInt32(index)});
       } else {
@@ -816,7 +817,7 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
 
       auto operand = val_recorder.ValOfPrevExpr();
       auto res = builder_.CreateLoad(
-          builder_helper_.GetLLVMType(*(unary_expr.type)), operand);
+          builder_helper_.GetOrCreateLLVMType(*(unary_expr.type)), operand);
       val_recorder.Record(res);
     } break;
     case UnaryOperator::kSizeof: {
@@ -901,7 +902,7 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
     if (bin_expr.op == BinaryOperator::kSub) {
       index = builder_.CreateMul(index, builder_.getInt32(-1));
     }
-    auto base_type = builder_helper_.GetLLVMType(
+    auto base_type = builder_helper_.GetOrCreateLLVMType(
         dynamic_cast<const PtrType&>(*bin_expr.lhs->type).base_type());
     auto res = builder_.CreateGEP(base_type, lhs, {index});
     val_recorder.Record(res);
@@ -936,7 +937,7 @@ llvm::Value* LLVMIRGenerator::GenerateLValueAddress_(const ExprNode& expr) {
     if (const auto* arr_type =
             dynamic_cast<const ArrType*>(id_expr->type.get())) {
       auto* alloca = id_to_val.at(id_expr->id);
-      auto* gep_type = builder_helper_.GetLLVMType(*arr_type);
+      auto* gep_type = builder_helper_.GetOrCreateLLVMType(*arr_type);
       auto* zero = llvm::ConstantInt::get(builder_.getInt32Ty(), 0);
       return builder_.CreateGEP(gep_type, alloca, {zero, zero});
     }
@@ -953,13 +954,13 @@ llvm::Value* LLVMIRGenerator::GenerateLValueAddress_(const ExprNode& expr) {
     if (const auto* arr_type =
             dynamic_cast<const ArrType*>(arr_sub_expr->arr->type.get())) {
       base_addr = GenerateLValueAddress_(*arr_sub_expr->arr);
-      gep_type = builder_helper_.GetLLVMType(*arr_type);
+      gep_type = builder_helper_.GetOrCreateLLVMType(*arr_type);
       idx_list = {llvm::ConstantInt::get(builder_.getInt32Ty(), 0), index};
     } else if (const auto* ptr_type = dynamic_cast<const PtrType*>(
                    arr_sub_expr->arr->type.get())) {
       arr_sub_expr->arr->Accept(*this);
       base_addr = val_recorder.ValOfPrevExpr();
-      gep_type = builder_helper_.GetLLVMType(ptr_type->base_type());
+      gep_type = builder_helper_.GetOrCreateLLVMType(ptr_type->base_type());
       idx_list = {index};
     } else {
       assert(false);
@@ -992,8 +993,8 @@ llvm::Value* LLVMIRGenerator::GenerateLValueAddress_(const ExprNode& expr) {
 
     auto index =
         dynamic_cast<const RecordType*>(record_type)->MemberIndex(mem_expr->id);
-    return builder_.CreateStructGEP(builder_helper_.GetLLVMType(*record_type),
-                                    base_addr, index);
+    return builder_.CreateStructGEP(
+        builder_helper_.GetOrCreateLLVMType(*record_type), base_addr, index);
   }
 
   assert(false);

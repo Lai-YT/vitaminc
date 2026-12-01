@@ -41,8 +41,10 @@ class LLVMIRBuilderHelper {
   llvm::Function* CurrFunc();
 
   /// @brief Get the corresponding LLVM type from our type.
-  /// @throw `std::runtime_error` if the `type` is not unknown.
-  llvm::Type* GetLLVMType(const Type& type);
+  /// @throw `std::runtime_error` if the `type` is unknown.
+  /// @note Identified struct types are looked up by name and created if no
+  /// existing type with the same name is found.
+  llvm::Type* GetOrCreateLLVMType(const Type& type);
 
   LLVMIRBuilderHelper(llvm::IRBuilder<>& builder) : builder_{builder} {}
 

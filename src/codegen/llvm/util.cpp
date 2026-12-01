@@ -53,39 +53,45 @@ llvm::Function* LLVMIRBuilderHelper::CurrFunc() {
   return builder_.GetInsertBlock()->getParent();
 }
 
-llvm::Type* LLVMIRBuilderHelper::GetLLVMType(const Type& type) {
+llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
   if (type.IsPrim()) {
     if (type.IsEqual(PrimitiveType::kInt)) {
       return builder_.getInt32Ty();
     }
-    throw std::runtime_error{"unknown type in GetLLVMType!"};
+    throw std::runtime_error{"unknown type in GetOrCreateLLVMType!"};
   } else if (type.IsPtr()) {
     return builder_.getPtrTy();
   } else if (type.IsArr()) {
     auto arr_type = dynamic_cast<const ArrType*>(&type);
-    return llvm::ArrayType::get(GetLLVMType(arr_type->element_type()),
+    return llvm::ArrayType::get(GetOrCreateLLVMType(arr_type->element_type()),
                                 arr_type->len());
   } else if (type.IsStruct() || type.IsUnion()) {
     auto record_type = dynamic_cast<const RecordType*>(&type);
+    // A prefix is needed to distinguish struct and union with the same name.
+    const auto* record_prefix = type.IsStruct() ? "struct_" : "union_";
+    const auto name = record_prefix + record_type->id();
+    if (auto* struct_type =
+            llvm::StructType::getTypeByName(builder_.getContext(), name)) {
+      // Names should be unique; not checking field types.
+      return struct_type;
+    }
+    // New type; create it.
     std::vector<llvm::Type*> field_types;
     for (auto& field : record_type->fields()) {
-      field_types.push_back(GetLLVMType(*(field->type)));
+      field_types.push_back(GetOrCreateLLVMType(*(field->type)));
     }
-    // A prefix is needed to distinguish struct and union with the same name.
-    std::string record_prefix = type.IsStruct() ? "struct_" : "union_";
-    return llvm::StructType::create(builder_.getContext(), field_types,
-                                    record_prefix + record_type->id());
+    return llvm::StructType::create(builder_.getContext(), field_types, name);
   } else if (type.IsEnum()) {
     return builder_.getInt32Ty();
   } else if (type.IsFunc()) {
-    auto func_type = dynamic_cast<const FuncType*>(&type);
-    auto return_type = GetLLVMType(func_type->return_type());
+    auto& func_type = dynamic_cast<const FuncType&>(type);
+    auto return_type = GetOrCreateLLVMType(func_type.return_type());
     std::vector<llvm::Type*> param_types;
-    for (auto& param_type : func_type->param_types()) {
-      param_types.push_back(GetLLVMType(*param_type));
+    for (auto& param_type : func_type.param_types()) {
+      param_types.push_back(GetOrCreateLLVMType(*param_type));
     }
     return llvm::FunctionType::get(return_type, param_types,
-                                   func_type->IsVariadic());
+                                   func_type.IsVariadic());
   }
 
   assert(false);
