@@ -308,7 +308,7 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
     }
   } else {
     int id_num = ctx_->NextLocalNum();
-    WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{id_num}, decl.type->size(),
+    WriteInstr_("{0} =l alloc{1} {1}", FuncScopeTemp{id_num},
                 decl.type->size());
     if (decl.init) {
       decl.init->Accept(*this);
@@ -462,8 +462,8 @@ void QbeIrGenerator::AllocMemForParams_(
   for (const auto& parameter : parameters) {
     int id_num = ctx_->GetNumOfId(parameter->id);
     int reg_num = ctx_->NextLocalNum();
-    WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{reg_num},
-                parameter->type->size(), parameter->type->size());
+    WriteInstr_("{0} =l alloc{1} {1}", FuncScopeTemp{reg_num},
+                parameter->type->size());
     if (parameter->type->IsPtr()) {
       WriteInstr_("storel {}, {}", FuncScopeTemp{id_num},
                   FuncScopeTemp{reg_num});
