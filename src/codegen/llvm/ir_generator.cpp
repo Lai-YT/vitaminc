@@ -720,18 +720,24 @@ void LLVMIRGenerator::Visit(const FuncCallExprNode& call_expr) {
 }
 
 void LLVMIRGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
+  // Equivalent to ({tmp = i; i +- = 1; tmp;}).
   postfix_expr.operand->Accept(*this);
-  auto val = val_recorder.ValOfPrevExpr();
-  val_recorder.Record(val);
-
-  auto arith_op = postfix_expr.op == PostfixOperator::kIncr
-                      ? llvm::BinaryOperator::Add
-                      : llvm::BinaryOperator::Sub;
-
-  auto one = llvm::ConstantInt::get(builder_.getInt32Ty(), 1, true);
-  auto res = builder_.CreateBinOp(arith_op, val, one);
-  const auto& id_expr = dynamic_cast<IdExprNode&>(*postfix_expr.operand);
-  builder_.CreateStore(res, id_to_val.at(id_expr.id));
+  auto operand = val_recorder.ValOfPrevExpr();
+  llvm::Value* res = nullptr;
+  if (postfix_expr.operand->type->IsPtr()) {
+    auto index = postfix_expr.op == PostfixOperator::kIncr ? 1 : -1;
+    auto base_type = builder_helper_.GetLLVMType(
+        dynamic_cast<const PtrType&>(*postfix_expr.operand->type).base_type());
+    res = builder_.CreateGEP(base_type, operand, {builder_.getInt32(index)});
+  } else {
+    auto arith_op = postfix_expr.op == PostfixOperator::kIncr
+                        ? BinaryOperator::kAdd
+                        : BinaryOperator::kSub;
+    res = builder_.CreateBinOp(GetBinaryOperator(arith_op), operand,
+                               builder_.getInt32(1));
+  }
+  builder_.CreateStore(res, GenerateLValueAddress_(*postfix_expr.operand));
+  val_recorder.Record(operand);
 }
 
 void LLVMIRGenerator::Visit(const RecordMemExprNode& mem_expr) {
@@ -752,16 +758,22 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
     case UnaryOperator::kIncr:
     case UnaryOperator::kDecr: {
       // Equivalent to i += 1 or i -= 1.
-      auto operand = val_recorder.ValOfPrevExpr();
-      auto arith_op = unary_expr.op == UnaryOperator::kIncr
-                          ? BinaryOperator::kAdd
-                          : BinaryOperator::kSub;
-      auto one = llvm::ConstantInt::get(operand->getType(), 1, true);
-      auto res =
-          builder_.CreateBinOp(GetBinaryOperator(arith_op), operand, one);
-      builder_.CreateStore(
-          res, GenerateLValueAddress_(
-                   *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand)));
+      auto val = val_recorder.ValOfPrevExpr();
+      auto& operand = *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
+      llvm::Value* res = nullptr;
+      if (operand.type->IsPtr()) {
+        auto index = unary_expr.op == UnaryOperator::kIncr ? 1 : -1;
+        auto base_type = builder_helper_.GetLLVMType(
+            dynamic_cast<const PtrType&>(*operand.type).base_type());
+        res = builder_.CreateGEP(base_type, val, {builder_.getInt32(index)});
+      } else {
+        auto arith_op = unary_expr.op == UnaryOperator::kIncr
+                            ? BinaryOperator::kAdd
+                            : BinaryOperator::kSub;
+        res = builder_.CreateBinOp(GetBinaryOperator(arith_op), val,
+                                   builder_.getInt32(1));
+      }
+      builder_.CreateStore(res, GenerateLValueAddress_(operand));
       val_recorder.Record(res);
     } break;
     case UnaryOperator::kPos: {
@@ -870,17 +882,35 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
     phi_res->addIncoming(rhs_res, rhs_bb);
     phi_res->addIncoming(short_circuit_res, short_circuit_bb);
     val_recorder.Record(phi_res);
-  } else if (IsCmpInst(bin_expr.op)) {
+    return;
+  }
+  if (IsCmpInst(bin_expr.op)) {
     bin_expr.rhs->Accept(*this);
     auto rhs = val_recorder.ValOfPrevExpr();
     auto res = builder_.CreateCmp(GetCmpPredicate(bin_expr.op), lhs, rhs);
     val_recorder.Record(res);
-  } else {
-    bin_expr.rhs->Accept(*this);
-    auto rhs = val_recorder.ValOfPrevExpr();
-    auto res = builder_.CreateBinOp(GetBinaryOperator(bin_expr.op), lhs, rhs);
-    val_recorder.Record(res);
+    return;
   }
+  if ((bin_expr.op == BinaryOperator::kAdd ||
+       bin_expr.op == BinaryOperator::kSub) &&
+      /* is pointer arithmetic */
+      (bin_expr.lhs->type->IsPtr() &&
+       bin_expr.rhs->type->IsEqual(PrimitiveType::kInt))) {
+    bin_expr.rhs->Accept(*this);
+    auto index = val_recorder.ValOfPrevExpr();
+    if (bin_expr.op == BinaryOperator::kSub) {
+      index = builder_.CreateMul(index, builder_.getInt32(-1));
+    }
+    auto base_type = builder_helper_.GetLLVMType(
+        dynamic_cast<const PtrType&>(*bin_expr.lhs->type).base_type());
+    auto res = builder_.CreateGEP(base_type, lhs, {index});
+    val_recorder.Record(res);
+    return;
+  }
+  bin_expr.rhs->Accept(*this);
+  auto rhs = val_recorder.ValOfPrevExpr();
+  auto res = builder_.CreateBinOp(GetBinaryOperator(bin_expr.op), lhs, rhs);
+  val_recorder.Record(res);
 }
 
 void LLVMIRGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
@@ -942,9 +972,8 @@ llvm::Value* LLVMIRGenerator::GenerateLValueAddress_(const ExprNode& expr) {
     const auto& operand =
         std::get<std::unique_ptr<ExprNode>>(unary_expr->operand);
     assert(operand->type->IsPtr());
-    auto* ptr_addr = GenerateLValueAddress_(*operand);
-    return builder_.CreateLoad(builder_helper_.GetLLVMType(*operand->type),
-                               ptr_addr);
+    operand->Accept(*this);
+    return val_recorder.ValOfPrevExpr();
   }
 
   if (const auto* mem_expr = dynamic_cast<const RecordMemExprNode*>(&expr)) {

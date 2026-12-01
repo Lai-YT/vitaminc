@@ -977,7 +977,7 @@ void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
 
 void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   // The result of the postfix ++ operator is the value of the operand. As a
-  // side effect, the value of the operand object is incremented ( that is, the
+  // side effect, the value of the operand object is incremented (that is, the
   // value 1 of the appropriate type is added to it).
   // The postfix -- operator is analogous to the postfix ++ operator, except
   // that the value of the operand is decremented (that is, the value 1 of the
@@ -990,13 +990,18 @@ void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   const auto arith_op = postfix_expr.op == PostfixOperator::kIncr
                             ? BinaryOperator::kAdd
                             : BinaryOperator::kSub;
-
-  // TODO: support pointer arithmetic
-  WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
-              GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
-  const auto& id_expr = dynamic_cast<IdExprNode&>(*postfix_expr.operand);
+  if (postfix_expr.operand->type->IsPtr()) {
+    const auto& base_type =
+        dynamic_cast<const PtrType&>(*postfix_expr.operand->type).base_type();
+    WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{res_num},
+                GetBinaryOperator(arith_op), FuncScopeTemp{expr_num},
+                base_type.size());
+  } else {
+    WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
+                GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
+  }
   WriteInstr_("storew {}, {}", FuncScopeTemp{res_num},
-              FuncScopeTemp{ctx_->GetNumOfId(id_expr.id)});
+              FuncScopeTemp{GenerateLValueAddress_(*postfix_expr.operand)});
 }
 
 void QbeIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
@@ -1029,10 +1034,18 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       const auto arith_op = unary_expr.op == UnaryOperator::kIncr
                                 ? BinaryOperator::kAdd
                                 : BinaryOperator::kSub;
-      WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
-                  GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
       const auto& operand =
           *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
+      if (operand.type->IsPtr()) {
+        const auto& base_type =
+            dynamic_cast<const PtrType&>(*operand.type).base_type();
+        WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{res_num},
+                    GetBinaryOperator(arith_op), FuncScopeTemp{expr_num},
+                    base_type.size());
+      } else {
+        WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
+                    GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
+      }
       WriteInstr_("storew {}, {}", FuncScopeTemp{res_num},
                   FuncScopeTemp{GenerateLValueAddress_(operand)});
       ctx_->RecordPrevExprNum(res_num);
@@ -1120,6 +1133,7 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
 
 void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
   bin_expr.lhs->Accept(*this);
+  const int left_num = ctx_->TakePrevExprNum();
 
   if (bin_expr.op == BinaryOperator::kComma) {
     // For the comma operator, the value of its left operand is not used and can
@@ -1131,7 +1145,6 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
     return;
   }
 
-  const int left_num = ctx_->TakePrevExprNum();
   // Due to the lack of direct support for logical operators in QBE, we
   // implement logical expressions using comparison and jump instructions.
   if (bin_expr.op == BinaryOperator::kLand ||
@@ -1168,19 +1181,39 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
                 bin_expr.op == BinaryOperator::kLand ? 0 : 1);
     WriteLabel_(end_label);
     ctx_->RecordPrevExprNum(res_num);
+    return;
+  }
+
+  const int num = ctx_->NextLocalNum();
+  bin_expr.rhs->Accept(*this);
+  const int right_num = ctx_->TakePrevExprNum();
+  if ((bin_expr.op == BinaryOperator::kAdd ||
+       bin_expr.op == BinaryOperator::kSub) &&
+      /* is pointer arithmetic */
+      (bin_expr.lhs->type->IsPtr() &&
+       bin_expr.rhs->type->IsEqual(PrimitiveType::kInt))) {
+    const int extended_num = ctx_->NextLocalNum();
+    WriteInstr_("{} =l extsw {}", FuncScopeTemp{extended_num},
+                FuncScopeTemp{right_num});
+
+    const int offset_num = ctx_->NextLocalNum();
+    const auto& base_type =
+        dynamic_cast<const PtrType&>(*bin_expr.lhs->type).base_type();
+    WriteInstr_("{} =l mul {}, {}", FuncScopeTemp{offset_num},
+                FuncScopeTemp{extended_num}, base_type.size());
+    WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{num},
+                GetBinaryOperator(bin_expr.op), FuncScopeTemp{left_num},
+                FuncScopeTemp{offset_num});
   } else {
-    const int num = ctx_->NextLocalNum();
     // TODO: use the correct instruction for specific data type:
     // 1. signed or unsigned: currently only supports signed integers.
     // 2. QBE base data type 'w' | 'l' | 's' | 'd': currently only supports
     // 'w'.
-    bin_expr.rhs->Accept(*this);
-    const int right_num = ctx_->TakePrevExprNum();
     WriteInstr_("{} =w {} {}, {}", FuncScopeTemp{num},
                 GetBinaryOperator(bin_expr.op), FuncScopeTemp{left_num},
                 FuncScopeTemp{right_num});
-    ctx_->RecordPrevExprNum(num);
   }
+  ctx_->RecordPrevExprNum(num);
 }
 
 void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
