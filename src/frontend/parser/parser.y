@@ -2,9 +2,12 @@
 
 #include <cassert>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "ast/ast.hpp"
