@@ -1,6 +1,7 @@
 #include "codegen/llvm/ir_generator.hpp"
 
 #include <llvm/ADT/ArrayRef.h>
+#include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/StringRef.h>
 #include <llvm/ADT/Twine.h>
 #include <llvm/IR/Argument.h>
@@ -313,15 +314,13 @@ void LLVMIRGenerator::Visit(const FuncDefNode& func_def) {
   auto* body = llvm::BasicBlock::Create(context_, "body", func);
   builder_.SetInsertPoint(body);
   // Allocate space for parameters.
-  auto* args_iter = func->arg_begin();
-  for (const auto& parameter : func_def.parameters) {
+  for (auto [arg, parameter] : llvm::zip(func->args(), func_def.parameters)) {
     parameter->Accept(*this);
-    args_iter->setName(parameter->id);
+    arg.setName(parameter->id);
 
-    auto* addr = builder_.CreateAlloca(args_iter->getType());
-    builder_.CreateStore(args_iter, addr);
+    auto* addr = builder_.CreateAlloca(arg.getType());
+    builder_.CreateStore(&arg, addr);
     id_to_val[parameter->id] = addr;
-    ++args_iter;
   }
 
   func_def.body->Accept(*this);
