@@ -690,6 +690,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
     case UnaryOperator::kDeref:
       if (!(*operand)->type->IsPtr()) {
         // TODO: the operand of unary '*' shall have pointer type
+        assert(false);
       }
       unary_expr.type =
           dynamic_cast<PtrType&>(*(*operand)->type).base_type().Clone();
@@ -710,19 +711,30 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
   bin_expr.lhs->Accept(*this);
   bin_expr.rhs->Accept(*this);
 
-  // NOTE: The left operand of a comma operator is evaluated as a void
-  // expression; there is a sequence point after its evaluation. Then the right
-  // operand is evaluated; the result has its type and value.
-  if (bin_expr.op == BinaryOperator::kComma) {
-    bin_expr.type = bin_expr.rhs->type->Clone();
-    return;
-  }
-
-  if (!bin_expr.lhs->type->IsEqual(*bin_expr.rhs->type)) {
-    // TODO: invalid operands to binary +
-  } else {
-    bin_expr.type = bin_expr.lhs->type->Clone();
-  }
+  switch (bin_expr.op) {
+    case BinaryOperator::kComma:
+      // NOTE: The left operand of a comma operator is evaluated as a void
+      // expression; there is a sequence point after its evaluation. Then the
+      // right operand is evaluated; the result has its type and value.
+      bin_expr.type = bin_expr.rhs->type->Clone();
+      break;
+    case BinaryOperator::kAdd:
+    case BinaryOperator::kSub:
+      // Is pointer arithemtic.
+      if (bin_expr.lhs->type->IsPtr() &&
+          bin_expr.rhs->type->IsEqual(PrimitiveType::kInt)) {
+        bin_expr.type = bin_expr.lhs->type->Clone();
+        break;
+      }
+      // fallthrough
+    default:
+      if (!bin_expr.lhs->type->IsEqual(*bin_expr.rhs->type)) {
+        // TODO: invalid operands to binary +
+        assert(false);
+      }
+      bin_expr.type = bin_expr.lhs->type->Clone();
+      break;
+  };
 }
 
 void TypeChecker::Visit(SimpleAssignmentExprNode& assign_expr) {

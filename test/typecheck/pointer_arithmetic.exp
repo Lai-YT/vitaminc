@@ -1,0 +1,48 @@
+TransUnitNode <1:1>
+  ExternDeclNode <1:1>
+    FuncDefNode <1:5> main: int ()
+      CompoundStmtNode <1:12>
+        DeclStmtNode <2:3>
+          ArrDeclNode <2:7> arr: int[3]
+            InitExprNode <2:17> int
+              IntConstExprNode <2:17> 1: int
+            InitExprNode <2:17> int
+              IntConstExprNode <2:20> 2: int
+            InitExprNode <2:17> int
+              IntConstExprNode <2:23> 3: int
+        DeclStmtNode <3:3>
+          VarDeclNode <3:8> ptr: int*
+            UnaryExprNode <3:14> int* &
+              ArrSubExprNode <3:15> int
+                IdExprNode <3:15> arr: int[3]
+                IntConstExprNode <3:19> 0: int
+        ExprStmtNode <5:3>
+          SimpleAssignmentExprNode <5:14> int
+            UnaryExprNode <5:3> int *
+              BinaryExprNode <5:9> int* +
+                IdExprNode <5:5> ptr: int*
+                IntConstExprNode <5:11> 2: int
+            IntConstExprNode <5:16> 4: int
+        ExprStmtNode <6:3>
+          SimpleAssignmentExprNode <6:12> int
+            UnaryExprNode <6:3> int *
+              UnaryExprNode <6:5> int* ++
+                IdExprNode <6:7> ptr: int*
+            IntConstExprNode <6:14> 3: int
+        DeclStmtNode <7:3>
+          VarDeclNode <7:7> a: int
+            UnaryExprNode <7:11> int *
+              PostfixArithExprNode <7:13> int* ++
+                IdExprNode <7:13> ptr: int*
+        DeclStmtNode <8:3>
+          VarDeclNode <8:7> b: int
+            UnaryExprNode <8:11> int *
+              IdExprNode <8:12> ptr: int*
+        DeclStmtNode <9:3>
+          VarDeclNode <9:7> c: int
+            UnaryExprNode <9:11> int *
+              BinaryExprNode <9:17> int* -
+                IdExprNode <9:13> ptr: int*
+                IntConstExprNode <9:19> 2: int
+        ReturnStmtNode <11:3>
+          IntConstExprNode <11:10> 0: int
