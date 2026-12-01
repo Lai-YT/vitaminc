@@ -39,6 +39,7 @@ Checks: >
   readability-magic-numbers
   readability-misleading-indentation,
   readability-non-const-parameter,
+  readability-qualified-auto,
   readability-redundant-control-flow,
   readability-redundant-preprocessor,
   readability-simplify-boolean-expr,

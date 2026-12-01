@@ -163,14 +163,14 @@ void LLVMIRGenerator::Visit(const DeclStmtNode& decl_stmt) {
 }
 
 void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
-  auto var_type = builder_helper_.GetOrCreateLLVMType(*(decl.type));
+  auto* var_type = builder_helper_.GetOrCreateLLVMType(*(decl.type));
   if (decl.is_global) {
-    auto global = module_.getOrInsertGlobal(decl.id, var_type);
-    auto global_var = llvm::dyn_cast<llvm::GlobalVariable>(global);
+    auto* global = module_.getOrInsertGlobal(decl.id, var_type);
+    auto* global_var = llvm::dyn_cast<llvm::GlobalVariable>(global);
     llvm::Constant* const_val = nullptr;
     if (decl.init) {
       decl.init->Accept(*this);
-      auto val = val_recorder.ValOfPrevExpr();
+      auto* val = val_recorder.ValOfPrevExpr();
       const_val = llvm::dyn_cast<llvm::Constant>(val);
       assert(const_val);
     } else {
@@ -179,10 +179,10 @@ void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
     global_var->setInitializer(const_val);
     id_to_val[decl.id] = global_var;
   } else {
-    auto addr = builder_.CreateAlloca(var_type);
+    auto* addr = builder_.CreateAlloca(var_type);
     if (decl.init) {
       decl.init->Accept(*this);
-      auto val = val_recorder.ValOfPrevExpr();
+      auto* val = val_recorder.ValOfPrevExpr();
       builder_.CreateStore(val, addr);
     }
     id_to_val[decl.id] = addr;
@@ -190,12 +190,12 @@ void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
 }
 
 void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
-  auto type = builder_helper_.GetOrCreateLLVMType(*(arr_decl.type));
+  auto* type = builder_helper_.GetOrCreateLLVMType(*(arr_decl.type));
   if (arr_decl.is_global) {
-    auto global_arr = module_.getOrInsertGlobal(arr_decl.id, type);
+    auto* global_arr = module_.getOrInsertGlobal(arr_decl.id, type);
     id_to_val[arr_decl.id] = global_arr;
   } else {
-    auto addr = builder_.CreateAlloca(type);
+    auto* addr = builder_.CreateAlloca(type);
     id_to_val[arr_decl.id] = addr;
   }
 
@@ -206,28 +206,28 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
             init_len = arr_decl.init_list.size();
        i < e; ++i) {
     if (i < init_len) {
-      auto& arr_init = arr_decl.init_list.at(i);
+      const auto& arr_init = arr_decl.init_list.at(i);
       arr_init->Accept(*this);
     }
 
     if (i < init_len) {
-      auto init_val = val_recorder.ValOfPrevExpr();
+      auto* init_val = val_recorder.ValOfPrevExpr();
       if (arr_decl.is_global) {
-        auto const_val = llvm::dyn_cast<llvm::Constant>(init_val);
+        auto* const_val = llvm::dyn_cast<llvm::Constant>(init_val);
         arr_elems.push_back(const_val);
       } else {
-        auto res_addr = builder_.CreateConstInBoundsGEP2_32(
+        auto* res_addr = builder_.CreateConstInBoundsGEP2_32(
             type, id_to_val.at(arr_decl.id), 0, i);
         builder_.CreateStore(init_val, res_addr);
       }
     } else {
-      auto zero = llvm::ConstantInt::get(builder_.getInt32Ty(), 0, true);
+      auto* zero = llvm::ConstantInt::get(builder_.getInt32Ty(), 0, true);
       // A global array is always initialized to 0,
       // but a local array remains uninitialized if no values are provided.
       if (arr_decl.is_global) {
         arr_elems.push_back(zero);
       } else if (!arr_decl.is_global && init_len != 0) {
-        auto res_addr = builder_.CreateConstInBoundsGEP2_32(
+        auto* res_addr = builder_.CreateConstInBoundsGEP2_32(
             type, id_to_val.at(arr_decl.id), 0, i);
         builder_.CreateStore(zero, res_addr);
       }
@@ -235,9 +235,9 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
   }
 
   if (arr_decl.is_global) {
-    auto arr_type = llvm::dyn_cast<llvm::ArrayType>(type);
-    auto arr_init = llvm::ConstantArray::get(arr_type, arr_elems);
-    auto global_arr = module_.getGlobalVariable(arr_decl.id);
+    auto* arr_type = llvm::dyn_cast<llvm::ArrayType>(type);
+    auto* arr_init = llvm::ConstantArray::get(arr_type, arr_elems);
+    auto* global_arr = module_.getGlobalVariable(arr_decl.id);
     global_arr->setInitializer(arr_init);
   }
 }
@@ -252,8 +252,8 @@ void LLVMIRGenerator::Visit(const FieldNode& field) {
 
 void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   auto& record_type = dynamic_cast<RecordType&>(*record_var_decl.type);
-  auto type = builder_helper_.GetOrCreateLLVMType(*(record_var_decl.type));
-  auto base_addr = builder_.CreateAlloca(type);
+  auto* type = builder_helper_.GetOrCreateLLVMType(*(record_var_decl.type));
+  auto* base_addr = builder_.CreateAlloca(type);
   id_to_val[record_var_decl.id] = base_addr;
 
   // NOTE: This predicate will make sure that we don't initialize members that
@@ -266,10 +266,10 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
     // seems that both Clang and gcc initialized with the last one.
     // For example, following union is initialized with the value 6.
     // union shape s = {.circle = 5, .triangle = 6};
-    auto& init = record_var_decl.inits.at(i);
+    const auto& init = record_var_decl.inits.at(i);
     record_des_vals.clear();
     init->Accept(*this);
-    auto init_val = val_recorder.ValOfPrevExpr();
+    auto* init_val = val_recorder.ValOfPrevExpr();
 
     llvm::Value* res_addr = nullptr;
     auto init_index = i;
@@ -287,7 +287,7 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
 
 void LLVMIRGenerator::Visit(const FuncDeclNode& func_decl) {
   if (!module_.getFunction(func_decl.id)) {
-    auto func_type = llvm::dyn_cast<llvm::FunctionType>(
+    auto* func_type = llvm::dyn_cast<llvm::FunctionType>(
         builder_helper_.GetOrCreateLLVMType(*(func_decl.type)));
     llvm::Function::Create(func_type, llvm::GlobalValue::ExternalLinkage,
                            func_decl.id, module_);
@@ -301,24 +301,24 @@ void LLVMIRGenerator::Visit(const ParamNode& parameter) {
 void LLVMIRGenerator::Visit(const FuncDefNode& func_def) {
   // If there's already a declaration, insert the function body to it.
   // Otherwise, create one.
-  auto func = module_.getFunction(func_def.id);
+  auto* func = module_.getFunction(func_def.id);
   if (!func) {
     // Explicit cast to llvm::FunctionType to avoid compiler error.
-    auto func_type = llvm::dyn_cast<llvm::FunctionType>(
+    auto* func_type = llvm::dyn_cast<llvm::FunctionType>(
         builder_helper_.GetOrCreateLLVMType(*(func_def.type)));
     func = llvm::Function::Create(func_type, llvm::GlobalValue::ExternalLinkage,
                                   func_def.id, module_);
   }
 
-  auto body = llvm::BasicBlock::Create(context_, "body", func);
+  auto* body = llvm::BasicBlock::Create(context_, "body", func);
   builder_.SetInsertPoint(body);
   // Allocate space for parameters.
-  auto args_iter = func->arg_begin();
-  for (auto& parameter : func_def.parameters) {
+  auto* args_iter = func->arg_begin();
+  for (const auto& parameter : func_def.parameters) {
     parameter->Accept(*this);
     args_iter->setName(parameter->id);
 
-    auto addr = builder_.CreateAlloca(args_iter->getType());
+    auto* addr = builder_.CreateAlloca(args_iter->getType());
     builder_.CreateStore(args_iter, addr);
     id_to_val[parameter->id] = addr;
     ++args_iter;
@@ -345,13 +345,13 @@ void LLVMIRGenerator::Visit(const ExternDeclNode& extern_decl) {
 void LLVMIRGenerator::Visit(const TransUnitNode& trans_unit) {
   // Generate builtin print function.
   auto arg = llvm::ArrayRef<llvm::Type*>{builder_.getInt32Ty()};
-  auto builtin_print =
+  auto* builtin_print =
       llvm::FunctionType::get(builder_.getInt32Ty(), arg, false);
   llvm::Function::Create(builtin_print, llvm::Function::ExternalLinkage,
                          "__builtin_print", module_);
 
   // Generate printf function.
-  auto printf = llvm::FunctionType::get(
+  auto* printf = llvm::FunctionType::get(
       builder_.getInt32Ty(), {builder_.getPtrTy()}, /* isVarArg */ true);
   llvm::Function::Create(printf, llvm::Function::ExternalLinkage, "printf",
                          module_);
@@ -365,16 +365,16 @@ void LLVMIRGenerator::Visit(const TransUnitNode& trans_unit) {
 
 void LLVMIRGenerator::Visit(const IfStmtNode& if_stmt) {
   if_stmt.predicate->Accept(*this);
-  auto predicate_val = val_recorder.ValOfPrevExpr();
-  auto func = builder_helper_.CurrFunc();
-  auto then_bb = llvm::BasicBlock::Create(context_, "if_then", func);
-  auto else_bb = if_stmt.or_else != nullptr
-                     ? llvm::BasicBlock::Create(context_, "if_else", func)
-                     : nullptr;
-  auto end_bb = llvm::BasicBlock::Create(context_, "if_end", func);
+  auto* predicate_val = val_recorder.ValOfPrevExpr();
+  auto* func = builder_helper_.CurrFunc();
+  auto* then_bb = llvm::BasicBlock::Create(context_, "if_then", func);
+  auto* else_bb = if_stmt.or_else != nullptr
+                      ? llvm::BasicBlock::Create(context_, "if_else", func)
+                      : nullptr;
+  auto* end_bb = llvm::BasicBlock::Create(context_, "if_end", func);
 
-  auto zero = llvm::ConstantInt::get(predicate_val->getType(), 0, true);
-  auto predicate = builder_.CreateICmpNE(predicate_val, zero);
+  auto* zero = llvm::ConstantInt::get(predicate_val->getType(), 0, true);
+  auto* predicate = builder_.CreateICmpNE(predicate_val, zero);
   builder_.CreateCondBr(predicate, then_bb,
                         if_stmt.or_else != nullptr ? else_bb : end_bb);
   builder_.SetInsertPoint(then_bb);
@@ -391,12 +391,12 @@ void LLVMIRGenerator::Visit(const IfStmtNode& if_stmt) {
 
 void LLVMIRGenerator::Visit(const WhileStmtNode& while_stmt) {
   auto label_prefix = std::string{while_stmt.is_do_while ? "do_" : "while_"};
-  auto func = builder_helper_.CurrFunc();
-  auto body_bb =
+  auto* func = builder_helper_.CurrFunc();
+  auto* body_bb =
       llvm::BasicBlock::Create(context_, label_prefix + "body", func);
-  auto pred_bb =
+  auto* pred_bb =
       llvm::BasicBlock::Create(context_, label_prefix + "pred", func);
-  auto end_bb = llvm::BasicBlock::Create(context_, label_prefix + "end", func);
+  auto* end_bb = llvm::BasicBlock::Create(context_, label_prefix + "end", func);
 
   // A while statement's predicate is evaluated "before" the body statement,
   // whereas a do-while statement's predicate is evaluated "after" the body
@@ -407,7 +407,7 @@ void LLVMIRGenerator::Visit(const WhileStmtNode& while_stmt) {
     builder_.CreateBr(pred_bb);
     builder_.SetInsertPoint(pred_bb);
     while_stmt.predicate->Accept(*this);
-    auto predicate = val_recorder.ValOfPrevExpr();
+    auto* predicate = val_recorder.ValOfPrevExpr();
     builder_.CreateCondBr(predicate, body_bb, end_bb);
   }
 
@@ -424,25 +424,25 @@ void LLVMIRGenerator::Visit(const WhileStmtNode& while_stmt) {
   if (while_stmt.is_do_while) {
     builder_.SetInsertPoint(pred_bb);
     while_stmt.predicate->Accept(*this);
-    auto predicate = val_recorder.ValOfPrevExpr();
+    auto* predicate = val_recorder.ValOfPrevExpr();
     builder_.CreateCondBr(predicate, body_bb, end_bb);
   }
   builder_.SetInsertPoint(end_bb);
 }
 
 void LLVMIRGenerator::Visit(const ForStmtNode& for_stmt) {
-  auto func = builder_helper_.CurrFunc();
-  auto pred_bb = llvm::BasicBlock::Create(context_, "for_pred", func);
-  auto body_bb = llvm::BasicBlock::Create(context_, "for_body", func);
-  auto step_bb = llvm::BasicBlock::Create(context_, "for_step", func);
-  auto end_bb = llvm::BasicBlock::Create(context_, "for_end", func);
+  auto* func = builder_helper_.CurrFunc();
+  auto* pred_bb = llvm::BasicBlock::Create(context_, "for_pred", func);
+  auto* body_bb = llvm::BasicBlock::Create(context_, "for_body", func);
+  auto* step_bb = llvm::BasicBlock::Create(context_, "for_step", func);
+  auto* end_bb = llvm::BasicBlock::Create(context_, "for_end", func);
 
   for_stmt.loop_init->Accept(*this);
   builder_.CreateBr(pred_bb);
   builder_.SetInsertPoint(pred_bb);
   for_stmt.predicate->Accept(*this);
   if (!dynamic_cast<NullExprNode*>((for_stmt.predicate).get())) {
-    auto predicate = val_recorder.ValOfPrevExpr();
+    auto* predicate = val_recorder.ValOfPrevExpr();
     builder_.CreateCondBr(predicate, body_bb, end_bb);
   }
 
@@ -460,7 +460,7 @@ void LLVMIRGenerator::Visit(const ForStmtNode& for_stmt) {
 
 void LLVMIRGenerator::Visit(const ReturnStmtNode& ret_stmt) {
   ret_stmt.expr->Accept(*this);
-  auto expr = val_recorder.ValOfPrevExpr();
+  auto* expr = val_recorder.ValOfPrevExpr();
   builder_.CreateRet(expr);
 }
 
@@ -489,21 +489,21 @@ void LLVMIRGenerator::Visit(const ContinueStmtNode& continue_stmt) {
 
 void LLVMIRGenerator::Visit(const SwitchStmtNode& switch_stmt) {
   switch_stmt.ctrl->Accept(*this);
-  auto ctrl = val_recorder.ValOfPrevExpr();
-  auto end_bb = llvm::BasicBlock::Create(context_, "switch_end",
-                                         builder_helper_.CurrFunc());
-  auto sw = builder_.CreateSwitch(ctrl, nullptr);
+  auto* ctrl = val_recorder.ValOfPrevExpr();
+  auto* end_bb = llvm::BasicBlock::Create(context_, "switch_end",
+                                          builder_helper_.CurrFunc());
+  auto* sw = builder_.CreateSwitch(ctrl, nullptr);
   labels_of_jumpable_blocks.push_back({.entry = end_bb, .exit = end_bb});
   switch_stmt.stmt->Accept(*this);
   // Update cases and default label.
   auto switch_infos = labels_of_jumpable_blocks.back();
   for (auto i = std::size_t{0}, e = switch_infos.cases.size(); i < e; ++i) {
     auto case_info = switch_infos.cases.at(i);
-    auto curr_bb = case_info.second;
+    auto* curr_bb = case_info.second;
     if (!case_info.first) {  // default case
       sw->setDefaultDest(curr_bb);
     } else {
-      auto const_val = llvm::dyn_cast<llvm::ConstantInt>(case_info.first);
+      auto* const_val = llvm::dyn_cast<llvm::ConstantInt>(case_info.first);
       assert(const_val);
       sw->addCase(const_val, curr_bb);
     }
@@ -511,7 +511,7 @@ void LLVMIRGenerator::Visit(const SwitchStmtNode& switch_stmt) {
     // NOTE: If BB has no terminator and has a next BB, add one branch to next
     // BB. If BB is the last BB, then branch to switch exit.
     if (i + 1 != e) {
-      auto next_bb = switch_infos.cases.at(i + 1).second;
+      auto* next_bb = switch_infos.cases.at(i + 1).second;
       builder_helper_.CurrBBFallThroughNextBB(curr_bb, next_bb);
     } else {
       builder_helper_.CurrBBFallThroughNextBB(curr_bb, switch_infos.exit);
@@ -539,12 +539,12 @@ void LLVMIRGenerator::Visit(const IdLabeledStmtNode& id_labeled_stmt) {
 
 void LLVMIRGenerator::Visit(const CaseStmtNode& case_stmt) {
   case_stmt.expr->Accept(*this);
-  auto val = val_recorder.ValOfPrevExpr();
+  auto* val = val_recorder.ValOfPrevExpr();
   auto& int_expr = dynamic_cast<IntConstExprNode&>(*case_stmt.expr);
 
   auto case_label = "case_" + std::to_string(int_expr.val);
-  auto case_bb = llvm::BasicBlock::Create(context_, case_label,
-                                          builder_helper_.CurrFunc());
+  auto* case_bb = llvm::BasicBlock::Create(context_, case_label,
+                                           builder_helper_.CurrFunc());
 
   builder_.SetInsertPoint(case_bb);
   case_stmt.stmt->Accept(*this);
@@ -554,7 +554,7 @@ void LLVMIRGenerator::Visit(const CaseStmtNode& case_stmt) {
 }
 
 void LLVMIRGenerator::Visit(const DefaultStmtNode& default_stmt) {
-  auto default_bb =
+  auto* default_bb =
       llvm::BasicBlock::Create(context_, "default", builder_helper_.CurrFunc());
   builder_.SetInsertPoint(default_bb);
   default_stmt.stmt->Accept(*this);
@@ -600,15 +600,15 @@ void LLVMIRGenerator::Visit(const IdExprNode& id_expr) {
     return;
   }
 
-  auto id_val = id_to_val.at(id_expr.id);
-  auto id_type = builder_helper_.GetOrCreateLLVMType(*(id_expr.type));
-  auto res = builder_.CreateLoad(id_type, id_val);
+  auto* id_val = id_to_val.at(id_expr.id);
+  auto* id_type = builder_helper_.GetOrCreateLLVMType(*(id_expr.type));
+  auto* res = builder_.CreateLoad(id_type, id_val);
   val_recorder.Record(res);
 }
 
 void LLVMIRGenerator::Visit(const IntConstExprNode& int_expr) {
   // NOTE: LLVM Constant does not generate IR code, it can be used directly.
-  auto val = llvm::ConstantInt::get(builder_.getInt32Ty(), int_expr.val, true);
+  auto* val = llvm::ConstantInt::get(builder_.getInt32Ty(), int_expr.val, true);
   val_recorder.Record(val);
 }
 
@@ -617,7 +617,7 @@ void LLVMIRGenerator::Visit(const ArgExprNode& arg_expr) {
 }
 
 void LLVMIRGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
-  auto res_addr = GenerateLValueAddress_(arr_sub_expr);
+  auto* res_addr = GenerateLValueAddress_(arr_sub_expr);
   llvm::Type* elem_type = nullptr;
   if (const auto* arr_type =
           dynamic_cast<const ArrType*>(arr_sub_expr.arr->type.get())) {
@@ -628,40 +628,40 @@ void LLVMIRGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
   } else {
     assert(false);
   }
-  auto res_val = builder_.CreateLoad(elem_type, res_addr);
+  auto* res_val = builder_.CreateLoad(elem_type, res_addr);
   val_recorder.Record(res_val);
 }
 
 void LLVMIRGenerator::Visit(const CondExprNode& cond_expr) {
   cond_expr.predicate->Accept(*this);
-  auto predicate_val = val_recorder.ValOfPrevExpr();
-  auto func = builder_helper_.CurrFunc();
+  auto* predicate_val = val_recorder.ValOfPrevExpr();
+  auto* func = builder_helper_.CurrFunc();
   // The second operand is evaluated only if the first compares unequal to
   // 0; the third operand is evaluated only if the first compares equal to
   // 0; the result is the value of the second or third operand (whichever is
   // evaluated).
-  auto second_bb = llvm::BasicBlock::Create(context_, "cond_second", func);
-  auto third_bb = llvm::BasicBlock::Create(context_, "cond_third", func);
-  auto end_bb = llvm::BasicBlock::Create(context_, "cond_end", func);
+  auto* second_bb = llvm::BasicBlock::Create(context_, "cond_second", func);
+  auto* third_bb = llvm::BasicBlock::Create(context_, "cond_third", func);
+  auto* end_bb = llvm::BasicBlock::Create(context_, "cond_end", func);
 
-  auto zero = llvm::ConstantInt::get(predicate_val->getType(), 0, true);
-  auto predicate = builder_.CreateICmpNE(predicate_val, zero);
+  auto* zero = llvm::ConstantInt::get(predicate_val->getType(), 0, true);
+  auto* predicate = builder_.CreateICmpNE(predicate_val, zero);
   builder_.CreateCondBr(predicate, second_bb, third_bb);
 
   builder_.SetInsertPoint(second_bb);
   cond_expr.then->Accept(*this);
-  auto second_val = val_recorder.ValOfPrevExpr();
+  auto* second_val = val_recorder.ValOfPrevExpr();
   builder_.CreateBr(end_bb);
 
   builder_.SetInsertPoint(third_bb);
   cond_expr.or_else->Accept(*this);
-  auto third_val = val_recorder.ValOfPrevExpr();
+  auto* third_val = val_recorder.ValOfPrevExpr();
   builder_.CreateBr(end_bb);
 
   builder_.SetInsertPoint(end_bb);
   // NOTE: Since we do not know which operand will be executed in runtime, we
   // create a Phi node to merge both values.
-  auto phi_res = builder_.CreatePHI(builder_.getInt32Ty(), 2);
+  auto* phi_res = builder_.CreatePHI(builder_.getInt32Ty(), 2);
   phi_res->addIncoming(second_val, second_bb);
   phi_res->addIncoming(third_val, third_bb);
   val_recorder.Record(phi_res);
@@ -677,28 +677,28 @@ void LLVMIRGenerator::Visit(const FuncCallExprNode& call_expr) {
   }
 
   call_expr.func_expr->Accept(*this);
-  auto val = val_recorder.ValOfPrevExpr();
-  if (auto func = llvm::dyn_cast<llvm::Function>(val)) {
+  auto* val = val_recorder.ValOfPrevExpr();
+  if (auto* func = llvm::dyn_cast<llvm::Function>(val)) {
     if (func->getName() == "__builtin_print") {
       // builtin_print call
-      auto printf = module_.getFunction("printf");
+      auto* printf = module_.getFunction("printf");
       std::vector<llvm::Value*> print_args{};
       // NOTE: set AllowInternal true to get internal linkage global variable
-      auto print_format =
+      auto* print_format =
           module_.getGlobalVariable("__builtin_print_format", true);
       assert(print_format);
       print_args.push_back(print_format);
       print_args.insert(print_args.end(), arg_vals.begin(), arg_vals.end());
-      auto return_res = builder_.CreateCall(printf, print_args);
+      auto* return_res = builder_.CreateCall(printf, print_args);
       val_recorder.Record(return_res);
     } else {
-      auto called_func = module_.getFunction(func->getName());
-      auto return_res = builder_.CreateCall(called_func, arg_vals);
+      auto* called_func = module_.getFunction(func->getName());
+      auto* return_res = builder_.CreateCall(called_func, arg_vals);
       val_recorder.Record(return_res);
     }
   } else if (val->getType()->isPointerTy()) {
     llvm::Type* expr_type = nullptr;
-    if (auto ptr_type =
+    if (auto* ptr_type =
             dynamic_cast<PtrType*>((call_expr.func_expr->type).get())) {
       expr_type = builder_helper_.GetOrCreateLLVMType(ptr_type->base_type());
     } else {
@@ -710,8 +710,8 @@ void LLVMIRGenerator::Visit(const FuncCallExprNode& call_expr) {
           builder_helper_.GetOrCreateLLVMType(*(call_expr.func_expr->type));
     }
 
-    if (auto func_type = llvm::dyn_cast<llvm::FunctionType>(expr_type)) {
-      auto return_res = builder_.CreateCall(func_type, val, arg_vals);
+    if (auto* func_type = llvm::dyn_cast<llvm::FunctionType>(expr_type)) {
+      auto* return_res = builder_.CreateCall(func_type, val, arg_vals);
       val_recorder.Record(return_res);
     } else {
       // TODO: unreachable
@@ -723,11 +723,11 @@ void LLVMIRGenerator::Visit(const FuncCallExprNode& call_expr) {
 void LLVMIRGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   // Equivalent to ({tmp = i; i +- = 1; tmp;}).
   postfix_expr.operand->Accept(*this);
-  auto operand = val_recorder.ValOfPrevExpr();
+  auto* operand = val_recorder.ValOfPrevExpr();
   llvm::Value* res = nullptr;
   if (postfix_expr.operand->type->IsPtr()) {
     auto index = postfix_expr.op == PostfixOperator::kIncr ? 1 : -1;
-    auto base_type = builder_helper_.GetOrCreateLLVMType(
+    auto* base_type = builder_helper_.GetOrCreateLLVMType(
         dynamic_cast<const PtrType&>(*postfix_expr.operand->type).base_type());
     res = builder_.CreateGEP(base_type, operand, {builder_.getInt32(index)});
   } else {
@@ -743,13 +743,13 @@ void LLVMIRGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
 
 void LLVMIRGenerator::Visit(const RecordMemExprNode& mem_expr) {
   auto* res_addr = GenerateLValueAddress_(mem_expr);
-  auto res_val = builder_.CreateLoad(
+  auto* res_val = builder_.CreateLoad(
       builder_helper_.GetOrCreateLLVMType(*mem_expr.type), res_addr);
   val_recorder.Record(res_val);
 }
 
 void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
-  if (auto* operand =
+  if (const auto* operand =
           std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand);
       operand && unary_expr.op != UnaryOperator::kAddr) {
     (*operand)->Accept(*this);
@@ -759,12 +759,12 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
     case UnaryOperator::kIncr:
     case UnaryOperator::kDecr: {
       // Equivalent to i += 1 or i -= 1.
-      auto val = val_recorder.ValOfPrevExpr();
+      auto* val = val_recorder.ValOfPrevExpr();
       auto& operand = *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
       llvm::Value* res = nullptr;
       if (operand.type->IsPtr()) {
         auto index = unary_expr.op == UnaryOperator::kIncr ? 1 : -1;
-        auto base_type = builder_helper_.GetOrCreateLLVMType(
+        auto* base_type = builder_helper_.GetOrCreateLLVMType(
             dynamic_cast<const PtrType&>(*operand.type).base_type());
         res = builder_.CreateGEP(base_type, val, {builder_.getInt32(index)});
       } else {
@@ -781,21 +781,21 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
       /* Do nothing. */
     } break;
     case UnaryOperator::kNeg: {
-      auto operand = val_recorder.ValOfPrevExpr();
-      auto zero = llvm::ConstantInt::get(operand->getType(), 0, true);
-      auto res = builder_.CreateSub(zero, operand);
+      auto* operand = val_recorder.ValOfPrevExpr();
+      auto* zero = llvm::ConstantInt::get(operand->getType(), 0, true);
+      auto* res = builder_.CreateSub(zero, operand);
       val_recorder.Record(res);
     } break;
     case UnaryOperator::kNot: {
-      auto operand = val_recorder.ValOfPrevExpr();
-      auto zero = llvm::ConstantInt::get(operand->getType(), 0, true);
-      auto res = builder_.CreateICmpEQ(operand, zero);
+      auto* operand = val_recorder.ValOfPrevExpr();
+      auto* zero = llvm::ConstantInt::get(operand->getType(), 0, true);
+      auto* res = builder_.CreateICmpEQ(operand, zero);
       val_recorder.Record(res);
     } break;
     case UnaryOperator::kBitComp: {
-      auto operand = val_recorder.ValOfPrevExpr();
-      auto all_ones = llvm::ConstantInt::get(operand->getType(), -1, true);
-      auto res = builder_.CreateXor(operand, all_ones);
+      auto* operand = val_recorder.ValOfPrevExpr();
+      auto* all_ones = llvm::ConstantInt::get(operand->getType(), -1, true);
+      auto* res = builder_.CreateXor(operand, all_ones);
       val_recorder.Record(res);
     } break;
     case UnaryOperator::kAddr: {
@@ -815,8 +815,8 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
         break;
       }
 
-      auto operand = val_recorder.ValOfPrevExpr();
-      auto res = builder_.CreateLoad(
+      auto* operand = val_recorder.ValOfPrevExpr();
+      auto* res = builder_.CreateLoad(
           builder_helper_.GetOrCreateLLVMType(*(unary_expr.type)), operand);
       val_recorder.Record(res);
     } break;
@@ -832,8 +832,8 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
             }
           },
           unary_expr.operand);
-      auto size = llvm::ConstantInt::get(llvm::Type::getInt32Ty(context_),
-                                         operand_type.size());
+      auto* size = llvm::ConstantInt::get(llvm::Type::getInt32Ty(context_),
+                                          operand_type.size());
       val_recorder.Record(size);
     } break;
     default:
@@ -843,43 +843,43 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
 
 void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
   bin_expr.lhs->Accept(*this);
-  auto lhs = val_recorder.ValOfPrevExpr();
+  auto* lhs = val_recorder.ValOfPrevExpr();
 
   if (bin_expr.op == BinaryOperator::kComma) {
     // For the comma operator, the value of its left operand is not used, so
     // we passed right hand side operand to the upper level.
     bin_expr.rhs->Accept(*this);
-    auto rhs = val_recorder.ValOfPrevExpr();
+    auto* rhs = val_recorder.ValOfPrevExpr();
     val_recorder.Record(rhs);
     return;
   }
   if (bin_expr.op == BinaryOperator::kLand ||
       bin_expr.op == BinaryOperator::kLor) {
-    auto func = builder_helper_.CurrFunc();
-    auto rhs_bb = llvm::BasicBlock::Create(context_, "logic_rhs", func);
-    auto short_circuit_bb =
+    auto* func = builder_helper_.CurrFunc();
+    auto* rhs_bb = llvm::BasicBlock::Create(context_, "logic_rhs", func);
+    auto* short_circuit_bb =
         llvm::BasicBlock::Create(context_, "short_circuit", func);
-    auto end_bb = llvm::BasicBlock::Create(context_, "logic_end", func);
-    auto zero = llvm::ConstantInt::get(lhs->getType(), 0, true);
-    auto lhs_res = builder_.CreateCmp(bin_expr.op == BinaryOperator::kLand
-                                          ? llvm::CmpInst::Predicate::ICMP_NE
-                                          : llvm::CmpInst::Predicate::ICMP_EQ,
-                                      lhs, zero);
+    auto* end_bb = llvm::BasicBlock::Create(context_, "logic_end", func);
+    auto* zero = llvm::ConstantInt::get(lhs->getType(), 0, true);
+    auto* lhs_res = builder_.CreateCmp(bin_expr.op == BinaryOperator::kLand
+                                           ? llvm::CmpInst::Predicate::ICMP_NE
+                                           : llvm::CmpInst::Predicate::ICMP_EQ,
+                                       lhs, zero);
     builder_.CreateCondBr(lhs_res, rhs_bb, short_circuit_bb);
     builder_.SetInsertPoint(rhs_bb);
     bin_expr.rhs->Accept(*this);
-    auto res = val_recorder.ValOfPrevExpr();
-    auto rhs_res = builder_.CreateICmpNE(res, zero);
+    auto* res = val_recorder.ValOfPrevExpr();
+    auto* rhs_res = builder_.CreateICmpNE(res, zero);
     builder_.CreateBr(end_bb);
     builder_.SetInsertPoint(short_circuit_bb);
-    auto false_val = llvm::ConstantInt::getFalse(context_);
-    auto true_val = llvm::ConstantInt::getTrue(context_);
-    auto short_circuit_res =
+    auto* false_val = llvm::ConstantInt::getFalse(context_);
+    auto* true_val = llvm::ConstantInt::getTrue(context_);
+    auto* short_circuit_res =
         bin_expr.op == BinaryOperator::kLand ? false_val : true_val;
     builder_.CreateBr(end_bb);
     builder_.SetInsertPoint(end_bb);
     // Merge results from rhs and short_circuit_res.
-    auto phi_res = builder_.CreatePHI(builder_.getInt1Ty(), 2);
+    auto* phi_res = builder_.CreatePHI(builder_.getInt1Ty(), 2);
     phi_res->addIncoming(rhs_res, rhs_bb);
     phi_res->addIncoming(short_circuit_res, short_circuit_bb);
     val_recorder.Record(phi_res);
@@ -887,8 +887,8 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
   }
   if (IsCmpInst(bin_expr.op)) {
     bin_expr.rhs->Accept(*this);
-    auto rhs = val_recorder.ValOfPrevExpr();
-    auto res = builder_.CreateCmp(GetCmpPredicate(bin_expr.op), lhs, rhs);
+    auto* rhs = val_recorder.ValOfPrevExpr();
+    auto* res = builder_.CreateCmp(GetCmpPredicate(bin_expr.op), lhs, rhs);
     val_recorder.Record(res);
     return;
   }
@@ -898,26 +898,26 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
       (bin_expr.lhs->type->IsPtr() &&
        bin_expr.rhs->type->IsEqual(PrimitiveType::kInt))) {
     bin_expr.rhs->Accept(*this);
-    auto index = val_recorder.ValOfPrevExpr();
+    auto* index = val_recorder.ValOfPrevExpr();
     if (bin_expr.op == BinaryOperator::kSub) {
       index = builder_.CreateMul(index, builder_.getInt32(-1));
     }
-    auto base_type = builder_helper_.GetOrCreateLLVMType(
+    auto* base_type = builder_helper_.GetOrCreateLLVMType(
         dynamic_cast<const PtrType&>(*bin_expr.lhs->type).base_type());
-    auto res = builder_.CreateGEP(base_type, lhs, {index});
+    auto* res = builder_.CreateGEP(base_type, lhs, {index});
     val_recorder.Record(res);
     return;
   }
   bin_expr.rhs->Accept(*this);
-  auto rhs = val_recorder.ValOfPrevExpr();
-  auto res = builder_.CreateBinOp(GetBinaryOperator(bin_expr.op), lhs, rhs);
+  auto* rhs = val_recorder.ValOfPrevExpr();
+  auto* res = builder_.CreateBinOp(GetBinaryOperator(bin_expr.op), lhs, rhs);
   val_recorder.Record(res);
 }
 
 void LLVMIRGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
-  auto lhs_addr_num = GenerateLValueAddress_(*assign_expr.lhs);
+  auto* lhs_addr_num = GenerateLValueAddress_(*assign_expr.lhs);
   assign_expr.rhs->Accept(*this);
-  auto rhs = val_recorder.ValOfPrevExpr();
+  auto* rhs = val_recorder.ValOfPrevExpr();
   builder_.CreateStore(rhs, lhs_addr_num);
   val_recorder.Record(rhs);
 }

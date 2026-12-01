@@ -87,7 +87,7 @@ std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
     auto param_types = std::vector<std::unique_ptr<Type>>{};
     param_types.reserve(func_type->param_types().size());
 
-    for (auto& param_type : func_type->param_types()) {
+    for (const auto& param_type : func_type->param_types()) {
       param_types.push_back(ResolveType_(*param_type));
     }
     return std::make_unique<FuncType>(
@@ -616,7 +616,7 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
 
   call_expr.type = func_type->return_type().Clone();
 
-  auto& param_types = func_type->param_types();
+  const auto& param_types = func_type->param_types();
   auto& args = call_expr.args;
   if (func_type->IsVariadic()) {
     if (args.size() < param_types.size()) {

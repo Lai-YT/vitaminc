@@ -338,7 +338,7 @@ void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
     auto init_len = arr_decl.init_list.size();
     assert(init_len <= arr_size);
     for (auto i = std::size_t{0}; i < init_len; ++i) {
-      auto& arr_init = arr_decl.init_list.at(i);
+      const auto& arr_init = arr_decl.init_list.at(i);
       arr_init->Accept(*this);
       Write_("{}", GenerateQBEInit(ctx_->GetGlobalVariableInitValue(i)));
       if (i != arr_size - 1) {
@@ -368,7 +368,7 @@ void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
               init_len = arr_decl.init_list.size();
          i < e && init_len != 0; ++i) {
       if (i < init_len) {
-        auto& arr_init = arr_decl.init_list.at(i);
+        const auto& arr_init = arr_decl.init_list.at(i);
         arr_init->Accept(*this);
       }
 
@@ -1019,7 +1019,7 @@ void QbeIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
 }
 
 void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
-  if (auto* operand =
+  if (const auto* operand =
           std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand);
       operand && unary_expr.op != UnaryOperator::kAddr) {
     (*operand)->Accept(*this);
