@@ -6,6 +6,9 @@
 # -modernize-use-nodiscard:
 #   The leading [[nodiscard]] attribute adds noise to the code when reading it and may not provide considerable benefits.
 #
+# -cppcoreguidelines-avoid-do-while:
+#   Clear for parsering "x (, x)*"-like rules.
+#
 # -cppcoreguidelines-explicit-virtual-functions:
 #   It's an alias of "modernize-use-override".
 #
@@ -26,6 +29,7 @@ Checks: >
   performance-*,
   clang-analyzer-*,
   cppcoreguidelines-*,
+  -cppcoreguidelines-avoid-do-while,
   -cppcoreguidelines-explicit-virtual-functions,
   modernize-*,
   -modernize-use-trailing-return-type,

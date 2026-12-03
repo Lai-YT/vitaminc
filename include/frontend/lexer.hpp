@@ -1,0 +1,64 @@
+#ifndef LEXER_HPP_
+#define LEXER_HPP_
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+#include "support/location.hpp"
+
+enum class TokenKind : std::uint8_t {
+  kIdentifier,
+  kNumber,
+
+  kKeyword,
+  kPunctuator,
+
+  kEOF,
+};
+
+struct Token {
+  TokenKind kind;
+  Location loc;
+
+  /// @note The lexeme behind the token.
+  std::string lex;
+
+  /// @note Only meaningful when token is of numbers.
+  int num = 0;
+};
+
+class Lexer {
+ public:
+  Lexer(std::string filename, std::string content);
+
+  /// @note Always return the EOF token after EOF is reached.
+  Token NextToken();
+
+  std::string_view filename() const  // NOLINT(readability-identifier-naming)
+  {
+    return filename_;
+  }
+  std::string_view content() const  // NOLINT(readability-identifier-naming)
+  {
+    return content_;
+  }
+
+ private:
+  /// @brief Advance the cursor and the column number of the location by `len`.
+  void Advance_(std::size_t len = 1);
+  void AdvanceLine_();
+  void SkipWhitespaceAndComments_();
+
+  bool StartsWith_(std::string_view prefix) const;
+
+  Token MakeToken_(TokenKind, std::size_t lex_len, int num = 0);
+
+  std::string filename_;
+  std::string content_;
+  std::size_t cursor_ = 0;
+  Location loc_ = {1, 1};
+};
+
+#endif  // LEXER_HPP_

@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -19,16 +20,11 @@
 #include "ast/ast_dumper.hpp"
 #include "codegen/llvm/ir_generator.hpp"
 #include "codegen/qbe/ir_generator.hpp"
+#include "frontend/lexer.hpp"
+#include "frontend/parser.hpp"
 #include "frontend/type_checker.hpp"
-#include "frontend/y.tab.hpp"
 #include "support/scope.hpp"
 #include "support/util.hpp"
-
-extern FILE*
-    yyin;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables):
-           // flex read from this file pointer.
-extern void yylex_destroy();  // NOLINT(readability-identifier-naming): extern
-                              // from flex generated code.
 
 enum class EmitStage : std::uint8_t { kAst, kIr, kAsm, kExec };
 
@@ -111,24 +107,15 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
   }
 
   const auto input_path = std::filesystem::path(args.at(0));
-  auto input_file = std::unique_ptr<std::FILE, decltype(&std::fclose)>{
-      fopen(input_path.c_str(), "r"), std::fclose};
-  yyin = input_file.get();
-  if (!yyin) {
+  auto stream = std::fstream(input_path, std::ios_base::in);
+  if (!stream) {
     std::cerr << "cannot open input file" << '\n';
     std::exit(1);
   }
-
-  /// @brief The root node of the translation unit.
-  auto trans_unit = std::unique_ptr<AstNode>{};
-  yy::parser parser{trans_unit};
-  int ret = parser.parse();
-  yylex_destroy();
-
-  // 0 on success, 1 otherwise
-  if (ret) {
-    return ret;
-  }
+  auto lexer = Lexer{input_path.filename(),
+                     std::string{std::istreambuf_iterator<char>{stream}, {}}};
+  auto parser = Parser{lexer};
+  auto trans_unit = parser.Parse();
 
   // perform analyses and transformations on the ast
   auto scopes = ScopeStack{};
