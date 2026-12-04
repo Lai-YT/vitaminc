@@ -45,15 +45,16 @@ class Parser {
   const Token& Peek_(std::size_t offset = 0);
   Token Consume_();
 
+  /// @brief Check whether the next token's lexeme is `lex` without consuming.
   bool Check_(std::string_view lex);
-  /// @brief Consume the token if its lexeme is `lex` and return true,
-  /// otherwise return false without consuming.
+  /// @brief Consume the token if its lexeme is `lex` and return `true`,
+  /// otherwise return `false` without consuming.
   bool Match_(std::string_view lex);
+  /// @brief Consume the token if its lexeme is `lex` and return the token,
+  /// otherwise exit with error.
   Token Expect_(std::string_view lex);
   Token ExpectId_();
   Token ExpectNum_();
-
-  bool IsTypeSpecStart_(const Token& tok) const;
 
   /* Top-level */
   std::unique_ptr<TransUnitNode> TranslationUnit_();
@@ -95,7 +96,7 @@ class Parser {
   std::unique_ptr<DesNode> Designator_();
 
   /* Statements */
-  std::unique_ptr<CompoundStmtNode> CompoundStmt_();
+  std::unique_ptr<CompoundStmtNode> CompoundStmt_(Location loc);
   std::unique_ptr<StmtNode> Stmt_();
   std::unique_ptr<LoopInitNode> LoopInit_();
 

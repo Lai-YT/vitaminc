@@ -68,6 +68,16 @@ std::vector<std::unique_ptr<Type>> CloneParamTypes(
   return param_types;
 }
 
+bool IsTypeSpecifierStart(const Token& tok) {
+  return tok.kind == TokenKind::kKeyword &&
+         (tok.lex == "int" || tok.lex == "struct" || tok.lex == "union" ||
+          tok.lex == "enum");
+}
+
+bool IsAbstractDeclaratorStart(const Token& tok) {
+  return tok.lex == "*" || tok.lex == "(" || tok.lex == "[";
+}
+
 }  // namespace
 
 std::unique_ptr<TransUnitNode> Parser::Parse() {
@@ -126,12 +136,6 @@ Token Parser::ExpectNum_() {
   return Consume_();
 }
 
-bool Parser::IsTypeSpecStart_(const Token& tok) const {
-  return tok.kind == TokenKind::kKeyword &&
-         (tok.lex == "int" || tok.lex == "struct" || tok.lex == "union" ||
-          tok.lex == "enum");
-}
-
 // trans_unit = external_decl*
 std::unique_ptr<TransUnitNode> Parser::TranslationUnit_() {
   const auto tu_loc =
@@ -143,7 +147,9 @@ std::unique_ptr<TransUnitNode> Parser::TranslationUnit_() {
   return std::make_unique<TransUnitNode>(tu_loc, std::move(extern_decls));
 }
 
-// external_decl = func_def | decl
+// external_decl = declaration_specifiers
+//                 (";" | declarator ("{" compound_stmt | ("=" initializer)?
+//                 ("," init_declarator)* ";"))
 std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
   const auto start_loc = Peek_().loc;
   auto decl_specifiers = DeclarationSpecifiers_();
@@ -156,12 +162,13 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
   const auto decl_loc = Peek_().loc;
   auto decl = Declarator_();
 
-  if (Check_("{")) {
+  const auto lbrace_loc = Peek_().loc;
+  if (Match_("{")) {
     auto* func_decl = dynamic_cast<FuncDeclNode*>(decl.get());
     if (!func_decl) {
       ErrorToken_(Peek_(), "expected function declarator before '{'");
     }
-    auto body = CompoundStmt_();
+    auto body = CompoundStmt_(lbrace_loc);
     auto base_type = std::unique_ptr<Type>{};
     if (std::holds_alternative<std::unique_ptr<Type>>(decl_specifiers)) {
       base_type = std::move(std::get<std::unique_ptr<Type>>(decl_specifiers));
@@ -311,8 +318,8 @@ Parser::DeclSpecResult Parser::TypeSpecifier_() {
 }
 
 // struct_or_union_specifier =
-//    ("struct" | "union") id? "{" struct_declaration_list "}"
-//    | ("struct" | "union") id
+//    ("struct" | "union")
+//    (id ("{" struct_declaration_list)? | "{" struct_declaration_list)
 std::unique_ptr<RecordDeclNode> Parser::StructOrUnionSpecifier_() {
   const Token kw = Consume_();
   const bool is_struct = (kw.lex == "struct");
@@ -330,7 +337,6 @@ std::unique_ptr<RecordDeclNode> Parser::StructOrUnionSpecifier_() {
   auto fields = std::vector<std::unique_ptr<Field>>{};
   if (Match_("{")) {
     field_list = StructDeclarationList_();
-    Expect_("}");
     for (const auto& field : field_list) {
       fields.push_back(
           std::make_unique<Field>(field->id, field->type->Clone()));
@@ -348,7 +354,7 @@ std::unique_ptr<RecordDeclNode> Parser::StructOrUnionSpecifier_() {
       loc, std::move(type_id), std::move(type), std::move(field_list));
 }
 
-// struct_declaration_list = struct_declaration+
+// struct_declaration_list = struct_declaration+ "}"
 std::vector<std::unique_ptr<FieldNode>> Parser::StructDeclarationList_() {
   auto fields = std::vector<std::unique_ptr<FieldNode>>{};
   do {
@@ -357,6 +363,7 @@ std::vector<std::unique_ptr<FieldNode>> Parser::StructDeclarationList_() {
       fields.push_back(std::move(field));
     }
   } while (!Check_("}") && Peek_().kind != TokenKind::kEOF);
+  Expect_("}");
   return fields;
 }
 
@@ -383,8 +390,8 @@ std::unique_ptr<Type> Parser::SpecifierQualifierList_() {
   return std::get<std::unique_ptr<DeclNode>>(spec)->type->Clone();
 }
 
-// enum_specifier = "enum" id? "{" enumerator_list ","? "}"
-//                | "enum" id
+// enum_specifier =
+//    "enum" (id ("{" enumerator_list)? | "{" enumerator_list)
 Parser::DeclSpecResult Parser::EnumSpecifier_() {
   const Token kw = Consume_();  // "enum"
   auto loc =
@@ -398,7 +405,6 @@ Parser::DeclSpecResult Parser::EnumSpecifier_() {
 
   if (Match_("{")) {
     auto enum_list = EnumeratorList_();
-    Expect_("}");
     auto enums = std::vector<std::unique_ptr<OptEnumConst>>{};
     for (const auto& enum_const : enum_list) {
       enums.push_back(std::make_unique<OptEnumConst>(
@@ -418,18 +424,16 @@ Parser::DeclSpecResult Parser::EnumSpecifier_() {
       std::move(type_id), std::vector<std::unique_ptr<OptEnumConst>>{});
 }
 
-// enumerator_list = enumerator ("," enumerator)* ","?
+// enumerator_list = enumerator ("," enumerator)* ","? "}"
 std::vector<std::unique_ptr<EnumConstDeclNode>> Parser::EnumeratorList_() {
   auto enum_list = std::vector<std::unique_ptr<EnumConstDeclNode>>{};
   while (true) {
     enum_list.push_back(Enumerator_());
-    if (!Match_(",")) {
-      break;
-    }
-    if (Check_("}")) {
+    if (!Match_(",") || Check_("}")) {
       break;
     }
   }
+  Expect_("}");
   return enum_list;
 }
 
@@ -496,7 +500,7 @@ std::unique_ptr<DeclNode> Parser::Declarator_() {
 }
 
 // direct_declarator =
-//    (id | "(" declarator ")") ("[" num "]" | "(" parameter_type_list_opt ")")*
+//    (id | "(" declarator ")") ("[" num "]" | "(" parameter_type_list_opt)*
 /* TODO: identifier list */
 /* The identifier may be a type name. */
 /* TODO: direct declarator ( identifier list ) */
@@ -525,7 +529,6 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
       }
     } else if (Match_("(")) {
       auto param_list = ParameterTypeListOpt_();
-      Expect_(")");
       auto param_types = CloneParamTypes(param_list.params);
       auto return_type = std::make_unique<PrimType>(PrimitiveType::kUnknown);
       auto func_type = std::make_unique<FuncType>(std::move(return_type),
@@ -554,12 +557,14 @@ int Parser::PointerOpt_() {
   return count;
 }
 
-// parameter_type_list_opt = parameter_type_list?
+// parameter_type_list_opt = ")" | parameter_type_list ")"
 Parser::ParameterList Parser::ParameterTypeListOpt_() {
-  if (Check_(")")) {
+  if (Match_(")")) {
     return ParameterList{{}, false};
   }
-  return ParameterTypeList_();
+  auto list = ParameterTypeList_();
+  Expect_(")");
+  return list;
 }
 
 // parameter_type_list =
@@ -604,7 +609,7 @@ std::unique_ptr<ParamNode> Parser::ParameterDeclaration_() {
       ++idx;
     } else if (tok.lex == "(") {
       const auto& next = Peek_(idx + 1);
-      if (next.lex == ")" || next.lex == "..." || IsTypeSpecStart_(next)) {
+      if (next.lex == ")" || next.lex == "..." || IsTypeSpecifierStart(next)) {
         // Function parameter list of an abstract declarator.
         has_id = false;
         break;
@@ -638,25 +643,18 @@ std::unique_ptr<Type> Parser::TypeName_() {
 
 // abstract_declarator_opt = abstract_declarator?
 std::unique_ptr<Type> Parser::AbstractDeclaratorOpt_() {
-  if (Check_("*") || Check_("(") || Check_("[")) {
+  if (IsAbstractDeclaratorStart(Peek_())) {
     return AbstractDeclarator_();
   }
   return std::make_unique<PrimType>(PrimitiveType::kUnknown);
 }
 
-// abstract_declarator = pointer
-//                     | pointer_opt direct_abstract_declarator
+// abstract_declarator = "*"* direct_abstract_declarator | "*"+
 std::unique_ptr<Type> Parser::AbstractDeclarator_() {
   const int ptr_count = PointerOpt_();
-  if (Check_("(") || Check_("[")) {
-    auto type = DirectAbstractDeclarator_();
-    for (int i = 0; i < ptr_count; ++i) {
-      type = std::make_unique<PtrType>(std::move(type));
-    }
-    return type;
-  }
-  std::unique_ptr<Type> type =
-      std::make_unique<PrimType>(PrimitiveType::kUnknown);
+  auto type = (Check_("(") || Check_("["))
+                  ? DirectAbstractDeclarator_()
+                  : std::make_unique<PrimType>(PrimitiveType::kUnknown);
   for (int i = 0; i < ptr_count; ++i) {
     type = std::make_unique<PtrType>(std::move(type));
   }
@@ -664,13 +662,12 @@ std::unique_ptr<Type> Parser::AbstractDeclarator_() {
 }
 
 // direct_abstract_declarator = ("(" abstract_declarator ")")? ("[" num "]" |
-//    "(" parameter_type_list_opt ")")*
+//    "(" parameter_type_list_opt)*
 std::unique_ptr<Type> Parser::DirectAbstractDeclarator_() {
   std::unique_ptr<Type> type =
       std::make_unique<PrimType>(PrimitiveType::kUnknown);
 
-  if (Check_("(") && !Check_(")") && Peek_(1).lex != ")" &&
-      Peek_(1).lex != "..." && !IsTypeSpecStart_(Peek_(1))) {
+  if (Check_("(") && IsAbstractDeclaratorStart(Peek_(1))) {
     Consume_();  // "("
     type = AbstractDeclarator_();
     Expect_(")");
@@ -683,7 +680,6 @@ std::unique_ptr<Type> Parser::DirectAbstractDeclarator_() {
       type = std::make_unique<ArrType>(std::move(type), num.num);
     } else if (Match_("(")) {
       auto param_list = ParameterTypeListOpt_();
-      Expect_(")");
       auto param_types = CloneParamTypes(param_list.params);
       auto func_type = std::make_unique<FuncType>(
           std::make_unique<PrimType>(PrimitiveType::kUnknown),
@@ -694,12 +690,10 @@ std::unique_ptr<Type> Parser::DirectAbstractDeclarator_() {
   return type;
 }
 
-// initializer = "{" initializer_list ","? "}" | assign_expr
+// initializer = "{" initializer_list | assign_expr
 Parser::InitResult Parser::Initializer_() {
   if (Match_("{")) {
-    auto list = InitializerList_();
-    Expect_("}");
-    return list;
+    return InitializerList_();
   }
   const auto loc = Peek_().loc;
   auto expr = AssignExpr_();
@@ -708,7 +702,7 @@ Parser::InitResult Parser::Initializer_() {
 }
 
 // initializer_list =
-//    designation_opt assign_expr ("," designation_opt assign_expr)* ","?
+//    designation_opt assign_expr ("," designation_opt assign_expr)* ","? "}"
 std::vector<std::unique_ptr<InitExprNode>> Parser::InitializerList_() {
   auto list = std::vector<std::unique_ptr<InitExprNode>>{};
   const auto first_loc = Peek_().loc;
@@ -717,13 +711,11 @@ std::vector<std::unique_ptr<InitExprNode>> Parser::InitializerList_() {
     auto expr = AssignExpr_();
     list.push_back(std::make_unique<InitExprNode>(first_loc, std::move(des),
                                                   std::move(expr)));
-    if (!Match_(",")) {
-      break;
-    }
-    if (Check_("}")) {
+    if (!Match_(",") || Check_("}")) {
       break;
     }
   }
+  Expect_("}");
   return list;
 }
 
@@ -753,12 +745,11 @@ std::unique_ptr<DesNode> Parser::Designator_() {
   return std::make_unique<IdDesNode>(id.loc, id.lex);
 }
 
-// compound_stmt = "{" (decl | stmt)* "}"
-std::unique_ptr<CompoundStmtNode> Parser::CompoundStmt_() {
-  const auto loc = Expect_("{").loc;
+// compound_stmt = (decl | stmt)* "}"
+std::unique_ptr<CompoundStmtNode> Parser::CompoundStmt_(Location loc) {
   auto stmts = std::vector<std::unique_ptr<StmtNode>>{};
   while (!Check_("}") && Peek_().kind != TokenKind::kEOF) {
-    if (IsTypeSpecStart_(Peek_())) {
+    if (IsTypeSpecifierStart(Peek_())) {
       stmts.push_back(Declaration_());
     } else {
       stmts.push_back(Stmt_());
@@ -768,7 +759,7 @@ std::unique_ptr<CompoundStmtNode> Parser::CompoundStmt_() {
   return std::make_unique<CompoundStmtNode>(loc, std::move(stmts));
 }
 
-// stmt = compound_stmt
+// stmt = "{" compound_stmt
 //      | "if" "(" expr ")" stmt ("else" stmt)?
 //      | "switch" "(" expr ")" stmt
 //      | "while" "(" expr ")" stmt
@@ -783,8 +774,9 @@ std::unique_ptr<CompoundStmtNode> Parser::CompoundStmt_() {
 //      | id ":" stmt
 //      | expr_opt ";"
 std::unique_ptr<StmtNode> Parser::Stmt_() {
-  if (Check_("{")) {
-    return CompoundStmt_();
+  const auto lbrace_loc = Peek_().loc;
+  if (Match_("{")) {
+    return CompoundStmt_(lbrace_loc);
   }
   if (Check_("if")) {
     const Token kw = Consume_();
@@ -892,7 +884,7 @@ std::unique_ptr<StmtNode> Parser::Stmt_() {
 
 // loop_init = decl | expr_opt ";"
 std::unique_ptr<LoopInitNode> Parser::LoopInit_() {
-  if (IsTypeSpecStart_(Peek_())) {
+  if (IsTypeSpecifierStart(Peek_())) {
     auto decl = Declaration_();
     const auto loc = decl->loc;
     return std::make_unique<LoopInitNode>(loc, std::move(decl));
@@ -1156,7 +1148,7 @@ std::unique_ptr<ExprNode> Parser::UnaryExpr_() {
 
   if (Check_("sizeof")) {
     const Token kw = Consume_();
-    if (Check_("(") && IsTypeSpecStart_(Peek_(1))) {
+    if (Check_("(") && IsTypeSpecifierStart(Peek_(1))) {
       Consume_();  // "("
       auto type = TypeName_();
       Expect_(")");
@@ -1171,7 +1163,7 @@ std::unique_ptr<ExprNode> Parser::UnaryExpr_() {
 }
 
 // postfix_expr =
-//    primary_expr ("(" arg_list_opt ")" | "[" expr "]" | "++" | "--" | "." id |
+//    primary_expr ("(" arg_list_opt | "[" expr "]" | "++" | "--" | "." id |
 //    "->" id)*
 std::unique_ptr<ExprNode> Parser::PostfixExpr_() {
   const auto start_loc = Peek_().loc;
@@ -1179,7 +1171,6 @@ std::unique_ptr<ExprNode> Parser::PostfixExpr_() {
   while (true) {
     if (Match_("(")) {
       auto args = ArgListOpt_();
-      Expect_(")");
       expr = std::make_unique<FuncCallExprNode>(start_loc, std::move(expr),
                                                 std::move(args));
     } else if (Match_("[")) {
@@ -1235,10 +1226,10 @@ std::unique_ptr<ExprNode> Parser::Constant_() {
   return std::make_unique<IntConstExprNode>(num.loc, num.num);
 }
 
-// arg_list_opt = (assign_expr ("," assign_expr)*)?
+// arg_list_opt = (assign_expr ("," assign_expr)*)? ")"
 std::vector<std::unique_ptr<ArgExprNode>> Parser::ArgListOpt_() {
   auto args = std::vector<std::unique_ptr<ArgExprNode>>{};
-  if (Check_(")")) {
+  if (Match_(")")) {
     return args;
   }
   do {
@@ -1246,6 +1237,7 @@ std::vector<std::unique_ptr<ArgExprNode>> Parser::ArgListOpt_() {
     const auto loc = arg_expr->loc;
     args.push_back(std::make_unique<ArgExprNode>(loc, std::move(arg_expr)));
   } while (Match_(","));
+  Expect_(")");
   return args;
 }
 
