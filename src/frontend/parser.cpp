@@ -147,9 +147,11 @@ std::unique_ptr<TransUnitNode> Parser::TranslationUnit_() {
   return std::make_unique<TransUnitNode>(tu_loc, std::move(extern_decls));
 }
 
-// external_decl = declaration_specifiers
-//                 (";" | declarator ("{" compound_stmt | ("=" initializer)?
-//                 ("," init_declarator)* ";"))
+// external_decl =
+//    declaration_specifiers
+//    (";" |
+//     declarator ("{" compound_stmt |
+//                 init_declarator_initializer ("," init_declarator)* ";"))
 std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
   const auto start_loc = Peek_().loc;
   auto decl_specifiers = DeclarationSpecifiers_();
@@ -163,6 +165,7 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
   auto decl = Declarator_();
 
   const auto lbrace_loc = Peek_().loc;
+  // Is a function definition.
   if (Match_("{")) {
     auto* func_decl = dynamic_cast<FuncDeclNode*>(decl.get());
     if (!func_decl) {
@@ -192,9 +195,10 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
         std::move(resolved_type));
     return std::make_unique<ExternDeclNode>(start_loc, std::move(func_def));
   }
-
+  // Is a declaration.
   auto init_decl_list = std::vector<std::unique_ptr<DeclNode>>{};
-  init_decl_list.push_back(ParseInitDeclaratorTail_(decl_loc, std::move(decl)));
+  init_decl_list.push_back(
+      InitDeclaratorInitializer_(decl_loc, std::move(decl)));
   while (Match_(",")) {
     init_decl_list.push_back(InitDeclarator_());
   }
@@ -449,13 +453,14 @@ std::unique_ptr<EnumConstDeclNode> Parser::Enumerator_() {
   return enum_const;
 }
 
-// init_declarator = declarator ("=" initializer)?
+// init_declarator = declarator init_declarator_initializer
 std::unique_ptr<DeclNode> Parser::InitDeclarator_() {
   const auto loc = Peek_().loc;
-  return ParseInitDeclaratorTail_(loc, Declarator_());
+  return InitDeclaratorInitializer_(loc, Declarator_());
 }
 
-std::unique_ptr<DeclNode> Parser::ParseInitDeclaratorTail_(
+// init_declarator_initializer = ("=" initializer)?
+std::unique_ptr<DeclNode> Parser::InitDeclaratorInitializer_(
     Location loc, std::unique_ptr<DeclNode> decl) {
   if (!Match_("=")) {
     return decl;

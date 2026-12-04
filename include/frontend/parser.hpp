@@ -76,7 +76,9 @@ class Parser {
   std::unique_ptr<EnumConstDeclNode> Enumerator_();
 
   std::unique_ptr<DeclNode> InitDeclarator_();
-  std::unique_ptr<DeclNode> ParseInitDeclaratorTail_(
+  /// @brief Parse the optional `("=" initializer)?` tail for an already-parsed
+  /// declarator (needed by `ExternalDecl_` after left-factoring `Declarator_`).
+  std::unique_ptr<DeclNode> InitDeclaratorInitializer_(
       Location loc, std::unique_ptr<DeclNode> decl);
   std::unique_ptr<DeclNode> Declarator_();
   std::unique_ptr<DeclNode> DirectDeclarator_();
