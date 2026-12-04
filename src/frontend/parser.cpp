@@ -246,55 +246,36 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
       decl_list.push_back(std::move(init_decl));
     }
   } else {
-    // A new type is declared, which may be one of struct, union, or enum.
+    // A struct, union, or enum specifier was parsed.
     auto decl = std::move(std::get<std::unique_ptr<DeclNode>>(decl_specifiers));
-    if (auto* enum_decl = dynamic_cast<EnumDeclNode*>(decl.get())) {
-      for (auto& init_decl : init_decl_list) {
-        if (init_decl) {
-          init_decl->type =
-              ResolveType(enum_decl->type->Clone(), std::move(init_decl->type));
-        }
-        decl_list.push_back(std::move(init_decl));
-      }
-      const auto enum_type_id =
-          dynamic_cast<const EnumType&>(*enum_decl->type).id();
-      // Insert EnumDeclNode if it is a newly create type.
-      if (custom_types_.find(enum_type_id) == custom_types_.end()) {
-        // To dump type declarations in front of variable declarations,
-        // insert decl at the beginning of the vector.
-        decl_list.insert(decl_list.begin(), std::move(decl));
-        // Only named enums introduce new types;
-        // unamed enums merely introduce enumeration constants.
-        if (!enum_type_id.empty()) {
-          custom_types_.insert(enum_type_id);
+    const bool is_enum = !!dynamic_cast<const EnumDeclNode*>(decl.get());
+
+    for (auto& init_decl : init_decl_list) {
+      if (init_decl) {
+        init_decl->type =
+            ResolveType(decl->type->Clone(), std::move(init_decl->type));
+        // Convert uninitialized record variables.
+        if (auto* var_decl = dynamic_cast<VarDeclNode*>(init_decl.get());
+            var_decl &&
+            (var_decl->type->IsStruct() || var_decl->type->IsUnion())) {
+          init_decl = std::make_unique<RecordVarDeclNode>(
+              var_decl->loc, std::move(var_decl->id), std::move(var_decl->type),
+              std::vector<std::unique_ptr<InitExprNode>>{});
         }
       }
-    } else {
-      const auto& rec_decl = dynamic_cast<const RecordDeclNode&>(*decl);
-      for (auto& init_decl : init_decl_list) {
-        if (init_decl) {
-          init_decl->type =
-              ResolveType(rec_decl.type->Clone(), std::move(init_decl->type));
-          // Convert uninitialized record variables.
-          if (auto* var_decl = dynamic_cast<VarDeclNode*>(init_decl.get());
-              var_decl &&
-              (var_decl->type->IsStruct() || var_decl->type->IsUnion())) {
-            init_decl = std::make_unique<RecordVarDeclNode>(
-                var_decl->loc, std::move(var_decl->id),
-                std::move(var_decl->type),
-                std::vector<std::unique_ptr<InitExprNode>>{});
-          }
-        }
-        decl_list.push_back(std::move(init_decl));
-      }
-      const auto rec_type_id =
-          dynamic_cast<const RecordType&>(*rec_decl.type).id();
-      // Insert RecordDeclNode if it is a newly create type.
-      if (custom_types_.find(rec_type_id) == custom_types_.end()) {
-        // To dump type declarations in front of variable declarations,
-        // insert decl at the beginning of the vector.
-        decl_list.insert(decl_list.begin(), std::move(decl));
-        custom_types_.insert(rec_type_id);
+      decl_list.push_back(std::move(init_decl));
+    }
+
+    const std::string tag_id = decl->id;
+    // Emit the type declaration only on its first occurrence so subsequent tag
+    // references (e.g., `struct S x;`) do not produce duplicate declarations.
+    if (declared_tag_types_.find(tag_id) == declared_tag_types_.end()) {
+      // Insert the type declaration before any variable declarations.
+      decl_list.insert(decl_list.begin(), std::move(decl));
+      // Named tags introduce reusable types; unnamed enums only introduce
+      // enumeration constants.
+      if (!is_enum || !tag_id.empty()) {
+        declared_tag_types_.insert(tag_id);
       }
     }
   }
