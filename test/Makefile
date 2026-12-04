@@ -49,4 +49,4 @@ test-llvm:
 
 
 clean:
-	$(RM) *.s **/*.s *.o **/*.o *.ssa **/*.ssa **/*.ll
+	$(RM) *.s **/*.s *.out **/*.out *.ssa **/*.ssa **/*.ll
