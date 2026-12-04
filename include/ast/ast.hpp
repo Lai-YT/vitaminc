@@ -227,9 +227,9 @@ struct FuncDefNode : public FuncDeclNode {
   FuncDefNode(Location loc, std::string id,
               std::vector<std::unique_ptr<ParamNode>> parameters,
               std::unique_ptr<CompoundStmtNode> body,
-              std::unique_ptr<Type> return_type)
+              std::unique_ptr<Type> type)
       : FuncDeclNode{loc, std::move(id), std::move(parameters),
-                     std::move(return_type)},
+                     std::move(type)},
         body{std::move(body)} {}
 
   void Accept(NonModifyingVisitor&) const override;
