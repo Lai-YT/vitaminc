@@ -23,7 +23,6 @@
 #include "frontend/lexer.hpp"
 #include "frontend/parser.hpp"
 #include "frontend/type_checker.hpp"
-#include "support/scope.hpp"
 #include "support/util.hpp"
 
 enum class EmitStage : std::uint8_t { kAst, kIr, kAsm, kExec };
@@ -118,8 +117,7 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
   auto trans_unit = parser.Parse();
 
   // perform analyses and transformations on the ast
-  auto scopes = ScopeStack{};
-  TypeChecker type_checker{scopes};
+  TypeChecker type_checker{};
   trans_unit->Accept(type_checker);
 
   if (stage == EmitStage::kAst) {

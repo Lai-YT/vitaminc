@@ -11,8 +11,6 @@
 /// @brief A modifying pass; resolves the type of expressions.
 class TypeChecker : public ModifyingVisitor {
  public:
-  TypeChecker(ScopeStack& env) : env_{env} {}
-
   void Visit(DeclStmtNode&) override;
   void Visit(LoopInitNode&) override;
   void Visit(VarDeclNode&) override;
@@ -57,7 +55,7 @@ class TypeChecker : public ModifyingVisitor {
   void Visit(SimpleAssignmentExprNode&) override;
 
  private:
-  ScopeStack& env_;
+  ScopeStack env_{};
 
   /// @brief Installs built-in symbols into the current scope.
   void InstallBuiltins_();
