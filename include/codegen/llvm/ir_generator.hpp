@@ -7,6 +7,7 @@
 #include <llvm/IR/Type.h>
 #include <llvm/IR/Value.h>
 #include <llvm/Support/raw_os_ostream.h>
+#include <llvm/TargetParser/Host.h>
 
 #include <ostream>
 #include <string>
@@ -63,7 +64,9 @@ class LLVMIRGenerator : public NonModifyingVisitor {
         context_{},
         builder_{llvm::IRBuilder<>(context_)},
         module_{llvm::Module(filename, context_)},
-        builder_helper_{util::LLVMIRBuilderHelper(builder_)} {}
+        builder_helper_{util::LLVMIRBuilderHelper(builder_)} {
+    module_.setTargetTriple(llvm::sys::getDefaultTargetTriple());
+  }
 
   /// @brief Print LLVM IR to output.
   void PrintIR() {
