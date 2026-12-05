@@ -22,6 +22,7 @@
 
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -104,10 +105,23 @@ bool IsCmpInst(BinaryOperator op) {
   }
 }
 
-auto id_to_val  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables):
-                // Accessible only within this translation unit; declaring as a
-                // data member introduces unnecessary dependency.
-    = std::map<std::string, llvm::Value*>{};
+auto decl_to_val  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables):
+                  // Accessible only within this translation unit; declaring as
+                  // a data member introduces unnecessary dependency.
+    = std::map<const DeclNode*, llvm::Value*>{};
+
+const DeclNode& GetDecl(const IdentifierReference& id_ref) {
+  const auto* decl =
+      std::get_if<std::reference_wrapper<const DeclNode>>(&id_ref);
+  assert(decl);
+  return decl->get();
+}
+
+bool IsGlobalObject(const IdentifierReference& id_ref) {
+  const auto* decl =
+      std::get_if<std::reference_wrapper<const DeclNode>>(&id_ref);
+  return decl && decl->get().is_global;
+}
 
 /// @brief Every expression generates a LLVM object that is the subclass of
 /// `llvm::Value`. This object is stored, so we can propagate to later use.
@@ -178,7 +192,7 @@ void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
       const_val = llvm::Constant::getNullValue(var_type);
     }
     global_var->setInitializer(const_val);
-    id_to_val[decl.id] = global_var;
+    decl_to_val[&decl] = global_var;
   } else {
     auto* addr = builder_.CreateAlloca(var_type);
     if (decl.init) {
@@ -186,7 +200,7 @@ void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
       auto* val = val_recorder.ValOfPrevExpr();
       builder_.CreateStore(val, addr);
     }
-    id_to_val[decl.id] = addr;
+    decl_to_val[&decl] = addr;
   }
 }
 
@@ -194,10 +208,10 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
   auto* type = builder_helper_.GetOrCreateLLVMType(*(arr_decl.type));
   if (arr_decl.is_global) {
     auto* global_arr = module_.getOrInsertGlobal(arr_decl.id, type);
-    id_to_val[arr_decl.id] = global_arr;
+    decl_to_val[&arr_decl] = global_arr;
   } else {
     auto* addr = builder_.CreateAlloca(type);
-    id_to_val[arr_decl.id] = addr;
+    decl_to_val[&arr_decl] = addr;
   }
 
   auto& arr_decl_type = dynamic_cast<ArrType&>(*arr_decl.type);
@@ -218,7 +232,7 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
         arr_elems.push_back(const_val);
       } else {
         auto* res_addr = builder_.CreateConstInBoundsGEP2_32(
-            type, id_to_val.at(arr_decl.id), 0, i);
+            type, decl_to_val.at(&arr_decl), 0, i);
         builder_.CreateStore(init_val, res_addr);
       }
     } else {
@@ -229,7 +243,7 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
         arr_elems.push_back(zero);
       } else if (!arr_decl.is_global && init_len != 0) {
         auto* res_addr = builder_.CreateConstInBoundsGEP2_32(
-            type, id_to_val.at(arr_decl.id), 0, i);
+            type, decl_to_val.at(&arr_decl), 0, i);
         builder_.CreateStore(zero, res_addr);
       }
     }
@@ -255,7 +269,7 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   auto& record_type = dynamic_cast<RecordType&>(*record_var_decl.type);
   auto* type = builder_helper_.GetOrCreateLLVMType(*(record_var_decl.type));
   auto* base_addr = builder_.CreateAlloca(type);
-  id_to_val[record_var_decl.id] = base_addr;
+  decl_to_val[&record_var_decl] = base_addr;
 
   // NOTE: This predicate will make sure that we don't initialize members that
   // exceed the total number of members in a record. Also, it guarantees
@@ -320,7 +334,7 @@ void LLVMIRGenerator::Visit(const FuncDefNode& func_def) {
 
     auto* addr = builder_.CreateAlloca(arg.getType());
     builder_.CreateStore(&arg, addr);
-    id_to_val[parameter->id] = addr;
+    decl_to_val[parameter.get()] = addr;
   }
 
   func_def.body->Accept(*this);
@@ -599,7 +613,7 @@ void LLVMIRGenerator::Visit(const IdExprNode& id_expr) {
     return;
   }
 
-  auto* id_val = id_to_val.at(id_expr.id);
+  auto* id_val = decl_to_val.at(&GetDecl(id_expr.id_ref));
   auto* id_type = builder_helper_.GetOrCreateLLVMType(*(id_expr.type));
   auto* res = builder_.CreateLoad(id_type, id_val);
   val_recorder.Record(res);
@@ -677,24 +691,23 @@ void LLVMIRGenerator::Visit(const FuncCallExprNode& call_expr) {
 
   call_expr.func_expr->Accept(*this);
   auto* val = val_recorder.ValOfPrevExpr();
-  if (auto* func = llvm::dyn_cast<llvm::Function>(val)) {
-    if (func->getName() == "__builtin_print") {
-      // builtin_print call
-      auto* printf = module_.getFunction("printf");
-      std::vector<llvm::Value*> print_args{};
-      // NOTE: set AllowInternal true to get internal linkage global variable
-      auto* print_format =
-          module_.getGlobalVariable("__builtin_print_format", true);
-      assert(print_format);
-      print_args.push_back(print_format);
-      print_args.insert(print_args.end(), arg_vals.begin(), arg_vals.end());
-      auto* return_res = builder_.CreateCall(printf, print_args);
-      val_recorder.Record(return_res);
-    } else {
-      auto* called_func = module_.getFunction(func->getName());
-      auto* return_res = builder_.CreateCall(called_func, arg_vals);
-      val_recorder.Record(return_res);
-    }
+  const auto* id_expr =
+      dynamic_cast<const IdExprNode*>(call_expr.func_expr.get());
+  if (id_expr && id_expr->IsBuiltin(BuiltinKind::kPrint)) {
+    auto* printf = module_.getFunction("printf");
+    std::vector<llvm::Value*> print_args{};
+    // NOTE: set AllowInternal true to get internal linkage global variable
+    auto* print_format =
+        module_.getGlobalVariable("__builtin_print_format", true);
+    assert(print_format);
+    print_args.push_back(print_format);
+    print_args.insert(print_args.end(), arg_vals.begin(), arg_vals.end());
+    auto* return_res = builder_.CreateCall(printf, print_args);
+    val_recorder.Record(return_res);
+  } else if (auto* func = llvm::dyn_cast<llvm::Function>(val)) {
+    auto* called_func = module_.getFunction(func->getName());
+    auto* return_res = builder_.CreateCall(called_func, arg_vals);
+    val_recorder.Record(return_res);
   } else if (val->getType()->isPointerTy()) {
     llvm::Type* expr_type = nullptr;
     if (auto* ptr_type =
@@ -929,19 +942,19 @@ llvm::Value* LLVMIRGenerator::GenerateLValueAddress_(const ExprNode& expr) {
       return func;
     }
 
-    if (id_expr->is_global) {
+    if (IsGlobalObject(id_expr->id_ref)) {
       return module_.getGlobalVariable(id_expr->id);
     }
 
     if (const auto* arr_type =
             dynamic_cast<const ArrType*>(id_expr->type.get())) {
-      auto* alloca = id_to_val.at(id_expr->id);
+      auto* alloca = decl_to_val.at(&GetDecl(id_expr->id_ref));
       auto* gep_type = builder_helper_.GetOrCreateLLVMType(*arr_type);
       auto* zero = llvm::ConstantInt::get(builder_.getInt32Ty(), 0);
       return builder_.CreateGEP(gep_type, alloca, {zero, zero});
     }
 
-    return id_to_val.at(id_expr->id);
+    return decl_to_val.at(&GetDecl(id_expr->id_ref));
   }
 
   if (const auto* arr_sub_expr = dynamic_cast<const ArrSubExprNode*>(&expr)) {

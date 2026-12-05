@@ -2,6 +2,8 @@
 #define AST_HPP_
 
 #include <cassert>
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -506,6 +508,16 @@ struct ConstExprNode  // NOLINT(cppcoreguidelines-special-member-functions)
   ~ConstExprNode() override = 0;
 };
 
+enum class BuiltinKind : std::uint8_t {
+  /// @brief Identifier reference has not been resolved yet.
+  kUnknown,
+  kPrint,
+};
+
+/// @brief An identifier reference resolves to a declaration or a builtin.
+using IdentifierReference =
+    std::variant<std::reference_wrapper<const DeclNode>, BuiltinKind>;
+
 struct IdExprNode : public ExprNode {
   IdExprNode(Location loc, std::string id) : ExprNode{loc}, id{std::move(id)} {}
 
@@ -516,6 +528,15 @@ struct IdExprNode : public ExprNode {
   /// @brief Not null if it is a constant expression such as an enumeration
   /// constant.
   std::unique_ptr<ConstExprNode> const_expr;
+  /// @brief The resolved declaration or builtin, or kUnknown before checking.
+  IdentifierReference id_ref{BuiltinKind::kUnknown};
+
+  bool IsBuiltin(BuiltinKind kind) const noexcept {
+    if (const auto* builtin = std::get_if<BuiltinKind>(&id_ref)) {
+      return *builtin == kind;
+    }
+    return false;
+  }
 };
 
 struct IntConstExprNode : public ConstExprNode {

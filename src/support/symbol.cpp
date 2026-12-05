@@ -7,7 +7,7 @@
 
 template <typename Entry>
 std::shared_ptr<Entry> TableTemplate<Entry>::Add(std::unique_ptr<Entry> entry) {
-  const std::string& id = entry->id;  // to reference id after moved
+  const std::string& id = entry->id;
   if (!Probe(id)) {
     entries_.insert({id, std::shared_ptr<Entry>{std::move(entry)}});
   }

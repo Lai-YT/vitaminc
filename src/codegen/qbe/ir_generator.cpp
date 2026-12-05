@@ -5,6 +5,7 @@
 
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <iosfwd>
 #include <map>
 #include <memory>
@@ -132,6 +133,12 @@ struct SwitchBlock {
         exit_label{std::move(exit_label)} {}
 };
 
+bool IsGlobalObject(const IdentifierReference& id_ref) {
+  const auto* declaration =
+      std::get_if<std::reference_wrapper<const DeclNode>>(&id_ref);
+  return declaration && declaration->get().is_global;
+}
+
 }  // namespace
 
 class QbeContext {
@@ -146,12 +153,19 @@ class QbeContext {
     return next_label_num_++;
   }
 
-  int GetNumOfId(const std::string& id) {
-    return id_to_num_.at(id);
+  int GetNumOfDecl(const DeclNode& decl) const {
+    return decl_to_num_.at(&decl);
   }
 
-  void SetNumOfId(const std::string& id, int num) {
-    id_to_num_[id] = num;
+  int GetNumOfId(const IdentifierReference& id_ref) const {
+    const auto* decl =
+        std::get_if<std::reference_wrapper<const DeclNode>>(&id_ref);
+    assert(decl);
+    return GetNumOfDecl(decl->get());
+  }
+
+  void SetNumOfDecl(const DeclNode& decl, int num) {
+    decl_to_num_[&decl] = num;
   }
 
   void RecordPrevExprNum(int num) {
@@ -255,7 +269,7 @@ class QbeContext {
 
   PrevExprNumRecorder num_recorder_{};
 
-  std::map<std::string, int> id_to_num_{};
+  std::map<const DeclNode*, int> decl_to_num_{};
 
   struct JumpTargetContext {
     BlockLabel continue_target;
@@ -322,7 +336,7 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
       }
     }
     // Set up the number of the id so we know were to load it back.
-    ctx_->SetNumOfId(decl.id, id_num);
+    ctx_->SetNumOfDecl(decl, id_num);
   }
 }
 
@@ -358,7 +372,7 @@ void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
     auto element_size = arr_type.element_type().size();
     WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr_num}, element_size,
                 arr_decl.type->size());
-    ctx_->SetNumOfId(arr_decl.id, base_addr_num);
+    ctx_->SetNumOfDecl(arr_decl, base_addr_num);
 
     // NOTE: Compiler will not set elements to 0 if `init_len` is 0.
     // 6.7.9 Initialization
@@ -405,7 +419,7 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   // TODO: support different data types. We have `int` type for now.
   WriteInstr_("{} =l alloc4 {}", FuncScopeTemp{base_addr},
               record_var_decl.type->size());
-  ctx_->SetNumOfId(record_var_decl.id, base_addr);
+  ctx_->SetNumOfDecl(record_var_decl, base_addr);
 
   auto& record_type = dynamic_cast<RecordType&>(*record_var_decl.type);
   // NOTE: This predicate will make sure that we don't initialize members that
@@ -454,13 +468,13 @@ void QbeIrGenerator::Visit(const ParamNode& parameter) {
   } else {
     Write_("w %.{}", id_num);
   }
-  ctx_->SetNumOfId(parameter.id, id_num);
+  ctx_->SetNumOfDecl(parameter, id_num);
 }
 
 void QbeIrGenerator::AllocMemForParams_(
     const std::vector<std::unique_ptr<ParamNode>>& parameters) {
   for (const auto& parameter : parameters) {
-    int id_num = ctx_->GetNumOfId(parameter->id);
+    int id_num = ctx_->GetNumOfDecl(*parameter);
     int reg_num = ctx_->NextLocalNum();
     WriteInstr_("{0} =l alloc{1} {1}", FuncScopeTemp{reg_num},
                 parameter->type->size());
@@ -472,7 +486,7 @@ void QbeIrGenerator::AllocMemForParams_(
                   FuncScopeTemp{reg_num});
     }
     // Update to store the new number.
-    ctx_->SetNumOfId(parameter->id, reg_num);
+    ctx_->SetNumOfDecl(*parameter, reg_num);
   }
 }
 
@@ -842,7 +856,7 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
     return;
   }
 
-  if (id_expr.is_global) {
+  if (IsGlobalObject(id_expr.id_ref)) {
     int reg_num = ctx_->NextLocalNum();
     if (id_expr.type->IsPtr()) {
       WriteInstr_("{} =l loadl {}", FuncScopeTemp{reg_num},
@@ -855,7 +869,7 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
   } else {
     /// @brief Plays the role of a "pointer". Its value has to be loaded to
     /// the register before use.
-    int id_num = ctx_->GetNumOfId(id_expr.id);
+    int id_num = ctx_->GetNumOfId(id_expr.id_ref);
     int reg_num = ctx_->NextLocalNum();
     if (id_expr.type->IsPtr()) {
       WriteInstr_("{} =l loadl {}", FuncScopeTemp{reg_num},
@@ -953,7 +967,7 @@ void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
   Write_(kIndentStr);
   if (const auto* id_expr =
           dynamic_cast<IdExprNode*>(call_expr.func_expr.get());
-      id_expr && id_expr->id == "__builtin_print") {
+      id_expr && id_expr->IsBuiltin(BuiltinKind::kPrint)) {
     Write_("{} =w call $printf(", FuncScopeTemp{res_num});
     Write_("l {}, ", user_defined::GlobalPointer{"__builtin_print_format"});
   } else {
@@ -1232,7 +1246,7 @@ void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
 
 int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
   if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
-    if (id_expr->is_global || id_expr->type->IsFunc()) {
+    if (IsGlobalObject(id_expr->id_ref) || id_expr->type->IsFunc()) {
       const int addr_num = ctx_->NextLocalNum();
       WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
                   user_defined::GlobalPointer{id_expr->id});
@@ -1242,11 +1256,11 @@ int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
     if (id_expr->type->IsArr()) {
       const int addr_num = ctx_->NextLocalNum();
       WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
-                  FuncScopeTemp{ctx_->GetNumOfId(id_expr->id)});
+                  FuncScopeTemp{ctx_->GetNumOfId(id_expr->id_ref)});
       return addr_num;
     }
 
-    return ctx_->GetNumOfId(id_expr->id);
+    return ctx_->GetNumOfId(id_expr->id_ref);
   }
 
   if (const auto* arr_sub_expr = dynamic_cast<const ArrSubExprNode*>(&expr)) {

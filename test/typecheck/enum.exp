@@ -9,7 +9,7 @@ TransUnitNode <1:1>
       CompoundStmtNode <6:12>
         DeclStmtNode <7:3>
           VarDeclNode <7:7> f: int
-            IdExprNode <7:11> TRUE: enum (unnamed)
+            IdExprNode <7:11> TRUE: int
               IntConstExprNode <7:11> 1: int
         DeclStmtNode <9:3>
           EnumDeclNode <9:8> enum Color
@@ -19,11 +19,11 @@ TransUnitNode <1:1>
             EnumConstDeclNode <12:5> BLUE: int
         DeclStmtNode <16:3>
           VarDeclNode <16:7> r: int
-            IdExprNode <16:11> RED: enum Color
+            IdExprNode <16:11> RED: int
               IntConstExprNode <16:11> 0: int
         DeclStmtNode <17:3>
           VarDeclNode <17:14> b: enum Color
-            IdExprNode <17:18> GREEN: enum Color
+            IdExprNode <17:18> GREEN: int
               IntConstExprNode <17:18> 2: int
         DeclStmtNode <18:3>
           VarDeclNode <18:7> c: int
@@ -40,11 +40,11 @@ TransUnitNode <1:1>
             EnumConstDeclNode <28:5> SATURDAY: int
             EnumConstDeclNode <29:5> SUNDAY: int
           VarDeclNode <30:5> w: enum (unnamed)
-            IdExprNode <30:9> MONDAY: enum (unnamed)
+            IdExprNode <30:9> MONDAY: int
               IntConstExprNode <30:9> 1: int
         DeclStmtNode <31:3>
           VarDeclNode <31:7> t: int
-            IdExprNode <31:11> TUESDAY: enum (unnamed)
+            IdExprNode <31:11> TUESDAY: int
               IntConstExprNode <31:11> 2: int
         ReturnStmtNode <33:3>
           IntConstExprNode <33:10> 0: int

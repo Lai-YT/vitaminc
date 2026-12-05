@@ -22,7 +22,7 @@ TransUnitNode <1:1>
           SimpleAssignmentExprNode <10:7> enum Bool
             UnaryExprNode <10:3> enum Bool *
               IdExprNode <10:4> bp: enum Bool*
-            IdExprNode <10:9> TRUE: enum Bool
+            IdExprNode <10:9> TRUE: int
               IntConstExprNode <10:9> 0: int
         DeclStmtNode <12:3>
           EnumDeclNode <12:7> enum (unnamed)

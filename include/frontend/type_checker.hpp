@@ -59,8 +59,8 @@ class TypeChecker : public ModifyingVisitor {
  private:
   ScopeStack& env_;
 
-  /// @brief Installs the built-in functions into the environment.
-  void InstallBuiltins_(ScopeStack&);
+  /// @brief Installs built-in symbols into the current scope.
+  void InstallBuiltins_();
 
   /// @brief Reconstruct a type while resolving named type references using
   /// definitions in the current scope.

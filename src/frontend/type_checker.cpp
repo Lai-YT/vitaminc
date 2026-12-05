@@ -121,7 +121,7 @@ void TypeChecker::Visit(VarDeclNode& decl) {
   if (env_.ProbeSymbol(decl.id)) {
     // TODO: redefinition of 'id'
   } else {
-    auto symbol = std::make_unique<SymbolEntry>(decl.id, decl.type->Clone());
+    auto symbol = std::make_unique<SymbolEntry>(decl);
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
 
     if (env_.CurrentScopeKind() == ScopeKind::kFile) {
@@ -137,12 +137,12 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
   if (env_.ProbeSymbol(arr_decl.id)) {
     // TODO: redefinition of 'id'
   } else {
-    auto symbol =
-        std::make_unique<SymbolEntry>(arr_decl.id, arr_decl.type->Clone());
+    auto symbol = std::make_unique<SymbolEntry>(arr_decl);
 
     for (auto& init : arr_decl.init_list) {
       init->Accept(*this);
-      if (!init->type->IsEqual(*symbol->type)) {
+      // FIXME: Should compare with the element type instead.
+      if (!init->type->IsEqual(*arr_decl.type)) {
         // TODO: element unmatches array element type
       }
 
@@ -173,9 +173,7 @@ void TypeChecker::Visit(RecordDeclNode& record_decl) {
     assert(false);
   }
   if (!record_decl.id.empty()) {
-    auto decl_type =
-        std::make_unique<TypeEntry>(record_decl.id, record_decl.type->Clone());
-
+    auto decl_type = std::make_unique<TypeEntry>(record_decl);
     env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
   }
 }
@@ -190,8 +188,7 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
     assert(false);
   } else {
     record_var_decl.type = ResolveType_(*record_var_decl.type);
-    auto symbol = std::make_unique<SymbolEntry>(record_var_decl.id,
-                                                record_var_decl.type->Clone());
+    auto symbol = std::make_unique<SymbolEntry>(record_var_decl);
     // TODO: type check between fields and initialized members.
     for (auto& init : record_var_decl.inits) {
       init->Accept(*this);
@@ -208,8 +205,7 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
 }
 
 void TypeChecker::Visit(EnumConstDeclNode& enum_const_decl) {
-  // Since the enum constant doesn't know its type, it has the enum declaration
-  // set its type.
+  // Enum constants have type int, including when they are declared by an enum.
   if (enum_const_decl.int_const) {
     enum_const_decl.int_const->Accept(*this);
   }
@@ -228,16 +224,15 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
   // Do not add the enum type to the type table if it's an unnamed enum, so that
   // multiple unnamed enums can be declared in the same scope.
   if (!enum_decl.id.empty()) {
-    auto decl_type =
-        std::make_unique<TypeEntry>(enum_decl.id, enum_decl.type->Clone());
+    auto decl_type = std::make_unique<TypeEntry>(enum_decl);
     env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
   }
 
+  const auto& enum_type = dynamic_cast<const EnumType&>(*enum_decl.type);
   for (auto& enum_const : enum_decl.enum_consts) {
     enum_const->Accept(*this);
-    // The type of the enum constant is the enum type itself.
-    auto symbol =
-        std::make_unique<SymbolEntry>(enum_const->id, enum_decl.type->Clone());
+    auto symbol = std::make_unique<SymbolEntry>(*enum_const);
+    symbol->enum_const_value = enum_type.ValueOf(enum_const->id);
     // The enum constant is introduced as a symbol in the current scope.
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
   }
@@ -268,8 +263,7 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
   func_decl.type = std::make_unique<FuncType>(func_type.return_type().Clone(),
                                               std::move(decayed_param_types),
                                               func_type.IsVariadic());
-  auto symbol =
-      std::make_unique<SymbolEntry>(func_decl.id, func_decl.type->Clone());
+  auto symbol = std::make_unique<SymbolEntry>(func_decl);
   env_.AddSymbol(std::move(symbol), ScopeKind::kFile);
 }
 
@@ -278,8 +272,7 @@ void TypeChecker::Visit(ParamNode& parameter) {
     // TODO: redefinition of 'id'
   } else {
     parameter.type = parameter.type->Decay();
-    auto symbol =
-        std::make_unique<SymbolEntry>(parameter.id, parameter.type->Clone());
+    auto symbol = std::make_unique<SymbolEntry>(parameter);
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
   }
 }
@@ -320,8 +313,7 @@ void TypeChecker::Visit(FuncDefNode& func_def) {
   func_def.type = std::make_unique<FuncType>(func_type.return_type().Clone(),
                                              std::move(decayed_param_types),
                                              func_type.IsVariadic());
-  auto symbol =
-      std::make_unique<SymbolEntry>(func_def.id, func_def.type->Clone());
+  auto symbol = std::make_unique<SymbolEntry>(func_def);
   env_.AddSymbol(std::move(symbol), ScopeKind::kFile);
 
   label_defined.clear();
@@ -350,17 +342,17 @@ void TypeChecker::Visit(CompoundStmtNode& compound_stmt) {
   env_.PopScope();
 }
 
-void TypeChecker::InstallBuiltins_(ScopeStack& env) {
+void TypeChecker::InstallBuiltins_() {
   // The supported builtins are:
   // - int __builtin_print(int)
 
   auto param_types = std::vector<std::unique_ptr<Type>>{};
   param_types.emplace_back(std::make_unique<PrimType>(PrimitiveType::kInt));
+  auto func_type = std::make_unique<FuncType>(
+      std::make_unique<PrimType>(PrimitiveType::kInt), std::move(param_types));
   auto symbol = std::make_unique<SymbolEntry>(
-      "__builtin_print", std::make_unique<FuncType>(
-                             std::make_unique<PrimType>(PrimitiveType::kInt),
-                             std::move(param_types)));
-  env.AddSymbol(std::move(symbol), ScopeKind::kFile);
+      "__builtin_print", std::move(func_type), BuiltinKind::kPrint);
+  env_.AddSymbol(std::move(symbol), ScopeKind::kFile);
 }
 
 void TypeChecker::Visit(ExternDeclNode& extern_decl) {
@@ -370,7 +362,7 @@ void TypeChecker::Visit(ExternDeclNode& extern_decl) {
 
 void TypeChecker::Visit(TransUnitNode& trans_unit) {
   env_.PushScope(ScopeKind::kFile);
-  InstallBuiltins_(env_);
+  InstallBuiltins_();
   for (auto& extern_decl : trans_unit.extern_decls) {
     extern_decl->Accept(*this);
   }
@@ -394,12 +386,14 @@ void TypeChecker::Visit(WhileStmtNode& while_stmt) {
 }
 
 void TypeChecker::Visit(ForStmtNode& for_stmt) {
+  env_.PushScope(ScopeKind::kBlock);
   for_stmt.loop_init->Accept(*this);
   for_stmt.predicate->Accept(*this);
   for_stmt.step->Accept(*this);
   body_types.push_back(BodyType::kLoop);
   for_stmt.loop_body->Accept(*this);
   body_types.pop_back();
+  env_.PopScope();
 }
 
 void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
@@ -524,22 +518,17 @@ void TypeChecker::Visit(NullExprNode&) {
 void TypeChecker::Visit(IdExprNode& id_expr) {
   if (auto symbol = env_.LookUpSymbol(id_expr.id)) {
     id_expr.type = symbol->type->Clone();
+    id_expr.id_ref = symbol->id_ref;
     if (id_is_global.count(id_expr.id) != 0) {
       id_expr.is_global = true;
     }
     // This identifier is one of the following:
     // 1. An enumeration constant.
     // 2. A variable.
-    if (id_expr.type->IsEnum()) {
-      const auto& enum_type = dynamic_cast<EnumType&>(*id_expr.type);
-      // 1. Hold the value of the constant if it is an enumeration constant.
-      if (enum_type.IsEnumConst(id_expr.id)) {
-        id_expr.const_expr = std::make_unique<IntConstExprNode>(
-            id_expr.loc, enum_type.ValueOf(id_expr.id));
-        id_expr.const_expr->Accept(*this);
-      } else {
-        // 2. Do nothing if is a variable. Do nothing.
-      }
+    if (symbol->enum_const_value) {
+      id_expr.const_expr = std::make_unique<IntConstExprNode>(
+          id_expr.loc, *symbol->enum_const_value);
+      id_expr.const_expr->Accept(*this);
     }
   } else {
     // TODO: 'id' undeclared

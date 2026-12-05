@@ -97,6 +97,8 @@ class PrimType : public Type {
 
  private:
   PrimitiveType prim_type_;
+
+  bool ConvertibleHook_(const Type& that) const noexcept override;
 };
 
 class PtrType : public Type {

@@ -21,6 +21,10 @@ bool PrimType::IsEqual(const Type& that) const noexcept {
   return false;
 }
 
+bool PrimType::ConvertibleHook_(const Type& that) const noexcept {
+  return prim_type_ == PrimitiveType::kInt && that.IsEnum();
+}
+
 std::size_t PrimType::size() const {
   switch (prim_type_) {
     case PrimitiveType::kInt:
