@@ -6,9 +6,9 @@ TransUnitNode <1:1>
           ArrDeclNode <2:7> arr: int[3]
             InitExprNode <2:17> int
               IntConstExprNode <2:17> 1: int
-            InitExprNode <2:17> int
+            InitExprNode <2:20> int
               IntConstExprNode <2:20> 2: int
-            InitExprNode <2:17> int
+            InitExprNode <2:23> int
               IntConstExprNode <2:23> 3: int
         DeclStmtNode <3:3>
           VarDeclNode <3:8> ptr: int*

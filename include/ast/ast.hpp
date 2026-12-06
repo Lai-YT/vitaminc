@@ -106,6 +106,7 @@ struct DesNode  // NOLINT(cppcoreguidelines-special-member-functions)
   /// @note To make the class abstract.
   ~DesNode() override = 0;
 
+  /// @brief Type of the subobject selected by this designator.
   std::unique_ptr<Type> type =
       std::make_unique<PrimType>(PrimitiveType::kUnknown);
 };

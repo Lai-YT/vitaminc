@@ -23,9 +23,9 @@ TransUnitNode <1:1>
         DeclStmtNode <8:3>
           VarDeclNode <8:8> x: int*
           VarDeclNode <8:11> y: int
-          VarDeclNode <8:15> z: int*
-            UnaryExprNode <8:19> int** &
-              IdExprNode <8:20> c: int*
+          VarDeclNode <8:16> z: int**
+            UnaryExprNode <8:20> int** &
+              IdExprNode <8:21> c: int*
         ReturnStmtNode <10:3>
           UnaryExprNode <10:10> int *
             IdExprNode <10:11> c: int*

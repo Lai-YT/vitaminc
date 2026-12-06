@@ -20,11 +20,11 @@ TransUnitNode <1:1>
           ArrDeclNode <8:7> arr: int[4]
             InitExprNode <8:17> int
               IntConstExprNode <8:17> 1: int
-            InitExprNode <8:17> int
+            InitExprNode <8:20> int
               IntConstExprNode <8:20> 2: int
-            InitExprNode <8:17> int
+            InitExprNode <8:23> int
               IntConstExprNode <8:23> 3: int
-            InitExprNode <8:17> int
+            InitExprNode <8:26> int
               IntConstExprNode <8:26> 4: int
         ExprStmtNode <9:3>
           FuncCallExprNode <9:3> int

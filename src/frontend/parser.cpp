@@ -691,12 +691,12 @@ Parser::InitResult Parser::Initializer_() {
 //    designation_opt assign_expr ("," designation_opt assign_expr)* ","? "}"
 std::vector<std::unique_ptr<InitExprNode>> Parser::InitializerList_() {
   auto list = std::vector<std::unique_ptr<InitExprNode>>{};
-  const auto first_loc = Peek_().loc;
   while (true) {
     auto des = DesignationOpt_();
     auto expr = AssignExpr_();
-    list.push_back(std::make_unique<InitExprNode>(first_loc, std::move(des),
-                                                  std::move(expr)));
+    const auto& loc = expr->loc;
+    list.push_back(
+        std::make_unique<InitExprNode>(loc, std::move(des), std::move(expr)));
     if (!Match_(",") || Check_("}")) {
       break;
     }

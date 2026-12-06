@@ -138,13 +138,14 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
     // TODO: redefinition of 'id'
   } else {
     auto symbol = std::make_unique<SymbolEntry>(arr_decl);
+    const auto& arr_type = dynamic_cast<const ArrType&>(*arr_decl.type);
 
     for (auto& init : arr_decl.init_list) {
-      init->Accept(*this);
-      // FIXME: Should compare with the element type instead.
-      if (!init->type->IsEqual(*arr_decl.type)) {
-        // TODO: element unmatches array element type
-      }
+      // An undesignated item initializes the next element. A designated path
+      // starts at the whole array so its first designator can select an index.
+      const Type& target_type =
+          init->des.empty() ? arr_type.element_type() : *arr_decl.type;
+      CheckInitializer_(*init, target_type);
 
       if (env_.CurrentScopeKind() == ScopeKind::kFile) {
         init->is_global = true;
@@ -189,9 +190,22 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
   } else {
     record_var_decl.type = ResolveType_(*record_var_decl.type);
     auto symbol = std::make_unique<SymbolEntry>(record_var_decl);
-    // TODO: type check between fields and initialized members.
-    for (auto& init : record_var_decl.inits) {
-      init->Accept(*this);
+    const auto& record_type =
+        dynamic_cast<const RecordType&>(*record_var_decl.type);
+    for (auto i = std::size_t{0}; i < record_var_decl.inits.size(); ++i) {
+      auto& init = record_var_decl.inits.at(i);
+      if (!init->des.empty()) {
+        // A designator path starts from the whole record; otherwise this item
+        // initializes the corresponding member.
+        CheckInitializer_(*init, *record_var_decl.type);
+      } else if (i < record_type.SlotCount()) {
+        CheckInitializer_(*init, *record_type.fields().at(i)->type);
+      } else {
+        // Excess positional initializers; no corresponding member type to check
+        // with.
+        init->expr->Accept(*this);
+        init->type = init->expr->type->Clone();
+      }
       if (env_.CurrentScopeKind() == ScopeKind::kFile) {
         init->is_global = true;
       }
@@ -490,25 +504,73 @@ void TypeChecker::Visit(ExprStmtNode& expr_stmt) {
 }
 
 void TypeChecker::Visit(InitExprNode& init_expr) {
-  for (const auto& des : init_expr.des) {
+  // The caller sets this to the type of the object being initialized. Each
+  // designator selects a subobject and passes its type to the next designator.
+  // For example, an array of structs has the designator `[1].x`, which first
+  // selects the struct type, then the member type.
+  auto target_type = std::move(init_expr.type);
+  for (auto& des : init_expr.des) {
+    des->type = target_type->Clone();
     des->Accept(*this);
+    target_type = des->type->Clone();
   }
+  // After the last designator, this is the type of the selected object.
+  init_expr.type = std::move(target_type);
   init_expr.expr->Accept(*this);
-  init_expr.type = init_expr.expr->type->Clone();
+  // The initializer expression's type must be convertible to the selected
+  // object's type.
+  if (!init_expr.expr->type->IsConvertibleTo(*init_expr.type)) {
+    assert(false);
+  }
   if (env_.CurrentScopeKind() == ScopeKind::kFile) {
     init_expr.expr->is_global = true;
   }
 }
 
+void TypeChecker::CheckInitializer_(InitExprNode& init_expr,
+                                    const Type& target_type) {
+  init_expr.type = target_type.Clone();
+  init_expr.Accept(*this);
+}
+
 void TypeChecker::Visit(ArrDesNode& arr_des) {
-  /* ArrDesNode shall have array type and the expression shall be an integer
-   * constant expression. */
   arr_des.index->Accept(*this);
+  const auto* arr_type = dynamic_cast<const ArrType*>(arr_des.type.get());
+  if (!arr_type) {
+    // TODO: array designator applied to non-array type ''
+    assert(false);
+  }
+  if (!arr_des.index->type->IsEqual(PrimitiveType::kInt)) {
+    // TODO: array designator index must have integer type
+    assert(false);
+  }
+  const auto* index =
+      dynamic_cast<const IntConstExprNode*>(arr_des.index.get());
+  if (!index) {
+    // TODO: must be constant expression
+    assert(false);
+  }
+  if (index->val < 0 ||
+      static_cast<std::size_t>(index->val) >= arr_type->len()) {
+    // TODO: array designator index is out of bounds
+    assert(false);
+  }
+  auto element_type = arr_type->element_type().Clone();
+  arr_des.type = std::move(element_type);
 }
 
 void TypeChecker::Visit(IdDesNode& id_des) {
-  /* IdDesNode does nothing and shall have structure or union type and the
-   * identifier shall be the name of a member of that type. */
+  const auto* record_type = dynamic_cast<const RecordType*>(id_des.type.get());
+  if (!record_type) {
+    // TODO: member designator applied to non-record type ''
+    assert(false);
+  }
+  if (!record_type->IsMember(id_des.id)) {
+    // TODO: no member named '' in ''
+    assert(false);
+  }
+  auto member_type = record_type->MemberType(id_des.id).Clone();
+  id_des.type = std::move(member_type);
 }
 
 void TypeChecker::Visit(NullExprNode&) {

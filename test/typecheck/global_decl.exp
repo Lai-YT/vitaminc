@@ -7,9 +7,9 @@ TransUnitNode <1:1>
       ArrDeclNode <2:5> a: int[3]
         InitExprNode <2:13> int
           IntConstExprNode <2:13> 1: int
-        InitExprNode <2:13> int
+        InitExprNode <2:16> int
           IntConstExprNode <2:16> 2: int
-        InitExprNode <2:13> int
+        InitExprNode <2:19> int
           IntConstExprNode <2:19> 3: int
   ExternDeclNode <4:1>
     DeclStmtNode <4:1>
@@ -29,11 +29,11 @@ TransUnitNode <1:1>
             IntConstExprNode <11:10> 2: int
         DeclStmtNode <12:3>
           RecordVarDeclNode <12:17> cat: struct animal
-            InitExprNode <12:25> int
-              IdDesNode <12:26> lion
+            InitExprNode <12:33> int
+              IdDesNode <12:26> lion: int
               IntConstExprNode <12:33> 1: int
-            InitExprNode <12:25> int
-              IdDesNode <12:37> tiger
+            InitExprNode <12:45> int
+              IdDesNode <12:37> tiger: int
               IntConstExprNode <12:45> 1: int
         ReturnStmtNode <13:3>
           IntConstExprNode <13:10> 0: int
