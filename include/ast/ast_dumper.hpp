@@ -3,7 +3,7 @@
 
 #include "ast/ast.hpp"
 #include "ast/visitor.hpp"
-#include "support/util.hpp"
+#include "support/indenter.hpp"
 
 class AstDumper : public NonModifyingVisitor {
  public:

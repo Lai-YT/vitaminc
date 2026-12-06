@@ -13,8 +13,8 @@
 #include <system_error>
 #include <utility>
 
+#include "error.hpp"
 #include "support/location.hpp"
-#include "util.hpp"
 
 Lexer::Lexer(std::string filename, std::string content)
     : filename_{std::move(filename)}, content_{std::move(content)} {

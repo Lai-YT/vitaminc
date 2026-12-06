@@ -13,11 +13,11 @@
 #include <vector>
 
 #include "ast/ast.hpp"
+#include "error.hpp"
 #include "frontend/lexer.hpp"
 #include "support/location.hpp"
 #include "support/operator.hpp"
 #include "support/type.hpp"
-#include "util.hpp"
 
 namespace {
 

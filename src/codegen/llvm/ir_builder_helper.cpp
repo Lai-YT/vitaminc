@@ -1,4 +1,4 @@
-#include "codegen/llvm/util.hpp"
+#include "codegen/llvm/ir_builder_helper.hpp"
 
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/DerivedTypes.h>
@@ -13,9 +13,7 @@
 
 #include "support/type.hpp"
 
-using namespace util;
-
-bool util::HasTerminator(llvm::BasicBlock* bb) {
+bool HasTerminator(llvm::BasicBlock* bb) {
   for (auto& it : *bb) {
     if (it.isTerminator()) {
       return true;

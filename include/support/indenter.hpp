@@ -1,5 +1,5 @@
-#ifndef UTIL_HPP_
-#define UTIL_HPP_
+#ifndef INDENTER_HPP_
+#define INDENTER_HPP_
 
 #include <cstddef>
 #include <string>
@@ -38,4 +38,4 @@ class Indenter {
   bool HasNoLevelLimit_() const;
 };
 
-#endif  // UTIL_HPP_
+#endif  // INDENTER_HPP_

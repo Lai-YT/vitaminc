@@ -1,5 +1,5 @@
-#ifndef LLVM_UTIL_HPP_
-#define LLVM_UTIL_HPP_
+#ifndef LLVM_IR_BUILDER_HELPER_HPP_
+#define LLVM_IR_BUILDER_HELPER_HPP_
 
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Function.h>
@@ -9,8 +9,6 @@
 #include <string>
 
 #include "support/type.hpp"
-
-namespace util {
 
 /// @brief Check if a basic block has a terminator instruction.
 /// @return `true` if terminator instruction is found, `false` otherwise.
@@ -54,6 +52,4 @@ class LLVMIRBuilderHelper {
       builder_;  // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
 };
 
-}  // namespace util
-
-#endif  // LLVM_UTIL_HPP_
+#endif  // LLVM_IR_BUILDER_HELPER_HPP_

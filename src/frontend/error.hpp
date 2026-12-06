@@ -1,5 +1,5 @@
-#ifndef FRONTEND_UTIL_HPP_
-#define FRONTEND_UTIL_HPP_
+#ifndef FRONTEND_ERROR_HPP_
+#define FRONTEND_ERROR_HPP_
 
 #include <fmt/core.h>
 
@@ -45,4 +45,4 @@ template <typename... Args>
   std::exit(1);
 }
 
-#endif  // FRONTEND_UTIL_HPP_
+#endif  // FRONTEND_ERROR_HPP_

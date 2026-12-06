@@ -26,7 +26,7 @@
 #include "frontend/lexer.hpp"
 #include "frontend/parser.hpp"
 #include "frontend/type_checker.hpp"
-#include "support/util.hpp"
+#include "support/indenter.hpp"
 
 enum class EmitStage : std::uint8_t { kAst, kIr, kAsm, kExec };
 

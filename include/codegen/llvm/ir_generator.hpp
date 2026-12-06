@@ -14,7 +14,7 @@
 
 #include "ast/ast.hpp"
 #include "ast/visitor.hpp"
-#include "codegen/llvm/util.hpp"
+#include "codegen/llvm/ir_builder_helper.hpp"
 
 class LLVMIRGenerator : public NonModifyingVisitor {
  public:
@@ -64,7 +64,7 @@ class LLVMIRGenerator : public NonModifyingVisitor {
         context_{},
         builder_{llvm::IRBuilder<>(context_)},
         module_{llvm::Module(filename, context_)},
-        builder_helper_{util::LLVMIRBuilderHelper(builder_)} {
+        builder_helper_{LLVMIRBuilderHelper(builder_)} {
     module_.setTargetTriple(llvm::sys::getDefaultTargetTriple());
   }
 
@@ -86,7 +86,7 @@ class LLVMIRGenerator : public NonModifyingVisitor {
   llvm::Module module_;
   /// @brief Wrapping IR builder to provide handy LLVM types and functions for
   /// IR generation.
-  util::LLVMIRBuilderHelper builder_helper_;
+  LLVMIRBuilderHelper builder_helper_;
 
   /// @brief Generates and returns the address of an lvalue expression.
   llvm::Value* GenerateLValueAddress_(const ExprNode&);
