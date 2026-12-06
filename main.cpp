@@ -1,4 +1,6 @@
 #include <fmt/core.h>
+// NOLINTNEXTLINE(modernize-deprecated-headers)
+#include <stdlib.h>  // mkstemps
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -13,6 +15,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -135,43 +138,99 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
   return Compile(std::move(trans_unit), input_basename, output, target, stage);
 }
 
+class TempFile {
+ public:
+  static TempFile Create(const std::string& ext = "") {
+    std::error_code ec;
+    const auto temp_dir = std::filesystem::temp_directory_path(ec);
+    if (ec) {
+      std::cerr << ec.message() << '\n';
+      std::exit(1);
+    }
+    auto pattern = (temp_dir / ("XXXXXX" + ext)).string();
+    int fd = mkstemps(pattern.data(), static_cast<int>(ext.size()));
+    if (fd == -1) {
+      std::perror("mkstemps");
+      std::exit(1);
+    }
+    // Only need the file to be created, not the file descriptor.
+    close(fd);
+    return TempFile{std::move(pattern)};
+  }
+
+  const std::string& Path() const {
+    return path_;
+  }
+
+  TempFile(const TempFile&) = delete;
+  TempFile& operator=(const TempFile&) = delete;
+
+  TempFile(TempFile&& that) noexcept : path_{std::exchange(that.path_, {})} {}
+
+  TempFile& operator=(TempFile&& that) noexcept {
+    if (this != &that) {
+      std::error_code ec;
+      std::filesystem::remove(path_, ec);
+      path_ = std::exchange(that.path_, {});
+    }
+    return *this;
+  }
+
+  ~TempFile() noexcept {
+    if (!path_.empty()) {
+      std::error_code ec;
+      std::filesystem::remove(path_, ec);
+    }
+  }
+
+ private:
+  std::string path_;
+
+  ///@note Do not call the constructor directly; call the static constructor.
+  explicit TempFile(std::string path) : path_{std::move(path)} {}
+};
+
 template <typename EmitIr, typename EmitAsm>
 int CompilePipeline(const std::optional<std::string>& output_name,
                     EmitStage last_stage, const std::string& ir_default,
                     const std::string& asm_default, const EmitIr& emit_ir,
                     const EmitAsm& emit_asm) {
-  /// @return `output` if `this_stage` is the `last_stage` and `output` has a
-  /// value, otherwise `default`.
-  auto get_stage_filename_or_default =
-      [last_stage](EmitStage this_stage,
-                   const std::optional<std::string>& output,
-                   const std::string& default_) {
-        if (this_stage == last_stage && output.has_value()) {
-          return output.value();
+  auto create_stage_output =
+      [last_stage](
+          EmitStage this_stage, const std::optional<std::string>& output_name,
+          const std::string& default_name, std::optional<TempFile>& temp) {
+        if (this_stage == last_stage) {
+          return output_name.value_or(default_name);
         }
-        return default_;
+        const auto ext = std::filesystem::path{default_name}.extension();
+        temp.emplace(TempFile::Create(ext.string()));
+        return temp->Path();
       };
 
+  auto ir_temp = std::optional<TempFile>{};
   const auto ir_name =
-      get_stage_filename_or_default(EmitStage::kIr, output_name, ir_default);
+      create_stage_output(EmitStage::kIr, output_name, ir_default, ir_temp);
 
   auto output_ir = std::ofstream{ir_name};
   emit_ir(output_ir);
   output_ir.close();
+  if (!output_ir) {
+    return 1;
+  }
 
   if (last_stage == EmitStage::kIr) {
     return 0;
   }
 
+  auto asm_temp = std::optional<TempFile>{};
   const auto asm_name =
-      get_stage_filename_or_default(EmitStage::kAsm, output_name, asm_default);
+      create_stage_output(EmitStage::kAsm, output_name, asm_default, asm_temp);
   const auto asm_ret = emit_asm(ir_name, asm_name);
   if (last_stage == EmitStage::kAsm || asm_ret) {
     return asm_ret;
   }
 
-  const auto exec_name =
-      get_stage_filename_or_default(EmitStage::kExec, output_name, "a.out");
+  const auto exec_name = output_name.value_or("a.out");
   auto cc_cmd = std::vector<std::string>{"clang-18", "-o", exec_name, asm_name};
   return ExecuteAndWait(cc_cmd);
 }
@@ -189,7 +248,7 @@ int CompileQbe(std::unique_ptr<AstNode> trans_unit, const std::string& basename,
   };
 
   return CompilePipeline(output_name, stage, fmt::format("{}.ssa", basename),
-                         fmt::format("{}.qbe.s", basename), emit_ir, emit_asm);
+                         fmt::format("{}.s", basename), emit_ir, emit_asm);
 }
 
 int CompileLLVM(std::unique_ptr<AstNode> trans_unit,
@@ -209,7 +268,7 @@ int CompileLLVM(std::unique_ptr<AstNode> trans_unit,
   };
 
   return CompilePipeline(output_name, stage, fmt::format("{}.ll", basename),
-                         fmt::format("{}.llvm.s", basename), emit_ir, emit_asm);
+                         fmt::format("{}.s", basename), emit_ir, emit_asm);
 }
 
 int Compile(std::unique_ptr<AstNode> trans_unit,
