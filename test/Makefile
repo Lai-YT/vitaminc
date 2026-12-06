@@ -1,51 +1,26 @@
 .PHONY: test-all test-typecheck test-qbe test-llvm clean
 
+TURNT := turnt
 TURNTFLAGS = --diff
 
+# Pass -j to turnt when Make is invoked in parallel mode.
+TURNTPARALLEL = $(if $(filter -j% --jobs%,$(MAKEFLAGS)),-j)
+
+find-c-files = $(shell find $(1) -type f -name '*.c')
 
 # NOTE: Not placing individual test targets as the dependencies so that the tests
 # are not aborted if any of the individual tests fail.
 test-all:
-	@# NOTE: The -j option is added to MAKEFLAGS only when entering the recipe.
-	@# Therefore, we have to check it here.
-	@case "$(MAKEFLAGS)" in \
-		*j*) \
-			turnt **/*.c $(TURNTFLAGS) -j; \
-			;; \
-		*) \
-			turnt **/*.c $(TURNTFLAGS); \
-			;; \
-	esac
+	@$(TURNT) $(call find-c-files,.) $(TURNTFLAGS) $(TURNTPARALLEL)
 
 test-typecheck:
-	@case "$(MAKEFLAGS)" in \
-		*j*) \
-			turnt typecheck/*.c $(TURNTFLAGS) -j; \
-			;; \
-		*) \
-			turnt typecheck/*.c $(TURNTFLAGS); \
-			;; \
-	esac
+	@$(TURNT) $(call find-c-files,typecheck) $(TURNTFLAGS) $(TURNTPARALLEL)
 
 test-qbe:
-	@case "$(MAKEFLAGS)" in \
-		*j*) \
-			turnt codegen/*.c --env qbe $(TURNTFLAGS) -j; \
-			;; \
-		*) \
-			turnt codegen/*.c --env qbe $(TURNTFLAGS); \
-			;; \
-	esac
+	@$(TURNT) $(call find-c-files,codegen) --env qbe $(TURNTFLAGS) $(TURNTPARALLEL)
 
 test-llvm:
-	@case "$(MAKEFLAGS)" in \
-		*j*) \
-			turnt codegen/*.c --env llvm $(TURNTFLAGS) -j; \
-			;; \
-		*) \
-			turnt codegen/*.c --env llvm $(TURNTFLAGS); \
-			;; \
-	esac
+	@$(TURNT) $(call find-c-files,codegen) --env llvm $(TURNTFLAGS) $(TURNTPARALLEL)
 
 
 clean:
