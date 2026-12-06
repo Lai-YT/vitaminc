@@ -32,12 +32,6 @@ enum class EmitStage : std::uint8_t { kAst, kIr, kAsm, kExec };
 
 enum class Target : std::uint8_t { kQbe, kLLVM };
 
-// @brief Executes the command specified by `args` in a child process and waits
-// for its termination.
-// @return 0 on success or 1 if process creation, execution, waiting, or command
-// execution fails.
-int ExecuteAndWait(std::vector<std::string>& args);
-
 int Compile(std::unique_ptr<AstNode> trans_unit,
             const std::string& input_basename,
             const std::optional<std::string>& output_name, Target target,
@@ -136,6 +130,48 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
                           ? std::optional{opts["output"].as<std::string>()}
                           : std::nullopt;
   return Compile(std::move(trans_unit), input_basename, output, target, stage);
+}
+
+// @brief Executes the command specified by `args` in a child process and waits
+// for its termination.
+// @return 0 on success or 1 if process creation, execution, waiting, or command
+// execution fails.
+int ExecuteAndWait(std::vector<std::string>& args) {
+  auto execute = [](std::vector<std::string>& args) {
+    auto argv = std::vector<char*>{};
+    for (auto& arg : args) {
+      argv.push_back(arg.data());
+    }
+    argv.push_back(nullptr);
+    execvp(argv.at(0), argv.data());
+    // `exec*` returns on failure.
+    std::perror("execvp");
+    _exit(1);  // Don't trigger atexit handler.
+  };
+
+  auto wait = [](auto pid) {
+    int status = 0;
+    if (waitpid(pid, &status, /* is terminated */ 0) == -1) {
+      std::perror("waitpid");
+      return 1;
+    }
+    // NOLINTNEXTLINE(misc-include-cleaner): included in <sys/wait.h>
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+      return 1;
+    }
+    return 0;
+  };
+
+  auto pid = fork();
+  if (pid < 0) {
+    std::perror("fork");
+    std::exit(1);
+  } else if (/* is child */ pid == 0) {
+    execute(args);
+  } else /* is parent */ {
+    return wait(pid);
+  }
+  return 0;
 }
 
 class TempFile {
@@ -284,42 +320,4 @@ int Compile(std::unique_ptr<AstNode> trans_unit,
                          stage);
   }
   return 1;
-}
-
-int ExecuteAndWait(std::vector<std::string>& args) {
-  auto execute = [](std::vector<std::string>& args) {
-    auto argv = std::vector<char*>{};
-    for (auto& arg : args) {
-      argv.push_back(arg.data());
-    }
-    argv.push_back(nullptr);
-    execvp(argv.at(0), argv.data());
-    // `exec*` returns on failure.
-    std::perror("execvp");
-    _exit(1);  // Don't trigger atexit handler.
-  };
-
-  auto wait = [](auto pid) {
-    int status = 0;
-    if (waitpid(pid, &status, /* is terminated */ 0) == -1) {
-      std::perror("waitpid");
-      return 1;
-    }
-    // NOLINTNEXTLINE(misc-include-cleaner): included in <sys/wait.h>
-    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-      return 1;
-    }
-    return 0;
-  };
-
-  auto pid = fork();
-  if (pid < 0) {
-    std::perror("fork");
-    std::exit(1);
-  } else if (/* is child */ pid == 0) {
-    execute(args);
-  } else /* is parent */ {
-    return wait(pid);
-  }
-  return 0;
 }
