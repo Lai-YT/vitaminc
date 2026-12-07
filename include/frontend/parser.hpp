@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <deque>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -31,6 +32,13 @@ class Parser {
       std::variant<std::unique_ptr<Type>, std::unique_ptr<DeclNode>>;
   using InitResult = std::variant<std::unique_ptr<InitExprNode>,
                                   std::vector<std::unique_ptr<InitExprNode>>>;
+
+  /// @brief Keeps a parsed initializer separate until the declarator type is
+  /// resolved.
+  struct InitDeclarator {
+    std::unique_ptr<DeclNode> decl;
+    std::optional<InitResult> initializer;
+  };
 
   // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
   Lexer& lexer_;
@@ -68,7 +76,11 @@ class Parser {
   /// `Declaration_` and `ExternalDecl_`).
   std::unique_ptr<DeclStmtNode> BuildDeclStmt_(
       Location loc, DeclSpecResult decl_specifiers,
-      std::vector<std::unique_ptr<DeclNode>> init_decl_list);
+      std::vector<InitDeclarator> init_decl_list);
+  void PromoteRecordVarDecl_(InitDeclarator&);
+  /// @brief Apply the initializer to the declaration. The declarator type
+  /// should already be resolved.
+  void ApplyInitializer_(InitDeclarator&);
   DeclSpecResult DeclarationSpecifiers_();
   DeclSpecResult TypeSpecifier_();
   std::unique_ptr<RecordDeclNode> StructOrUnionSpecifier_();
@@ -79,11 +91,9 @@ class Parser {
   std::vector<std::unique_ptr<EnumConstDeclNode>> EnumeratorList_();
   std::unique_ptr<EnumConstDeclNode> Enumerator_();
 
-  std::unique_ptr<DeclNode> InitDeclarator_();
-  /// @brief Parse the optional `("=" initializer)?` tail for an already-parsed
-  /// declarator (needed by `ExternalDecl_` after left-factoring `Declarator_`).
-  std::unique_ptr<DeclNode> InitDeclaratorInitializer_(
-      Location loc, std::unique_ptr<DeclNode> decl);
+  InitDeclarator InitDeclarator_();
+  /// @brief Parse the optional `("=" initializer)?` tail.
+  std::optional<InitResult> InitDeclaratorInitializer_();
   std::unique_ptr<DeclNode> Declarator_();
   std::unique_ptr<DeclNode> DirectDeclarator_();
   int PointerOpt_();
@@ -134,6 +144,7 @@ class Parser {
   std::unique_ptr<ExprNode> ParseLeftAssocBinary_(NextFn next, MatchFn match);
 
   [[noreturn]] void ErrorToken_(const Token& tok, std::string_view msg) const;
+  [[noreturn]] void ErrorAt_(const Location& loc, std::string_view msg) const;
 };
 
 #endif  // PARSER_HPP_

@@ -5,6 +5,7 @@
 #include <string>
 #include <type_traits>
 #include <variant>
+#include <vector>
 
 #include "ast/ast.hpp"
 #include "support/operator.hpp"
@@ -147,9 +148,20 @@ void AstDumper::Visit(const RecordVarDeclNode& record_decl) {
             << '\n';
 
   indenter_.IncreaseLevel();
-  for (const auto& init : record_decl.inits) {
-    init->Accept(*this);
-  }
+  std::visit(
+      [this](auto&& inits) {
+        using T = std::decay_t<decltype(inits)>;
+        if constexpr (std::is_same_v<T, std::unique_ptr<ExprNode>>) {
+          inits->Accept(*this);
+        } else if constexpr (std::is_same_v<
+                                 T,
+                                 std::vector<std::unique_ptr<InitExprNode>>>) {
+          for (const auto& init : inits) {
+            init->Accept(*this);
+          }
+        }
+      },
+      record_decl.inits);
   indenter_.DecreaseLevel();
 }
 

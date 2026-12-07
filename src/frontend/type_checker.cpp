@@ -192,24 +192,41 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
     auto symbol = std::make_unique<SymbolEntry>(record_var_decl);
     const auto& record_type =
         dynamic_cast<const RecordType&>(*record_var_decl.type);
-    for (auto i = std::size_t{0}; i < record_var_decl.inits.size(); ++i) {
-      auto& init = record_var_decl.inits.at(i);
-      if (!init->des.empty()) {
-        // A designator path starts from the whole record; otherwise this item
-        // initializes the corresponding member.
-        CheckInitializer_(*init, *record_var_decl.type);
-      } else if (i < record_type.SlotCount()) {
-        CheckInitializer_(*init, *record_type.fields().at(i)->type);
-      } else {
-        // Excess positional initializers; no corresponding member type to check
-        // with.
-        init->expr->Accept(*this);
-        init->type = init->expr->type->Clone();
+    // Is a copy from another record.
+    if (auto* init_expr =
+            std::get_if<std::unique_ptr<ExprNode>>(&record_var_decl.inits)) {
+      auto& expr = **init_expr;
+      expr.Accept(*this);
+      if (!expr.type->IsConvertibleTo(*record_var_decl.type)) {
+        // TODO: initializing '' with an expression of incompatible type ''
+        assert(false);
       }
       if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-        init->is_global = true;
+        expr.is_global = true;
+      }
+    } else {
+      auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
+          record_var_decl.inits);
+      for (auto i = std::size_t{0}; i < inits.size(); ++i) {
+        auto& init = inits.at(i);
+        if (!init->des.empty()) {
+          // A designator path starts from the whole record; otherwise this item
+          // initializes the corresponding member.
+          CheckInitializer_(*init, *record_var_decl.type);
+        } else if (i < record_type.SlotCount()) {
+          CheckInitializer_(*init, *record_type.fields().at(i)->type);
+        } else {
+          // Excess positional initializers; no corresponding member type to
+          // check with.
+          init->expr->Accept(*this);
+          init->type = init->expr->type->Clone();
+        }
+        if (env_.CurrentScopeKind() == ScopeKind::kFile) {
+          init->is_global = true;
+        }
       }
     }
+
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
     if (env_.CurrentScopeKind() == ScopeKind::kFile) {
       record_var_decl.is_global = true;

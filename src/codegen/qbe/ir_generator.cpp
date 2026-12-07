@@ -421,18 +421,25 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
               record_var_decl.type->size());
   ctx_->SetNumOfDecl(record_var_decl, base_addr);
 
+  const auto* inits = std::get_if<std::vector<std::unique_ptr<InitExprNode>>>(
+      &record_var_decl.inits);
+  if (!inits) {
+    // TODO: support initializing record with another record
+    return;
+  }
+
   auto& record_type = dynamic_cast<RecordType&>(*record_var_decl.type);
   // NOTE: This predicate will make sure that we don't initialize members that
   // exceed the total number of members in a record. Also, it guarantees
   // that accessing element in the initializers will not go out of bound.
-  for (auto i = std::size_t{0}, e = record_var_decl.inits.size(),
+  for (auto i = std::size_t{0}, e = inits->size(),
             slot_count = record_type.SlotCount();
        i < slot_count && i < e; ++i) {
     // TODO: consider the case for union when there are multiple designators. It
     // seems that both Clang and gcc initialized with the last one.
     // For example, following union is initialized with the value 6.
     // union shape s = {.circle = 5, .triangle = 6};
-    const auto& init = record_var_decl.inits.at(i);
+    const auto& init = inits->at(i);
     ctx_->ClearRecordDesignatorValues();
     init->Accept(*this);
     const auto init_num = ctx_->TakePrevExprNum();

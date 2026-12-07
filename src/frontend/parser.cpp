@@ -161,7 +161,6 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
         start_loc, BuildDeclStmt_(start_loc, std::move(decl_specifiers), {}));
   }
 
-  const auto decl_loc = Peek_().loc;
   auto decl = Declarator_();
 
   const auto lbrace_loc = Peek_().loc;
@@ -196,9 +195,8 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
     return std::make_unique<ExternDeclNode>(start_loc, std::move(func_def));
   }
   // Is a declaration.
-  auto init_decl_list = std::vector<std::unique_ptr<DeclNode>>{};
-  init_decl_list.push_back(
-      InitDeclaratorInitializer_(decl_loc, std::move(decl)));
+  auto init_decl_list = std::vector<InitDeclarator>{};
+  init_decl_list.push_back({std::move(decl), InitDeclaratorInitializer_()});
   while (Match_(",")) {
     init_decl_list.push_back(InitDeclarator_());
   }
@@ -213,7 +211,7 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
 std::unique_ptr<DeclStmtNode> Parser::Declaration_() {
   const auto start_loc = Peek_().loc;
   auto decl_specifiers = DeclarationSpecifiers_();
-  auto init_decl_list = std::vector<std::unique_ptr<DeclNode>>{};
+  auto init_decl_list = std::vector<InitDeclarator>{};
   if (!Check_(";")) {
     do {
       init_decl_list.push_back(InitDeclarator_());
@@ -226,7 +224,7 @@ std::unique_ptr<DeclStmtNode> Parser::Declaration_() {
 
 std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
     Location loc, DeclSpecResult decl_specifiers,
-    std::vector<std::unique_ptr<DeclNode>> init_decl_list) {
+    std::vector<InitDeclarator> init_decl_list) {
   // A single declaration may declare multiple identifiers.
   auto decl_list = std::vector<std::unique_ptr<DeclNode>>{};
   if (std::holds_alternative<std::unique_ptr<Type>>(decl_specifiers)) {
@@ -236,13 +234,16 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
       decl_list.push_back(
           std::make_unique<VarDeclNode>(loc, "", type->Clone()));
     }
-    for (auto& init_decl : init_decl_list) {
+    for (auto& init_declarator : init_decl_list) {
+      auto& init_decl = init_declarator.decl;
       if (init_decl) {
         init_decl->type =
             ResolveType(type->Clone(), std::move(init_decl->type));
       } else {  // unnamed primitive type
         init_decl = std::make_unique<VarDeclNode>(loc, "", type->Clone());
       }
+      PromoteRecordVarDecl_(init_declarator);
+      ApplyInitializer_(init_declarator);
       decl_list.push_back(std::move(init_decl));
     }
   } else {
@@ -250,19 +251,14 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
     auto decl = std::move(std::get<std::unique_ptr<DeclNode>>(decl_specifiers));
     const bool is_enum = !!dynamic_cast<const EnumDeclNode*>(decl.get());
 
-    for (auto& init_decl : init_decl_list) {
+    for (auto& init_declarator : init_decl_list) {
+      auto& init_decl = init_declarator.decl;
       if (init_decl) {
         init_decl->type =
             ResolveType(decl->type->Clone(), std::move(init_decl->type));
-        // Convert uninitialized record variables.
-        if (auto* var_decl = dynamic_cast<VarDeclNode*>(init_decl.get());
-            var_decl &&
-            (var_decl->type->IsStruct() || var_decl->type->IsUnion())) {
-          init_decl = std::make_unique<RecordVarDeclNode>(
-              var_decl->loc, std::move(var_decl->id), std::move(var_decl->type),
-              std::vector<std::unique_ptr<InitExprNode>>{});
-        }
       }
+      PromoteRecordVarDecl_(init_declarator);
+      ApplyInitializer_(init_declarator);
       decl_list.push_back(std::move(init_decl));
     }
 
@@ -435,34 +431,77 @@ std::unique_ptr<EnumConstDeclNode> Parser::Enumerator_() {
 }
 
 // init_declarator = declarator init_declarator_initializer
-std::unique_ptr<DeclNode> Parser::InitDeclarator_() {
-  const auto loc = Peek_().loc;
-  return InitDeclaratorInitializer_(loc, Declarator_());
+Parser::InitDeclarator Parser::InitDeclarator_() {
+  auto decl = Declarator_();
+  return {std::move(decl), InitDeclaratorInitializer_()};
 }
 
 // init_declarator_initializer = ("=" initializer)?
-std::unique_ptr<DeclNode> Parser::InitDeclaratorInitializer_(
-    Location loc, std::unique_ptr<DeclNode> decl) {
+std::optional<Parser::InitResult> Parser::InitDeclaratorInitializer_() {
   if (!Match_("=")) {
-    return decl;
+    return std::nullopt;
   }
-  auto init = Initializer_();
-  if (std::holds_alternative<std::unique_ptr<InitExprNode>>(init)) {
-    auto& var_decl = dynamic_cast<VarDeclNode&>(*decl);
-    auto initializer = std::move(std::get<std::unique_ptr<InitExprNode>>(init));
-    var_decl.init = std::move(initializer->expr);
-  } else {
-    auto init_expr_list =
-        std::move(std::get<std::vector<std::unique_ptr<InitExprNode>>>(init));
-    if (auto* arr_decl = dynamic_cast<ArrDeclNode*>(decl.get())) {
-      arr_decl->init_list = std::move(init_expr_list);
-    } else if (auto* var_decl = dynamic_cast<VarDeclNode*>(decl.get())) {
-      decl = std::make_unique<RecordVarDeclNode>(loc, std::move(var_decl->id),
-                                                 std::move(var_decl->type),
-                                                 std::move(init_expr_list));
+  return Initializer_();
+}
+
+void Parser::PromoteRecordVarDecl_(InitDeclarator& init_declarator) {
+  auto* var_decl = dynamic_cast<VarDeclNode*>(init_declarator.decl.get());
+  if (!var_decl ||
+      (!var_decl->type->IsStruct() && !var_decl->type->IsUnion())) {
+    return;
+  }
+
+  init_declarator.decl = std::make_unique<RecordVarDeclNode>(
+      var_decl->loc, std::move(var_decl->id), std::move(var_decl->type),
+      std::vector<std::unique_ptr<InitExprNode>>{});
+}
+
+void Parser::ApplyInitializer_(InitDeclarator& init_declarator) {
+  if (!init_declarator.initializer) {
+    return;
+  }
+
+  auto& decl = init_declarator.decl;
+  auto& initializer = *init_declarator.initializer;
+
+  // Is a single initializer, e.g., 1.
+  if (std::holds_alternative<std::unique_ptr<InitExprNode>>(initializer)) {
+    auto init_expr =
+        std::move(std::get<std::unique_ptr<InitExprNode>>(initializer));
+    if (auto* var_decl = dynamic_cast<VarDeclNode*>(decl.get())) {
+      var_decl->init = std::move(init_expr->expr);
+    } else if (auto* record_decl =
+                   dynamic_cast<RecordVarDeclNode*>(decl.get())) {
+      record_decl->inits = std::move(init_expr->expr);
+    } else if (dynamic_cast<ArrDeclNode*>(decl.get())) {
+      ErrorAt_(init_expr->loc, "array initializer must be an initializer list");
+    } else {
+      ErrorAt_(init_expr->loc, "invalid initializer");
     }
+    // Is moved.
+    init_declarator.initializer.reset();
+    return;
   }
-  return decl;
+
+  // Is an initializer list, e.g., {1, 2} or {1}.
+  auto init_expr_list = std::move(
+      std::get<std::vector<std::unique_ptr<InitExprNode>>>(initializer));
+  if (auto* arr_decl = dynamic_cast<ArrDeclNode*>(decl.get())) {
+    arr_decl->init_list = std::move(init_expr_list);
+  } else if (auto* record_decl = dynamic_cast<RecordVarDeclNode*>(decl.get())) {
+    record_decl->inits = std::move(init_expr_list);
+  } else if (auto* var_decl = dynamic_cast<VarDeclNode*>(decl.get())) {
+    if (init_expr_list.size() == 1) {
+      var_decl->init = std::move(init_expr_list.front());
+    } else {
+      ErrorAt_(init_expr_list.at(1)->loc,
+               "excess elements in scalar initializer");
+    }
+  } else {
+    ErrorAt_(init_expr_list.front()->loc, "invalid initializer");
+  }
+  // Is moved.
+  init_declarator.initializer.reset();
 }
 
 // declarator = pointer_opt direct_declarator
@@ -1230,4 +1269,9 @@ std::vector<std::unique_ptr<ArgExprNode>> Parser::ArgListOpt_() {
 [[noreturn]] void Parser::ErrorToken_(const Token& tok,
                                       std::string_view msg) const {
   ErrorAt(lexer_.filename(), lexer_.content(), tok.loc, "{}", msg);
+}
+
+[[noreturn]] void Parser::ErrorAt_(const Location& loc,
+                                   std::string_view msg) const {
+  ErrorAt(lexer_.filename(), lexer_.content(), loc, "{}", msg);
 }
