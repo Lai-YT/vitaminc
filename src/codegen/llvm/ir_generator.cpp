@@ -18,6 +18,7 @@
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Type.h>
 #include <llvm/IR/Value.h>
+#include <llvm/Support/Alignment.h>
 #include <llvm/Support/Casting.h>
 
 #include <cassert>
@@ -266,29 +267,35 @@ void LLVMIRGenerator::Visit(const FieldNode& field) {
 }
 
 void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
-  auto& record_type = dynamic_cast<RecordType&>(*record_var_decl.type);
   auto* type = builder_helper_.GetOrCreateLLVMType(*(record_var_decl.type));
   auto* base_addr = builder_.CreateAlloca(type);
   decl_to_val[&record_var_decl] = base_addr;
 
-  const auto* inits = std::get_if<std::vector<std::unique_ptr<InitExprNode>>>(
-      &record_var_decl.inits);
-  if (!inits) {
-    // TODO: support initializing record with another record
+  // Is initialized as a copy of another record.
+  if (const auto* init =
+          std::get_if<std::unique_ptr<ExprNode>>(&record_var_decl.inits)) {
+    // C structs are trivially copyable through memcpy.
+    auto* init_val = GenerateLValueAddress_(**init);
+    // TODO: alignment
+    builder_.CreateMemCpy(base_addr, llvm::MaybeAlign{}, init_val,
+                          llvm::MaybeAlign{}, record_var_decl.type->size());
     return;
   }
 
+  const auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
+      record_var_decl.inits);
+  auto& record_type = dynamic_cast<RecordType&>(*record_var_decl.type);
   // NOTE: This predicate will make sure that we don't initialize members that
   // exceed the total number of members in a record. Also, it guarantees
   // that accessing element in the initializers will not go out of bound.
-  for (auto i = std::size_t{0}, e = inits->size(),
+  for (auto i = std::size_t{0}, e = inits.size(),
             slot_count = record_type.SlotCount();
        i < slot_count && i < e; ++i) {
     // TODO: consider the case for union when there are multiple designators. It
     // seems that both Clang and gcc initialized with the last one.
     // For example, following union is initialized with the value 6.
     // union shape s = {.circle = 5, .triangle = 6};
-    const auto& init = inits->at(i);
+    const auto& init = inits.at(i);
     record_des_vals.clear();
     init->Accept(*this);
     auto* init_val = val_recorder.ValOfPrevExpr();

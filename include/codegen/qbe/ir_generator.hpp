@@ -130,6 +130,9 @@ class QbeIrGenerator : public NonModifyingVisitor {
       const SwitchStmtNode&,
       const qbe::compiler_generated::BlockLabel& first_cond_label,
       int ctrl_num);
+
+  /// @brief Copy the bytes of `expr`'s type from its address to `dst_addr_num`.
+  void Memcpy_(int dst_addr_num, const ExprNode& expr);
 };
 
 #endif  // QBE_IR_GENERATOR_HPP_

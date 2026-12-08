@@ -6,6 +6,7 @@
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/Type.h>
 
+#include <algorithm>
 #include <cassert>
 #include <stdexcept>
 #include <string>
@@ -63,11 +64,10 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
     const auto* arr_type = dynamic_cast<const ArrType*>(&type);
     return llvm::ArrayType::get(GetOrCreateLLVMType(arr_type->element_type()),
                                 arr_type->len());
-  } else if (type.IsStruct() || type.IsUnion()) {
+  } else if (type.IsStruct()) {
     const auto* record_type = dynamic_cast<const RecordType*>(&type);
     // A prefix is needed to distinguish struct and union with the same name.
-    const auto* record_prefix = type.IsStruct() ? "struct_" : "union_";
-    const auto name = record_prefix + record_type->id();
+    const auto name = "struct_" + record_type->id();
     if (auto* struct_type =
             llvm::StructType::getTypeByName(builder_.getContext(), name)) {
       // Names should be unique; not checking field types.
@@ -77,6 +77,28 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
     std::vector<llvm::Type*> field_types;
     for (const auto& field : record_type->fields()) {
       field_types.push_back(GetOrCreateLLVMType(*(field->type)));
+    }
+    return llvm::StructType::create(builder_.getContext(), field_types, name);
+  } else if (type.IsUnion()) {
+    const auto* record_type = dynamic_cast<const RecordType*>(&type);
+    // A prefix is needed to distinguish struct and union with the same name.
+    const auto name = "union_" + record_type->id();
+    if (auto* struct_type =
+            llvm::StructType::getTypeByName(builder_.getContext(), name)) {
+      // Names should be unique; not checking field types.
+      return struct_type;
+    }
+    // New type; create it.
+    // A union is represented as a struct containing its largest field.
+    const auto& fields = record_type->fields();
+    auto largest_field = std::max_element(
+        fields.begin(), fields.end(), [](const auto& lhs, const auto& rhs) {
+          return lhs->type->size() < rhs->type->size();
+        });
+
+    std::vector<llvm::Type*> field_types;
+    if (largest_field != fields.end()) {
+      field_types.push_back(GetOrCreateLLVMType(*(*largest_field)->type));
     }
     return llvm::StructType::create(builder_.getContext(), field_types, name);
   } else if (type.IsEnum()) {
