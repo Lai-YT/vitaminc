@@ -22,6 +22,7 @@ void ScopeStack::PushScope(ScopeKind kind) {
 void ScopeStack::PopScope() {
   ThrowIfNotInScope_();
   scopes_.pop_back();
+  should_merge_with_next_scope_ = false;
 }
 
 ScopeKind ScopeStack::CurrentScopeKind() {
