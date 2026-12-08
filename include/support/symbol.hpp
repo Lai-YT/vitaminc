@@ -38,8 +38,10 @@ struct SymbolEntry {
 struct TypeEntry {
   std::string id;
   std::unique_ptr<Type> type;
+  bool is_definition;
 
-  TypeEntry(DeclNode& decl) : id{decl.id}, type{decl.type->Clone()} {}
+  TypeEntry(DeclNode& decl, bool is_definition)
+      : id{decl.id}, type{decl.type->Clone()}, is_definition{is_definition} {}
 };
 
 template <typename Entry>

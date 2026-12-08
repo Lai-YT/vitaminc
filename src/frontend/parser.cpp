@@ -262,17 +262,15 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
       decl_list.push_back(std::move(init_decl));
     }
 
-    const std::string tag_id = decl->id;
-    // Emit the type declaration only on its first occurrence so subsequent tag
-    // references (e.g., `struct S x;`) do not produce duplicate declarations.
-    if (declared_tag_types_.find(tag_id) == declared_tag_types_.end()) {
+    const auto* record_decl = dynamic_cast<const RecordDeclNode*>(decl.get());
+    const bool is_forward_decl =
+        record_decl && !record_decl->is_definition && init_decl_list.empty();
+    // Emit type definitions and stand-alone forward declarations (`struct S;`),
+    // but not tag references in variable declarations (`struct S x;`).
+    if (is_enum || (record_decl && record_decl->is_definition) ||
+        is_forward_decl) {
       // Insert the type declaration before any variable declarations.
       decl_list.insert(decl_list.begin(), std::move(decl));
-      // Named tags introduce reusable types; unnamed enums only introduce
-      // enumeration constants.
-      if (!is_enum || !tag_id.empty()) {
-        declared_tag_types_.insert(tag_id);
-      }
     }
   }
   return std::make_unique<DeclStmtNode>(loc, std::move(decl_list));
@@ -316,7 +314,8 @@ std::unique_ptr<RecordDeclNode> Parser::StructOrUnionSpecifier_() {
 
   auto field_list = std::vector<std::unique_ptr<FieldNode>>{};
   auto fields = std::vector<std::unique_ptr<Field>>{};
-  if (Match_("{")) {
+  const bool is_definition = Match_("{");
+  if (is_definition) {
     field_list = StructDeclarationList_();
     for (const auto& field : field_list) {
       fields.push_back(
@@ -331,8 +330,9 @@ std::unique_ptr<RecordDeclNode> Parser::StructOrUnionSpecifier_() {
                       type_id, std::move(fields))}
                 : std::unique_ptr<Type>{
                       std::make_unique<UnionType>(type_id, std::move(fields))};
-  return std::make_unique<RecordDeclNode>(
-      loc, std::move(type_id), std::move(type), std::move(field_list));
+  return std::make_unique<RecordDeclNode>(loc, std::move(type_id),
+                                          std::move(type),
+                                          std::move(field_list), is_definition);
 }
 
 // struct_declaration_list = struct_declaration+ "}"

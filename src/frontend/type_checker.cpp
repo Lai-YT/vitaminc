@@ -163,24 +163,44 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
 }
 
 void TypeChecker::Visit(RecordDeclNode& record_decl) {
-  if (env_.ProbeType(record_decl.id)) {
-    // TODO: Check if 'id' is forward declaration (incomplete type).
-    // If yes, then 'id' is used to declare its fields. For instance,
-    // struct ss; // forward declaration
-    // struct ss { // declaration of its fields
-    //    int num;
-    // };
-    // If no, then it is the redefinition of 'id'.
+  if (auto type = env_.ProbeType(record_decl.id);
+      type && type->is_definition && record_decl.is_definition) {
     assert(false);
   }
+
+  // For definitions, resolve the fields' type.
+  if (record_decl.is_definition) {
+    auto fields = std::vector<std::unique_ptr<Field>>{};
+    fields.reserve(record_decl.fields.size());
+    for (auto& field : record_decl.fields) {
+      field->Accept(*this);
+      fields.push_back(
+          std::make_unique<Field>(field->id, field->type->Clone()));
+    }
+
+    if (record_decl.type->IsStruct()) {
+      record_decl.type =
+          std::make_unique<StructType>(record_decl.id, std::move(fields));
+    } else {
+      record_decl.type =
+          std::make_unique<UnionType>(record_decl.id, std::move(fields));
+    }
+  }
+
   if (!record_decl.id.empty()) {
-    auto decl_type = std::make_unique<TypeEntry>(record_decl);
-    env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
+    // If there's already a declaration; update its type.
+    if (auto type = env_.ProbeType(record_decl.id)) {
+      type->type = record_decl.type->Clone();
+    } else {
+      auto decl_type =
+          std::make_unique<TypeEntry>(record_decl, record_decl.is_definition);
+      env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
+    }
   }
 }
 
 void TypeChecker::Visit(FieldNode& field) {
-  // NOTE: Do nothing since record_decl 'Clone' already copies every field.
+  field.type = ResolveType_(*field.type);
 }
 
 void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {

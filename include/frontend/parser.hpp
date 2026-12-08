@@ -5,8 +5,6 @@
 #include <deque>
 #include <memory>
 #include <optional>
-#include <set>
-#include <string>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -46,11 +44,6 @@ class Parser {
   /// @brief Lookahead token buffer.
   std::deque<Token> token_buffer_;
 
-  /// @brief Tag names of struct, union, and enum types whose `DeclNode` has
-  /// already been emitted in this translation unit, so subsequent references
-  /// (e.g., `struct S x;`) do not emit duplicate type declarations.
-  std::set<std::string> declared_tag_types_;
-
   const Token& Peek_(std::size_t offset = 0);
   Token Consume_();
 
@@ -71,9 +64,8 @@ class Parser {
 
   /* Declarations & Types */
   std::unique_ptr<DeclStmtNode> Declaration_();
-  /// @brief Resolve declarator types against `decl_specifiers`, register any
-  /// newly defined record/enum types, and build a `DeclStmtNode` (shared by
-  /// `Declaration_` and `ExternalDecl_`).
+  /// @brief Resolve declarator types against `decl_specifiers` and build a
+  /// `DeclStmtNode` (shared by `Declaration_` and `ExternalDecl_`).
   std::unique_ptr<DeclStmtNode> BuildDeclStmt_(
       Location loc, DeclSpecResult decl_specifiers,
       std::vector<InitDeclarator> init_decl_list);

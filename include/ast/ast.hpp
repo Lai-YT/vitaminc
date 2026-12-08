@@ -148,14 +148,17 @@ struct ArrDeclNode : public DeclNode {
 /// @brief This holds the declaration of struct or union type.
 struct RecordDeclNode : public DeclNode {
   RecordDeclNode(Location loc, std::string id, std::unique_ptr<Type> type,
-                 std::vector<std::unique_ptr<FieldNode>> fields)
+                 std::vector<std::unique_ptr<FieldNode>> fields,
+                 bool is_definition)
       : DeclNode{loc, std::move(id), std::move(type)},
-        fields{std::move(fields)} {}
+        fields{std::move(fields)},
+        is_definition{is_definition} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
   std::vector<std::unique_ptr<FieldNode>> fields;
+  bool is_definition;
 };
 
 /// @brief A field in a struct or an union.
