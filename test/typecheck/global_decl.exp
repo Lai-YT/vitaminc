@@ -17,7 +17,7 @@ TransUnitNode <1:1>
         FieldNode <5:7> lion: int
         FieldNode <6:7> tiger: int
   ExternDeclNode <9:1>
-    FuncDefNode <9:5> main: int ()
+    FuncDeclNode <9:5> main: int () definition
       CompoundStmtNode <9:12>
         ExprStmtNode <10:3>
           IdExprNode <10:3> c: int

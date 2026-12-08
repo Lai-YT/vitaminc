@@ -10,7 +10,7 @@ TransUnitNode <1:1>
         FieldNode <7:7> val: int
         FieldNode <8:12> s: struct S
   ExternDeclNode <11:1>
-    FuncDefNode <11:5> main: int ()
+    FuncDeclNode <11:5> main: int () definition
       CompoundStmtNode <11:12>
         DeclStmtNode <12:3>
           RecordVarDeclNode <12:12> source: struct S

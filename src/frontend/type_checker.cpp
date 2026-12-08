@@ -289,45 +289,6 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
   }
 }
 
-void TypeChecker::Visit(FuncDeclNode& func_decl) {
-  if (auto symbol = env_.ProbeSymbol(func_decl.id)) {
-    if (!func_decl.type->IsEqual(*symbol->type)) {
-      // TODO: conflicting types
-      assert(false);
-    }
-    return;
-  }
-
-  func_decl.type = ResolveType_(*func_decl.type);
-
-  env_.PushScope(ScopeKind::kParam);
-  for (auto& parameter : func_decl.parameters) {
-    parameter->Accept(*this);
-  }
-  env_.PopScope();
-
-  auto decayed_param_types = std::vector<std::unique_ptr<Type>>{};
-  for (auto& parameter : func_decl.parameters) {
-    decayed_param_types.push_back(parameter->type->Clone());
-  }
-  auto& func_type = dynamic_cast<FuncType&>(*func_decl.type);
-  func_decl.type = std::make_unique<FuncType>(func_type.return_type().Clone(),
-                                              std::move(decayed_param_types),
-                                              func_type.IsVariadic());
-  auto symbol = std::make_unique<SymbolEntry>(func_decl);
-  env_.AddSymbol(std::move(symbol), ScopeKind::kFile);
-}
-
-void TypeChecker::Visit(ParamNode& parameter) {
-  if (env_.ProbeSymbol(parameter.id)) {
-    // TODO: redefinition of 'id'
-  } else {
-    parameter.type = parameter.type->Decay();
-    auto symbol = std::make_unique<SymbolEntry>(parameter);
-    env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
-  }
-}
-
 namespace {
 
 /// @brief Associate with a function scope. Keep track of the use and definition
@@ -339,45 +300,69 @@ std::unordered_map<std::string, bool>
     label_defined;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
 }  // namespace
 
-void TypeChecker::Visit(FuncDefNode& func_def) {
-  if (auto symbol = env_.ProbeSymbol(func_def.id);
-      symbol && symbol->is_function_definition) {
-    // TODO: redefinition of function
+void TypeChecker::Visit(FuncDeclNode& func_decl) {
+  func_decl.type = ResolveType_(*func_decl.type);
+
+  if (auto symbol = env_.ProbeSymbol(func_decl.id)) {
+    if (symbol->is_function_definition) {
+      // TODO: redefinition of function
+      assert(false);
+    }
+    if (!func_decl.type->IsEqual(*symbol->type)) {
+      // TODO: conflicting types
+      assert(false);
+    }
   }
 
-  func_def.type = ResolveType_(*func_def.type);
-
-  env_.PushScope(ScopeKind::kFunc);
-  // NOTE: This block scope will be merged with the function body. Don't pop it.
-  env_.PushScope(ScopeKind::kBlock);
-  env_.MergeWithNextScope();
-  for (auto& parameter : func_def.parameters) {
+  if (func_decl.is_definition) {
+    env_.PushScope(ScopeKind::kFunc);
+    // NOTE: This block scope will be merged with the function body. Don't pop
+    // it.
+    env_.PushScope(ScopeKind::kBlock);
+    env_.MergeWithNextScope();
+  } else {
+    env_.PushScope(ScopeKind::kParam);
+  }
+  for (auto& parameter : func_decl.parameters) {
     parameter->Accept(*this);
   }
   // The type of some parameters may be decayed to pointer type.
   // The type of the function should be updated accordingly.
   auto decayed_param_types = std::vector<std::unique_ptr<Type>>{};
-  for (auto& parameter : func_def.parameters) {
+  for (auto& parameter : func_decl.parameters) {
     decayed_param_types.push_back(parameter->type->Clone());
   }
-  auto& func_type = dynamic_cast<FuncType&>(*func_def.type);
-  func_def.type = std::make_unique<FuncType>(func_type.return_type().Clone(),
-                                             std::move(decayed_param_types),
-                                             func_type.IsVariadic());
-  auto symbol = std::make_unique<SymbolEntry>(func_def);
+  auto& func_type = dynamic_cast<FuncType&>(*func_decl.type);
+  func_decl.type = std::make_unique<FuncType>(func_type.return_type().Clone(),
+                                              std::move(decayed_param_types),
+                                              func_type.IsVariadic());
+  auto symbol =
+      std::make_unique<SymbolEntry>(func_decl, func_decl.is_definition);
   env_.AddSymbol(std::move(symbol), ScopeKind::kFile);
 
-  label_defined.clear();
-  func_def.body->Accept(*this);
-  for (auto& [label, defined] : label_defined) {
-    if (!defined) {
-      // TODO: use of undeclared label 'label'
+  if (func_decl.is_definition) {
+    label_defined.clear();
+    func_decl.body->Accept(*this);
+    for (auto& [label, defined] : label_defined) {
+      if (!defined) {
+        // TODO: use of undeclared label 'label'
+      }
     }
+    label_defined.clear();
   }
-  label_defined.clear();
-  // Pops the function scope.
+  // Pops the function scope for definition, parameter scope for declaration.
   env_.PopScope();
   //  TODO: check body return type and function return type
+}
+
+void TypeChecker::Visit(ParamNode& parameter) {
+  if (env_.ProbeSymbol(parameter.id)) {
+    // TODO: redefinition of 'id'
+  } else {
+    parameter.type = parameter.type->Decay();
+    auto symbol = std::make_unique<SymbolEntry>(parameter);
+    env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
+  }
 }
 
 void TypeChecker::Visit(LoopInitNode& loop_init) {

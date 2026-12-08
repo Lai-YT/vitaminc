@@ -478,8 +478,47 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   }
 }
 
-void QbeIrGenerator::Visit(const FuncDeclNode&) {
-  // Function declaration is not required in QBE IR.
+void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
+  if (!func_decl.is_definition) {
+    // Function declaration is not required in QBE IR.
+    return;
+  }
+
+  int label_num = ctx_->NextLabelNum();
+  // Parameter allocations go after the start label and before the body.
+  auto start_label = BlockLabel{"start", label_num};
+  auto body_label = BlockLabel{"body", label_num};
+  // NOTE: A `ret` instuction is required to always be followed by `}`.
+  // The `return` statement cannot emit a `ret` directly but instead, jump to
+  // this label.
+  auto ret_label = BlockLabel{"ret", label_num};
+
+  Write_("export\n");
+  Write_("function w ${}(", func_decl.id);
+  for (const auto& parameter : func_decl.parameters) {
+    parameter->Accept(*this);
+    if (parameter != func_decl.parameters.back()) {
+      Write_(", ");
+    }
+  }
+  if (dynamic_cast<FuncType&>(*func_decl.type).IsVariadic()) {
+    Write_(", ...");
+  }
+  Write_(") {{\n");
+  WriteLabel_(start_label);
+  // Allocate a return-value slot for return statement(s) to place value in.
+  const int ret_val_addr_num = ctx_->NextLocalNum();
+  WriteInstr_("{} =l alloc4 4", FuncScopeTemp{ret_val_addr_num});
+  ctx_->SetReturnTarget(ret_label, ret_val_addr_num);
+  AllocMemForParams_(func_decl.parameters);
+  WriteLabel_(body_label);
+  func_decl.body->Accept(*this);
+  WriteLabel_(ret_label);
+  const int ret_num = ctx_->NextLocalNum();
+  WriteInstr_("{} =w loadw {}", FuncScopeTemp{ret_num},
+              FuncScopeTemp{ret_val_addr_num});
+  WriteInstr_("ret {}", FuncScopeTemp{ret_num});
+  Write_("}}\n");
 }
 
 void QbeIrGenerator::Visit(const ParamNode& parameter) {
@@ -510,44 +549,6 @@ void QbeIrGenerator::AllocMemForParams_(
     // Update to store the new number.
     ctx_->SetNumOfDecl(*parameter, reg_num);
   }
-}
-
-void QbeIrGenerator::Visit(const FuncDefNode& func_def) {
-  int label_num = ctx_->NextLabelNum();
-  // Parameter allocations go after the start label and before the body.
-  auto start_label = BlockLabel{"start", label_num};
-  auto body_label = BlockLabel{"body", label_num};
-  // NOTE: A `ret` instuction is required to always be followed by `}`.
-  // The `return` statement cannot emit a `ret` directly but instead, jump to
-  // this label.
-  auto ret_label = BlockLabel{"ret", label_num};
-
-  Write_("export\n");
-  Write_("function w ${}(", func_def.id);
-  for (const auto& parameter : func_def.parameters) {
-    parameter->Accept(*this);
-    if (parameter != func_def.parameters.back()) {
-      Write_(", ");
-    }
-  }
-  if (dynamic_cast<FuncType&>(*func_def.type).IsVariadic()) {
-    Write_(", ...");
-  }
-  Write_(") {{\n");
-  WriteLabel_(start_label);
-  // Allocate a return-value slot for return statement(s) to place value in.
-  const int ret_val_addr_num = ctx_->NextLocalNum();
-  WriteInstr_("{} =l alloc4 4", FuncScopeTemp{ret_val_addr_num});
-  ctx_->SetReturnTarget(ret_label, ret_val_addr_num);
-  AllocMemForParams_(func_def.parameters);
-  WriteLabel_(body_label);
-  func_def.body->Accept(*this);
-  WriteLabel_(ret_label);
-  const int ret_num = ctx_->NextLocalNum();
-  WriteInstr_("{} =w loadw {}", FuncScopeTemp{ret_num},
-              FuncScopeTemp{ret_val_addr_num});
-  WriteInstr_("ret {}", FuncScopeTemp{ret_num});
-  Write_("}}\n");
 }
 
 void QbeIrGenerator::Visit(const LoopInitNode& loop_init) {

@@ -216,14 +216,19 @@ struct EnumDeclNode : public DeclNode {
 struct FuncDeclNode : public DeclNode {
   FuncDeclNode(Location loc, std::string id,
                std::vector<std::unique_ptr<ParamNode>> parameters,
-               std::unique_ptr<Type> type)
+               std::unique_ptr<Type> type,
+               std::unique_ptr<CompoundStmtNode> body, bool is_definition)
       : DeclNode{loc, std::move(id), std::move(type)},
-        parameters{std::move(parameters)} {}
+        parameters{std::move(parameters)},
+        body{std::move(body)},
+        is_definition{is_definition} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
   std::vector<std::unique_ptr<ParamNode>> parameters;
+  std::unique_ptr<CompoundStmtNode> body;
+  bool is_definition;
 };
 
 struct ParamNode : public DeclNode {
@@ -231,21 +236,6 @@ struct ParamNode : public DeclNode {
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
-};
-
-struct FuncDefNode : public FuncDeclNode {
-  FuncDefNode(Location loc, std::string id,
-              std::vector<std::unique_ptr<ParamNode>> parameters,
-              std::unique_ptr<CompoundStmtNode> body,
-              std::unique_ptr<Type> type)
-      : FuncDeclNode{loc, std::move(id), std::move(parameters),
-                     std::move(type)},
-        body{std::move(body)} {}
-
-  void Accept(NonModifyingVisitor&) const override;
-  void Accept(ModifyingVisitor&) override;
-
-  std::unique_ptr<CompoundStmtNode> body;
 };
 
 /// @brief A loop initialization can be either a declaration or an expression.
@@ -277,14 +267,14 @@ struct CompoundStmtNode : public StmtNode {
 struct ExternDeclNode : public AstNode {
   ExternDeclNode(
       Location loc,
-      std::variant<std::unique_ptr<FuncDefNode>, std::unique_ptr<DeclStmtNode>>
+      std::variant<std::unique_ptr<FuncDeclNode>, std::unique_ptr<DeclStmtNode>>
           decl)
       : AstNode{loc}, decl{std::move(decl)} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
-  std::variant<std::unique_ptr<FuncDefNode>, std::unique_ptr<DeclStmtNode>>
+  std::variant<std::unique_ptr<FuncDeclNode>, std::unique_ptr<DeclStmtNode>>
       decl;
 };
 

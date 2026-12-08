@@ -197,11 +197,18 @@ void AstDumper::Visit(const EnumConstDeclNode& enum_const_decl) {
 
 void AstDumper::Visit(const FuncDeclNode& func_decl) {
   std::cout << indenter_.Indent() << "FuncDeclNode <" << func_decl.loc << "> "
-            << func_decl.id << ": " << func_decl.type->ToString() << '\n';
+            << func_decl.id << ": " << func_decl.type->ToString();
+  if (func_decl.is_definition) {
+    std::cout << " definition";
+  }
+  std::cout << '\n';
 
   indenter_.IncreaseLevel();
   for (const auto& parameter : func_decl.parameters) {
     parameter->Accept(*this);
+  }
+  if (func_decl.is_definition) {
+    func_decl.body->Accept(*this);
   }
   indenter_.DecreaseLevel();
 }
@@ -209,18 +216,6 @@ void AstDumper::Visit(const FuncDeclNode& func_decl) {
 void AstDumper::Visit(const ParamNode& parameter) {
   std::cout << indenter_.Indent() << "ParamNode <" << parameter.loc << "> "
             << parameter.id << ": " << parameter.type->ToString() << '\n';
-}
-
-void AstDumper::Visit(const FuncDefNode& func_def) {
-  std::cout << indenter_.Indent() << "FuncDefNode <" << func_def.loc << "> "
-            << func_def.id << ": " << func_def.type->ToString() << '\n';
-
-  indenter_.IncreaseLevel();
-  for (const auto& parameter : func_def.parameters) {
-    parameter->Accept(*this);
-  }
-  func_def.body->Accept(*this);
-  indenter_.DecreaseLevel();
 }
 
 void AstDumper::Visit(const LoopInitNode& loop_init) {

@@ -31,7 +31,6 @@ class QbeIrGenerator : public NonModifyingVisitor {
   void Visit(const RecordVarDeclNode&) override;
   void Visit(const FuncDeclNode&) override;
   void Visit(const ParamNode&) override;
-  void Visit(const FuncDefNode&) override;
   void Visit(const CompoundStmtNode&) override;
   void Visit(const ExternDeclNode&) override;
   void Visit(const TransUnitNode&) override;

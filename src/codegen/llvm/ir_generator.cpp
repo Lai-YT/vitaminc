@@ -315,34 +315,25 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
 }
 
 void LLVMIRGenerator::Visit(const FuncDeclNode& func_decl) {
-  if (!module_.getFunction(func_decl.id)) {
-    auto* func_type = llvm::dyn_cast<llvm::FunctionType>(
-        builder_helper_.GetOrCreateLLVMType(*(func_decl.type)));
-    llvm::Function::Create(func_type, llvm::GlobalValue::ExternalLinkage,
-                           func_decl.id, module_);
-  }
-}
-
-void LLVMIRGenerator::Visit(const ParamNode& parameter) {
-  /* Do nothing */
-}
-
-void LLVMIRGenerator::Visit(const FuncDefNode& func_def) {
   // If there's already a declaration, insert the function body to it.
   // Otherwise, create one.
-  auto* func = module_.getFunction(func_def.id);
+  auto* func = module_.getFunction(func_decl.id);
   if (!func) {
     // Explicit cast to llvm::FunctionType to avoid compiler error.
     auto* func_type = llvm::dyn_cast<llvm::FunctionType>(
-        builder_helper_.GetOrCreateLLVMType(*(func_def.type)));
+        builder_helper_.GetOrCreateLLVMType(*(func_decl.type)));
     func = llvm::Function::Create(func_type, llvm::GlobalValue::ExternalLinkage,
-                                  func_def.id, module_);
+                                  func_decl.id, module_);
+  }
+
+  if (!func_decl.is_definition) {
+    return;
   }
 
   auto* body = llvm::BasicBlock::Create(context_, "body", func);
   builder_.SetInsertPoint(body);
   // Allocate space for parameters.
-  for (auto [arg, parameter] : llvm::zip(func->args(), func_def.parameters)) {
+  for (auto [arg, parameter] : llvm::zip(func->args(), func_decl.parameters)) {
     parameter->Accept(*this);
     arg.setName(parameter->id);
 
@@ -351,7 +342,11 @@ void LLVMIRGenerator::Visit(const FuncDefNode& func_def) {
     decl_to_val[parameter.get()] = addr;
   }
 
-  func_def.body->Accept(*this);
+  func_decl.body->Accept(*this);
+}
+
+void LLVMIRGenerator::Visit(const ParamNode& parameter) {
+  /* Do nothing */
 }
 
 void LLVMIRGenerator::Visit(const LoopInitNode& loop_init) {

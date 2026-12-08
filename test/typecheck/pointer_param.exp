@@ -1,6 +1,6 @@
 TransUnitNode <1:1>
   ExternDeclNode <1:1>
-    FuncDefNode <1:5> add: int (int*, int*)
+    FuncDeclNode <1:5> add: int (int*, int*) definition
       ParamNode <1:14> x: int*
       ParamNode <1:22> y: int*
       CompoundStmtNode <1:25>
@@ -11,7 +11,7 @@ TransUnitNode <1:1>
             UnaryExprNode <2:15> int *
               IdExprNode <2:16> y: int*
   ExternDeclNode <5:1>
-    FuncDefNode <5:5> main: int ()
+    FuncDeclNode <5:5> main: int () definition
       CompoundStmtNode <5:12>
         DeclStmtNode <6:3>
           VarDeclNode <6:7> a: int

@@ -7,7 +7,7 @@ TransUnitNode <1:1>
         EnumConstDeclNode <3:3> FALSE: int
           IntConstExprNode <3:11> 1: int
   ExternDeclNode <6:1>
-    FuncDefNode <6:5> main: int ()
+    FuncDeclNode <6:5> main: int () definition
       CompoundStmtNode <6:12>
         DeclStmtNode <7:3>
           VarDeclNode <7:13> b: enum Bool

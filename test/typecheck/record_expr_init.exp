@@ -4,7 +4,7 @@ TransUnitNode <1:1>
       RecordDeclNode <1:8> struct S definition
         FieldNode <2:7> member: int
   ExternDeclNode <5:1>
-    FuncDefNode <5:5> main: int ()
+    FuncDeclNode <5:5> main: int () definition
       CompoundStmtNode <5:12>
         DeclStmtNode <6:3>
           RecordVarDeclNode <6:12> source: struct S

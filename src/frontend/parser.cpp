@@ -188,10 +188,10 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
     auto resolved_type = std::make_unique<FuncType>(
         std::move(resolved_return_type), std::move(param_types),
         func_type.IsVariadic());
-    auto func_def = std::make_unique<FuncDefNode>(
+    auto func_def = std::make_unique<FuncDeclNode>(
         func_decl->loc, std::move(func_decl->id),
-        std::move(func_decl->parameters), std::move(body),
-        std::move(resolved_type));
+        std::move(func_decl->parameters), std::move(resolved_type),
+        std::move(body), true);
     return std::make_unique<ExternDeclNode>(start_loc, std::move(func_def));
   }
   // Is a declaration.
@@ -564,9 +564,9 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
       if (decl->type->IsPtr()) {
         decl->type = ResolveType(std::move(func_type), std::move(decl->type));
       } else {
-        decl = std::make_unique<FuncDeclNode>(decl->loc, std::move(decl->id),
-                                              std::move(param_list.params),
-                                              std::move(func_type));
+        decl = std::make_unique<FuncDeclNode>(
+            decl->loc, std::move(decl->id), std::move(param_list.params),
+            std::move(func_type), nullptr, false);
       }
     }
   }
