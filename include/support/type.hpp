@@ -298,29 +298,18 @@ class UnionType : public RecordType {
   std::vector<std::unique_ptr<Field>> fields_;
 };
 
-/// @brief An enumerator of an enumeration, i.e., an enumeration constant.
-struct EnumConst {
-  std::string id;
-  int value;
-
-  EnumConst(std::string id, int value) : id{std::move(id)}, value{value} {}
-};
-
 class EnumType : public Type {
  public:
   /// @param id The identifier of the enumeration type. May be empty ("") for
   /// unnamed enums.
-  EnumType(std::string id, std::vector<std::unique_ptr<EnumConst>> enumerators)
-      : id_{std::move(id)}, enumerators_{std::move(enumerators)} {}
+  /// @note Enumerator constants are independent of the enum type itself, so
+  /// their values are not stored in the type.
+  EnumType(std::string id) : id_{std::move(id)} {}
 
   /// @return The type id.
   std::string id() const noexcept;  // NOLINT(readability-identifier-naming);
   /// @brief Checks if `id` is an enumeration constant of the enumeration.
   bool IsEnumConst(const std::string& id) const noexcept;
-  /// @brief The value of the enumeration constant with the given id.
-  /// @throw `std::runtime_error` if the `id` is not a enumeration constant of
-  /// the enumeration.
-  int ValueOf(const std::string& id) const;
 
   bool IsEnum() const noexcept override {
     return true;
@@ -333,7 +322,6 @@ class EnumType : public Type {
 
  private:
   std::string id_;
-  std::vector<std::unique_ptr<EnumConst>> enumerators_;
 
   bool ConvertibleHook_(const Type& that) const noexcept override;
 };

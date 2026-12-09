@@ -282,8 +282,6 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
   }
 
   // Set the value of the enumerators.
-  auto enumerators = std::vector<std::unique_ptr<EnumConst>>{};
-  enumerators.reserve(enum_decl.enum_consts.size());
   auto next_value = std::int64_t{0};
   for (auto& enum_const : enum_decl.enum_consts) {
     enum_const->Accept(*this);
@@ -305,12 +303,8 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
     symbol->enum_const_value = enum_const->val;
     // The enum constant is introduced as a symbol in the current scope.
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
-    enumerators.push_back(
-        std::make_unique<EnumConst>(enum_const->id, *enum_const->val));
     next_value = value + 1;
   }
-  enum_decl.type =
-      std::make_unique<EnumType>(enum_decl.id, std::move(enumerators));
   if (!enum_decl.id.empty()) {
     auto decl_type = std::make_unique<TypeEntry>(enum_decl, true);
     env_.AddType(std::move(decl_type), env_.CurrentScopeKind());

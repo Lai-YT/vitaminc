@@ -363,24 +363,6 @@ std::string EnumType::id() const noexcept {
   return id_;
 }
 
-bool EnumType::IsEnumConst(const std::string& id) const noexcept {
-  for (const auto& enumerator : enumerators_) {
-    if (enumerator->id == id) {
-      return true;
-    }
-  }
-  return false;
-}
-
-int EnumType::ValueOf(const std::string& id) const {
-  for (const auto& enumerator : enumerators_) {
-    if (enumerator->id == id) {
-      return enumerator->value;
-    }
-  }
-  throw std::runtime_error{"enumerator not found in enum!"};
-}
-
 bool EnumType::IsEqual(const Type& that) const noexcept {
   if (const auto* that_enum = dynamic_cast<const EnumType*>(&that)) {
     return that_enum->id_ == id_;
@@ -400,11 +382,7 @@ std::string EnumType::ToString() const {
 }
 
 std::unique_ptr<Type> EnumType::Clone() const {
-  auto cloned_enumerators = std::vector<std::unique_ptr<EnumConst>>{};
-  for (const auto& enumerator : enumerators_) {
-    cloned_enumerators.push_back(std::make_unique<EnumConst>(*enumerator));
-  }
-  return std::make_unique<EnumType>(id_, std::move(cloned_enumerators));
+  return std::make_unique<EnumType>(id_);
 }
 
 bool EnumType::ConvertibleHook_(const Type& that) const noexcept {

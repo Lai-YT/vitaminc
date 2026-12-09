@@ -385,8 +385,7 @@ Parser::DeclSpecResult Parser::EnumSpecifier_() {
   }
 
   if (Match_("{")) {
-    auto type = std::make_unique<EnumType>(
-        type_id, std::vector<std::unique_ptr<EnumConst>>{});
+    auto type = std::make_unique<EnumType>(type_id);
     auto enum_list = EnumeratorList_();
     return std::make_unique<EnumDeclNode>(
         loc, std::move(type_id), std::move(type), std::move(enum_list));
@@ -395,8 +394,7 @@ Parser::DeclSpecResult Parser::EnumSpecifier_() {
   if (type_id.empty()) {
     ErrorToken_(Peek_(), "expected identifier or '{'");
   }
-  return std::make_unique<EnumType>(std::move(type_id),
-                                    std::vector<std::unique_ptr<EnumConst>>{});
+  return std::make_unique<EnumType>(std::move(type_id));
 }
 
 // enumerator_list = enumerator ("," enumerator)* ","? "}"
