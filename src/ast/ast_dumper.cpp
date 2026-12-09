@@ -188,9 +188,9 @@ void AstDumper::Visit(const EnumConstDeclNode& enum_const_decl) {
   std::cout << indenter_.Indent() << "EnumConstDeclNode <"
             << enum_const_decl.loc << "> " << enum_const_decl.id << ": "
             << enum_const_decl.type->ToString() << '\n';
-  if (enum_const_decl.int_const) {
+  if (enum_const_decl.val_expr) {
     indenter_.IncreaseLevel();
-    enum_const_decl.int_const->Accept(*this);
+    enum_const_decl.val_expr->Accept(*this);
     indenter_.DecreaseLevel();
   }
 }

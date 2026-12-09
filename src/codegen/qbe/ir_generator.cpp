@@ -114,9 +114,7 @@ std::string GenerateQBEInit(const GlobalVarInitVal& init) {
 }
 /// @brief Associates a case value expression with its entry label.
 struct CaseBlock {
-  /// @note This is a non-owning pointer that points to the value expression of
-  /// the case.
-  const ExprNode* val_expr = nullptr;
+  int value;
   BlockLabel label;
 };
 
@@ -341,34 +339,45 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
 }
 
 void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
+  const auto& arr_type = dynamic_cast<const ArrType&>(*arr_decl.type);
+  auto arr_inits = std::vector<const InitExprNode*>(arr_type.len(), nullptr);
+  auto next_index = std::size_t{0};
+  for (const auto& arr_init : arr_decl.init_list) {
+    auto index = next_index;
+    if (!arr_init->des.empty()) {
+      assert(arr_init->des.size() == 1);
+      const auto* arr_des =
+          dynamic_cast<const ArrDesNode*>(arr_init->des.front().get());
+      assert(arr_des && arr_des->index->int_const_val);
+      index = static_cast<std::size_t>(*arr_des->index->int_const_val);
+    }
+    arr_inits.at(index) = arr_init.get();
+    next_index = index + 1;
+  }
+
   if (arr_decl.is_global) {
-    const auto& arr_type = dynamic_cast<ArrType&>(*arr_decl.type);
     Write_("export data {} = align {} {{ ",
            user_defined::GlobalPointer{arr_decl.id},
            arr_type.element_type().size());
 
-    ctx_->ClearGlobalVariableInitValues();
-    auto arr_size = arr_type.len();
-    auto init_len = arr_decl.init_list.size();
-    assert(init_len <= arr_size);
-    for (auto i = std::size_t{0}; i < init_len; ++i) {
-      const auto& arr_init = arr_decl.init_list.at(i);
-      arr_init->Accept(*this);
-      Write_("{}", GenerateQBEInit(ctx_->GetGlobalVariableInitValue(i)));
-      if (i != arr_size - 1) {
+    for (auto i = std::size_t{0}; i < arr_type.len(); ++i) {
+      if (arr_inits.at(i)) {
+        ctx_->ClearGlobalVariableInitValues();
+        arr_inits.at(i)->expr->Accept(*this);
+        Write_("{}", GenerateQBEInit(ctx_->GetGlobalVariableInitValue(0)));
+      } else if (arr_decl.init_list.empty()) {
+        Write_("z {}", arr_type.element_type().size());
+      } else {
+        Write_("w 0");
+      }
+      if (i != arr_type.len() - 1) {
         Write_(", ");
       }
-    }
-
-    // set remaining elements as 0
-    if (init_len < arr_size) {
-      Write_("z {}", (arr_size - init_len) * arr_type.element_type().size());
     }
     Write_(" }}\n");
   } else {
     int base_addr_num = ctx_->NextLocalNum();
     assert(arr_decl.type->IsArr());
-    const auto& arr_type = dynamic_cast<ArrType&>(*arr_decl.type);
     auto element_size = arr_type.element_type().size();
     WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr_num}, element_size,
                 arr_decl.type->size());
@@ -378,12 +387,10 @@ void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
     // 6.7.9 Initialization
     // 10. If an object that has automatic storage duration is not initialized
     // explicitly, its value is indeterminate.
-    for (auto i = std::size_t{0}, e = arr_type.len(),
-              init_len = arr_decl.init_list.size();
-         i < e && init_len != 0; ++i) {
-      if (i < init_len) {
-        const auto& arr_init = arr_decl.init_list.at(i);
-        arr_init->Accept(*this);
+    for (auto i = std::size_t{0}, e = arr_type.len();
+         i < e && !arr_decl.init_list.empty(); ++i) {
+      if (arr_inits.at(i)) {
+        arr_inits.at(i)->expr->Accept(*this);
       }
 
       const int offset = ctx_->NextLocalNum();
@@ -394,7 +401,7 @@ void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
       WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
                   FuncScopeTemp{base_addr_num}, FuncScopeTemp{offset});
 
-      if (i < init_len) {
+      if (arr_inits.at(i)) {
         int init_val_num = ctx_->TakePrevExprNum();
         WriteInstr_("storew {}, {}", FuncScopeTemp{init_val_num},
                     FuncScopeTemp{res_addr_num});
@@ -807,8 +814,8 @@ void QbeIrGenerator::GenerateConditions_(const SwitchStmtNode& switch_stmt,
        i < e; ++i) {
     WriteLabel_(cond_label);
     const auto& case_block = ctx_->CurrentSwitchBlock().cases.at(i);
-    case_block.val_expr->Accept(*this);
-    const auto expr_num = ctx_->TakePrevExprNum();
+    const auto expr_num = ctx_->NextLocalNum();
+    WriteInstr_("{} =w copy {}", FuncScopeTemp{expr_num}, case_block.value);
     const auto match_num = ctx_->NextLocalNum();
     WriteInstr_("{} =w ceqw {}, {}", FuncScopeTemp{match_num},
                 FuncScopeTemp{ctrl_num}, FuncScopeTemp{expr_num});
@@ -829,8 +836,9 @@ void QbeIrGenerator::Visit(const CaseStmtNode& case_stmt) {
   // The evaluation of the case expression is done in the condition part.
   auto case_label = BlockLabel{"switch_case", ctx_->NextLabelNum()};
   WriteLabel_(case_label);
+  assert(case_stmt.expr->int_const_val);
   ctx_->CurrentSwitchBlock().cases.push_back(
-      CaseBlock{case_stmt.expr.get(), case_label});
+      CaseBlock{*case_stmt.expr->int_const_val, case_label});
   case_stmt.stmt->Accept(*this);
 }
 
@@ -853,9 +861,8 @@ void QbeIrGenerator::Visit(const InitExprNode& init_expr) {
 }
 
 void QbeIrGenerator::Visit(const ArrDesNode& arr_des) {
-  arr_des.index->Accept(*this);
-  auto& index_expr = dynamic_cast<IntConstExprNode&>(*arr_des.index);
-  ctx_->AddRecordDesignatorValue(index_expr.val);
+  assert(arr_des.index->int_const_val);
+  ctx_->AddRecordDesignatorValue(*arr_des.index->int_const_val);
 }
 
 void QbeIrGenerator::Visit(const IdDesNode& id_des) {
@@ -869,6 +876,7 @@ void QbeIrGenerator::Visit(const NullExprNode& null_expr) {
 void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
   // The id expression acts as a constant expression.
   if (id_expr.const_expr) {
+    id_expr.const_expr->is_global = id_expr.is_global;
     id_expr.const_expr->Accept(*this);
     return;
   }

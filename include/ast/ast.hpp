@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -90,6 +91,9 @@ struct ExprNode  // NOLINT(cppcoreguidelines-special-member-functions)
 
   std::unique_ptr<Type> type =
       std::make_unique<PrimType>(PrimitiveType::kUnknown);
+
+  /// @brief The value if the expression is a integer constant expression.
+  std::optional<int> int_const_val{};
   bool is_global{false};
 };
 
@@ -189,15 +193,16 @@ struct RecordVarDeclNode : public DeclNode {
 /// @brief An enumeration constant in an enumeration.
 struct EnumConstDeclNode : public DeclNode {
   EnumConstDeclNode(Location loc, std::string id,
-                    std::unique_ptr<IntConstExprNode> int_const = {})
+                    std::unique_ptr<ExprNode> val_expr = {})
       : DeclNode{loc, std::move(id),
                  std::make_unique<PrimType>(PrimitiveType::kInt)},
-        int_const{std::move(int_const)} {}
+        val_expr{std::move(val_expr)} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
-  std::unique_ptr<IntConstExprNode> int_const;
+  std::unique_ptr<ExprNode> val_expr;
+  std::optional<int> val;
 };
 
 /// @brief This holds the declaration of enumeration type.

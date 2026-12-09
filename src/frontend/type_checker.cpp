@@ -4,8 +4,10 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -45,6 +47,12 @@ auto
                   // declaring as a data member introduces unnecessary
                   // dependency.
     = std::map<std::string, bool>{};
+
+template <class R, class T>
+constexpr bool IsInRange(T n) noexcept {
+  return n >= std::numeric_limits<R>::min() &&
+         n <= std::numeric_limits<R>::max();
+}
 
 }  // namespace
 
@@ -257,8 +265,8 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
 
 void TypeChecker::Visit(EnumConstDeclNode& enum_const_decl) {
   // Enum constants have type int, including when they are declared by an enum.
-  if (enum_const_decl.int_const) {
-    enum_const_decl.int_const->Accept(*this);
+  if (enum_const_decl.val_expr) {
+    enum_const_decl.val_expr->Accept(*this);
   }
   if (env_.ProbeSymbol(enum_const_decl.id)) {
     // TODO: redefinition of 'id'
@@ -272,20 +280,40 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
     // TODO: redefinition of 'id'
     assert(false);
   }
-  // Do not add the enum type to the type table if it's an unnamed enum, so that
-  // multiple unnamed enums can be declared in the same scope.
-  if (!enum_decl.id.empty()) {
-    auto decl_type = std::make_unique<TypeEntry>(enum_decl);
-    env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
-  }
 
-  const auto& enum_type = dynamic_cast<const EnumType&>(*enum_decl.type);
+  // Set the value of the enumerators.
+  auto enumerators = std::vector<std::unique_ptr<EnumConst>>{};
+  enumerators.reserve(enum_decl.enum_consts.size());
+  auto next_value = std::int64_t{0};
   for (auto& enum_const : enum_decl.enum_consts) {
     enum_const->Accept(*this);
+    auto value = next_value;
+    if (enum_const->val_expr) {
+      if (!enum_const->val_expr->type->IsEqual(PrimitiveType::kInt)) {
+        assert(false);
+      }
+      if (!enum_const->val_expr->int_const_val) {
+        assert(false);
+      }
+      value = *enum_const->val_expr->int_const_val;
+    }
+    if (!IsInRange<int>(value)) {
+      assert(false);
+    }
+    enum_const->val = static_cast<int>(value);
     auto symbol = std::make_unique<SymbolEntry>(*enum_const);
-    symbol->enum_const_value = enum_type.ValueOf(enum_const->id);
+    symbol->enum_const_value = enum_const->val;
     // The enum constant is introduced as a symbol in the current scope.
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
+    enumerators.push_back(
+        std::make_unique<EnumConst>(enum_const->id, *enum_const->val));
+    next_value = value + 1;
+  }
+  enum_decl.type =
+      std::make_unique<EnumType>(enum_decl.id, std::move(enumerators));
+  if (!enum_decl.id.empty()) {
+    auto decl_type = std::make_unique<TypeEntry>(enum_decl, true);
+    env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
   }
 }
 
@@ -566,14 +594,12 @@ void TypeChecker::Visit(ArrDesNode& arr_des) {
     // TODO: array designator index must have integer type
     assert(false);
   }
-  const auto* index =
-      dynamic_cast<const IntConstExprNode*>(arr_des.index.get());
-  if (!index) {
+  if (!arr_des.index->int_const_val) {
     // TODO: must be constant expression
     assert(false);
   }
-  if (index->val < 0 ||
-      static_cast<std::size_t>(index->val) >= arr_type->len()) {
+  const auto index = *arr_des.index->int_const_val;
+  if (index < 0 || static_cast<std::size_t>(index) >= arr_type->len()) {
     // TODO: array designator index is out of bounds
     assert(false);
   }
@@ -610,6 +636,7 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
     // 1. An enumeration constant.
     // 2. A variable.
     if (symbol->enum_const_value) {
+      id_expr.int_const_val = symbol->enum_const_value;
       id_expr.const_expr = std::make_unique<IntConstExprNode>(
           id_expr.loc, *symbol->enum_const_value);
       id_expr.const_expr->Accept(*this);
@@ -622,6 +649,7 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
 
 void TypeChecker::Visit(IntConstExprNode& int_expr) {
   int_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+  int_expr.int_const_val = int_expr.val;
 }
 
 void TypeChecker::Visit(ArgExprNode& arg_expr) {
@@ -667,6 +695,13 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
     // the operands have structure or union type, the result has that type. If
     // both operands have void type, the result has void type.
     cond_expr.type = cond_expr.then->type->Clone();
+  }
+  if (cond_expr.type->IsEqual(PrimitiveType::kInt) &&
+      cond_expr.predicate->int_const_val && cond_expr.then->int_const_val &&
+      cond_expr.or_else->int_const_val) {
+    cond_expr.int_const_val = *cond_expr.predicate->int_const_val
+                                  ? *cond_expr.then->int_const_val
+                                  : *cond_expr.or_else->int_const_val;
   }
 }
 
@@ -778,6 +813,42 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       break;
   }
   // TODO: check operands type
+
+  // 6.6 Each constant expression shall evaluate to a constant that is in the
+  // range of representable values for its type.
+  if (unary_expr.op == UnaryOperator::kSizeof) {
+    std::size_t size = 0;
+    if (const auto* type =
+            std::get_if<std::unique_ptr<Type>>(&unary_expr.operand)) {
+      size = ResolveType_(**type)->size();
+    } else {
+      size = (*operand)->type->size();
+    }
+    if (size <= static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+      unary_expr.int_const_val = static_cast<int>(size);
+    }
+  } else if (unary_expr.type->IsEqual(PrimitiveType::kInt) && operand &&
+             (*operand)->int_const_val) {
+    const auto value = *(*operand)->int_const_val;
+    switch (unary_expr.op) {
+      case UnaryOperator::kPos:
+        unary_expr.int_const_val = value;
+        break;
+      case UnaryOperator::kNeg:
+        if (value != std::numeric_limits<int>::min()) {
+          unary_expr.int_const_val = -value;
+        }
+        break;
+      case UnaryOperator::kNot:
+        unary_expr.int_const_val = !value;
+        break;
+      case UnaryOperator::kBitComp:
+        unary_expr.int_const_val = ~value;
+        break;
+      default:
+        break;
+    }
+  }
 }
 
 void TypeChecker::Visit(BinaryExprNode& bin_expr) {
@@ -808,6 +879,96 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       bin_expr.type = bin_expr.lhs->type->Clone();
       break;
   };
+
+  if (!bin_expr.type->IsEqual(PrimitiveType::kInt) ||
+      !bin_expr.lhs->int_const_val || !bin_expr.rhs->int_const_val) {
+    return;
+  }
+
+  // 6.6 Each constant expression shall evaluate to a constant that is in the
+  // range of representable values for its type.
+  const int lhs = *bin_expr.lhs->int_const_val;
+  const int rhs = *bin_expr.rhs->int_const_val;
+  const auto wide_lhs = static_cast<std::int64_t>(lhs);
+  const auto wide_rhs = static_cast<std::int64_t>(rhs);
+  const int int_width = std::numeric_limits<unsigned int>::digits;
+  const auto checked = [](std::int64_t value) {
+    return IsInRange<int>(value) ? std::optional{static_cast<int>(value)}
+                                 : std::nullopt;
+  };
+  switch (bin_expr.op) {
+    case BinaryOperator::kAdd:
+      bin_expr.int_const_val = checked(wide_lhs + wide_rhs);
+      break;
+    case BinaryOperator::kSub:
+      bin_expr.int_const_val = checked(wide_lhs - wide_rhs);
+      break;
+    case BinaryOperator::kMul:
+      bin_expr.int_const_val = checked(wide_lhs * wide_rhs);
+      break;
+    case BinaryOperator::kDiv: {
+      bool would_overflow =
+          (lhs == std::numeric_limits<int>::min() && rhs == -1);
+      if (rhs != 0 && !would_overflow) {
+        bin_expr.int_const_val = checked(wide_lhs / wide_rhs);
+      }
+    } break;
+    case BinaryOperator::kMod: {
+      bool would_overflow =
+          (lhs == std::numeric_limits<int>::min() && rhs == -1);
+      if (rhs != 0 && !would_overflow) {
+        bin_expr.int_const_val = checked(wide_lhs % wide_rhs);
+      }
+    } break;
+    case BinaryOperator::kShl:
+      if (rhs >= 0 && rhs < int_width && lhs >= 0 &&
+          lhs <= (std::numeric_limits<int>::max() >> rhs)) {
+        bin_expr.int_const_val = checked(wide_lhs << rhs);
+      }
+      break;
+    case BinaryOperator::kShr:
+      if (rhs >= 0 && rhs < int_width) {
+        bin_expr.int_const_val = checked(lhs >> rhs);
+      }
+      break;
+    case BinaryOperator::kGt:
+      bin_expr.int_const_val = lhs > rhs;
+      break;
+    case BinaryOperator::kGte:
+      bin_expr.int_const_val = lhs >= rhs;
+      break;
+    case BinaryOperator::kLt:
+      bin_expr.int_const_val = lhs < rhs;
+      break;
+    case BinaryOperator::kLte:
+      bin_expr.int_const_val = lhs <= rhs;
+      break;
+    case BinaryOperator::kEq:
+      bin_expr.int_const_val = lhs == rhs;
+      break;
+    case BinaryOperator::kNeq:
+      bin_expr.int_const_val = lhs != rhs;
+      break;
+    case BinaryOperator::kAnd:
+      bin_expr.int_const_val = lhs & rhs;
+      break;
+    case BinaryOperator::kXor:
+      bin_expr.int_const_val = lhs ^ rhs;
+      break;
+    case BinaryOperator::kOr:
+      bin_expr.int_const_val = lhs | rhs;
+      break;
+    case BinaryOperator::kLor:
+      bin_expr.int_const_val = lhs || rhs;
+      break;
+    case BinaryOperator::kLand:
+      bin_expr.int_const_val = lhs && rhs;
+      break;
+    case BinaryOperator::kComma:
+      // 6.6 Constant expressions shall not contain assignment, increment,
+      // decrement, function-call, or comma operators.
+      break;
+  }
 }
 
 void TypeChecker::Visit(SimpleAssignmentExprNode& assign_expr) {

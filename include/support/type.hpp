@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -307,22 +306,10 @@ struct EnumConst {
   EnumConst(std::string id, int value) : id{std::move(id)}, value{value} {}
 };
 
-/// @brief An enumeration constant may or may not have an explicit value.
-/// @note Should only be used in the construction of an enumeration type.
-struct OptEnumConst {
-  std::string id;
-  std::optional<int> value;
-
-  OptEnumConst(std::string id, std::optional<int> value)
-      : id{std::move(id)}, value{value} {}
-};
-
 class EnumType : public Type {
  public:
   /// @param id The identifier of the enumeration type. May be empty ("") for
   /// unnamed enums.
-  EnumType(std::string id,
-           const std::vector<std::unique_ptr<OptEnumConst>>& opt_enumerators);
   EnumType(std::string id, std::vector<std::unique_ptr<EnumConst>> enumerators)
       : id_{std::move(id)}, enumerators_{std::move(enumerators)} {}
 

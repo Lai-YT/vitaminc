@@ -359,24 +359,6 @@ std::unique_ptr<Type> UnionType::Clone() const {
   return std::make_unique<UnionType>(id_, std::move(cloned_fields));
 }
 
-EnumType::EnumType(
-    std::string id,
-    const std::vector<std::unique_ptr<OptEnumConst>>& opt_enumerators)
-    : id_{std::move(id)} {
-  // If the first enumerator has no value, the value of its enumeration constant
-  // is 0. Each subsequent enumerator with no value defines its enumeration
-  // constant as the value of the constant expression obtained by adding 1 to
-  // the value of the previous enumeration constant.
-  int next_value = 0;
-  for (const auto& opt_enum : opt_enumerators) {
-    if (opt_enum->value) {
-      next_value = *opt_enum->value;
-    }
-    enumerators_.push_back(
-        std::make_unique<EnumConst>(opt_enum->id, next_value++));
-  }
-}
-
 std::string EnumType::id() const noexcept {
   return id_;
 }

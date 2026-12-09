@@ -216,17 +216,27 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
   }
 
   auto& arr_decl_type = dynamic_cast<ArrType&>(*arr_decl.type);
+  auto arr_inits =
+      std::vector<const InitExprNode*>(arr_decl_type.len(), nullptr);
+  auto next_index = std::size_t{0};
+  for (const auto& arr_init : arr_decl.init_list) {
+    auto index = next_index;
+    if (!arr_init->des.empty()) {
+      assert(arr_init->des.size() == 1);
+      const auto* arr_des =
+          dynamic_cast<const ArrDesNode*>(arr_init->des.front().get());
+      assert(arr_des && arr_des->index->int_const_val);
+      index = static_cast<std::size_t>(*arr_des->index->int_const_val);
+    }
+    arr_inits.at(index) = arr_init.get();
+    next_index = index + 1;
+  }
+
   // This vector stores the initialize values for a global array.
   std::vector<llvm::Constant*> arr_elems{};
-  for (auto i = std::size_t{0}, e = arr_decl_type.len(),
-            init_len = arr_decl.init_list.size();
-       i < e; ++i) {
-    if (i < init_len) {
-      const auto& arr_init = arr_decl.init_list.at(i);
-      arr_init->Accept(*this);
-    }
-
-    if (i < init_len) {
+  for (auto i = std::size_t{0}, e = arr_decl_type.len(); i < e; ++i) {
+    if (arr_inits.at(i)) {
+      arr_inits.at(i)->expr->Accept(*this);
       auto* init_val = val_recorder.ValOfPrevExpr();
       if (arr_decl.is_global) {
         auto* const_val = llvm::dyn_cast<llvm::Constant>(init_val);
@@ -242,7 +252,7 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
       // but a local array remains uninitialized if no values are provided.
       if (arr_decl.is_global) {
         arr_elems.push_back(zero);
-      } else if (!arr_decl.is_global && init_len != 0) {
+      } else if (!arr_decl.init_list.empty()) {
         auto* res_addr = builder_.CreateConstInBoundsGEP2_32(
             type, decl_to_val.at(&arr_decl), 0, i);
         builder_.CreateStore(zero, res_addr);
@@ -560,11 +570,11 @@ void LLVMIRGenerator::Visit(const IdLabeledStmtNode& id_labeled_stmt) {
 }
 
 void LLVMIRGenerator::Visit(const CaseStmtNode& case_stmt) {
-  case_stmt.expr->Accept(*this);
-  auto* val = val_recorder.ValOfPrevExpr();
-  auto& int_expr = dynamic_cast<IntConstExprNode&>(*case_stmt.expr);
+  assert(case_stmt.expr->int_const_val);
+  const auto value = *case_stmt.expr->int_const_val;
+  auto* val = llvm::ConstantInt::get(builder_.getInt32Ty(), value, true);
 
-  auto case_label = "case_" + std::to_string(int_expr.val);
+  auto case_label = "case_" + std::to_string(value);
   auto* case_bb = llvm::BasicBlock::Create(context_, case_label,
                                            builder_helper_.CurrFunc());
 
@@ -597,9 +607,8 @@ void LLVMIRGenerator::Visit(const InitExprNode& init_expr) {
 }
 
 void LLVMIRGenerator::Visit(const ArrDesNode& arr_des) {
-  arr_des.index->Accept(*this);
-  auto& index_expr = dynamic_cast<IntConstExprNode&>(*arr_des.index);
-  record_des_vals.emplace_back(index_expr.val);
+  assert(arr_des.index->int_const_val);
+  record_des_vals.emplace_back(*arr_des.index->int_const_val);
 }
 
 void LLVMIRGenerator::Visit(const IdDesNode& id_des) {
