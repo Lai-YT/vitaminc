@@ -1,0 +1,2 @@
+record_decl_redefinition.c:4:8: error: struct S {
+                                              ^ redefinition of 'S'

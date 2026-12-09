@@ -39,6 +39,28 @@ class Type {
   virtual bool IsEnum() const noexcept {
     return false;
   }
+  bool IsObject() const noexcept {
+    return !IsFunc();
+  }
+  // 6.2.5 The type char, the signed and unsigned integer types, and the
+  // enumerated types are collectively called integer types.
+  bool IsInteger() const noexcept {
+    return IsEqual(PrimitiveType::kInt) || IsEnum();
+  }
+  // 6.2.5 Integer and floating types are collectively called arithmetic types.
+  bool IsArithmetic() const noexcept {
+    return IsInteger();
+  }
+  // 6.2.5 The integer and real floating types are collectively called real
+  // types.
+  bool IsReal() const noexcept {
+    return IsInteger();
+  }
+  // 6.2.5 Arithmetic types and pointer types are collectively called scalar
+  // types.
+  bool IsScalar() const noexcept {
+    return IsArithmetic() || IsPtr();
+  }
 
   virtual bool IsEqual(const Type& that) const noexcept = 0;
   /// @brief A convenience function to compare with a primitive type.

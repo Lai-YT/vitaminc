@@ -1,0 +1,2 @@
+func_decl_conflicting_types.c:2:5: error: int foo(int, int);
+                                              ^ conflicting types for 'foo'; was 'int (int)'

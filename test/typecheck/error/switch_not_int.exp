@@ -1,0 +1,2 @@
+switch_not_int.c:4:11: error:   switch (a) {
+                                        ^ statement requires expression of integer type, not 'int*'

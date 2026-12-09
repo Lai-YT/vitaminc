@@ -1,0 +1,2 @@
+default_no_in_switch.c:2:3: error:   default:
+                                     ^ 'default' label not within a switch statement

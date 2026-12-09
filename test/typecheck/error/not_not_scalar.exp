@@ -1,0 +1,2 @@
+not_not_scalar.c:5:12: error:   return !(a);
+                                         ^ invalid argument type 'struct S' to unary expression

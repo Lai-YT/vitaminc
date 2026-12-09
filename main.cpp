@@ -113,8 +113,8 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
   auto parser = Parser{lexer};
   auto trans_unit = parser.Parse();
 
-  // perform analyses and transformations on the ast
-  TypeChecker type_checker{};
+  TypeChecker type_checker{std::string{lexer.filename()},
+                           std::string{lexer.content()}};
   trans_unit->Accept(type_checker);
 
   if (stage == EmitStage::kAst) {

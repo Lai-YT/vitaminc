@@ -1,0 +1,2 @@
+var_decl_incompatible.c:7:7: error:   int b = s;
+                                          ^ initializing 'int' with an expression of incompatible type 'struct s'

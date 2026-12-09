@@ -1,0 +1,2 @@
+func_call_not_func.c:3:10: error:   return a();
+                                           ^ called object type 'int' is not a function or function pointer

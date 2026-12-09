@@ -1,0 +1,2 @@
+case_not_const_int.c:6:10: error:     case b:
+                                           ^ expression is not an integer constant expression

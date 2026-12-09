@@ -1,0 +1,2 @@
+label_redefinition.c:5:1: error: exit:
+                                 ^ redefinition of label 'exit'

@@ -1,0 +1,3 @@
+command = "../../../vitaminc --dump-ast {filename} 2>&1"
+output.exp = "-"
+return_code = 1

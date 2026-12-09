@@ -1,0 +1,2 @@
+func_decl_redefinition.c:5:5: error: int foo() {
+                                         ^ redefinition of 'foo'

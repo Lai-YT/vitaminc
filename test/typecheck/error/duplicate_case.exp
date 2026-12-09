@@ -1,0 +1,2 @@
+duplicate_case.c:6:10: error:     case A:
+                                       ^ duplicate case value '0'

@@ -1,0 +1,2 @@
+bin_sub_invalid.c:4:5: error:   a - p;
+                                  ^ invalid operands to binary expression ('int' and 'int*')

@@ -1,0 +1,2 @@
+param_redefinition.c:1:20: error: int foo(int a, int a);
+                                                     ^ redefinition of parameter 'a'

@@ -1,0 +1,2 @@
+case_not_int.c:6:10: error:     case &e:
+                                     ^ integer constant expression must have integer type, not 'enum E*'

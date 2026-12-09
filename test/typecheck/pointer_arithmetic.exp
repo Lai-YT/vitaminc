@@ -44,5 +44,16 @@ TransUnitNode <1:1>
               BinaryExprNode <9:17> int* -
                 IdExprNode <9:13> ptr: int*
                 IntConstExprNode <9:19> 2: int
-        ReturnStmtNode <11:3>
-          IntConstExprNode <11:10> 0: int
+        DeclStmtNode <10:3>
+          VarDeclNode <10:7> d: int
+            BinaryExprNode <10:19> int -
+              UnaryExprNode <10:11> int* &
+                ArrSubExprNode <10:12> int
+                  IdExprNode <10:12> arr: int[3]
+                  IntConstExprNode <10:16> 2: int
+              UnaryExprNode <10:21> int* &
+                ArrSubExprNode <10:22> int
+                  IdExprNode <10:22> arr: int[3]
+                  IntConstExprNode <10:26> 1: int
+        ReturnStmtNode <12:3>
+          IntConstExprNode <12:10> 0: int

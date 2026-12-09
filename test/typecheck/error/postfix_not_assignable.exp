@@ -1,0 +1,2 @@
+postfix_not_assignable.c:3:6: error:   (a + 1)++;
+                                          ^ expression is not assignable

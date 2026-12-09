@@ -1,0 +1,2 @@
+record_mem_not_record.c:3:3: error:   a.x = 2;
+                                      ^ member reference base type 'int' is not a structure or union

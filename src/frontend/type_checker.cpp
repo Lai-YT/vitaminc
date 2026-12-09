@@ -1,5 +1,7 @@
 #include "frontend/type_checker.hpp"
 
+#include <fmt/core.h>
+
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
@@ -9,7 +11,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -52,6 +53,28 @@ template <class R, class T>
 constexpr bool IsInRange(T n) noexcept {
   return n >= std::numeric_limits<R>::min() &&
          n <= std::numeric_limits<R>::max();
+}
+/// @brief LValues are non-enum-constant id, *ptr, arr[i], and struct->member
+/// (->, or . on an lvalue).
+bool IsLValue(const ExprNode& expr) {
+  if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
+    return !id_expr->const_expr;
+  }
+  if (const auto* unary_expr = dynamic_cast<const UnaryExprNode*>(&expr)) {
+    return unary_expr->op == UnaryOperator::kDeref;
+  }
+  if (dynamic_cast<const ArrSubExprNode*>(&expr)) {
+    return true;
+  }
+  if (const auto* mem_expr = dynamic_cast<const RecordMemExprNode*>(&expr)) {
+    return mem_expr->op == PostfixOperator::kArrow || IsLValue(*mem_expr->expr);
+  }
+  return false;
+}
+
+/// @brief Arrays and functions are not modifiable.
+bool IsModifiableLValue(const ExprNode& expr) {
+  return IsLValue(expr) && !expr.type->IsArr() && !expr.type->IsFunc();
 }
 
 }  // namespace
@@ -114,28 +137,30 @@ void TypeChecker::Visit(DeclStmtNode& decl_stmt) {
 void TypeChecker::Visit(VarDeclNode& decl) {
   decl.type = ResolveType_(*decl.type);
 
+  if (env_.ProbeSymbol(decl.id)) {
+    ErrorAt_(decl.loc, "redefinition of '{}'", decl.id);
+  }
+
   if (decl.init) {
     if (env_.CurrentScopeKind() == ScopeKind::kFile) {
       decl.init->is_global = true;
     }
 
     decl.init->Accept(*this);
-    if (decl.init->type != decl.type) {
-      // TODO: incompatible types when initializing type 'type' using type
-      // 'init->type'
+    if (!decl.init->type->IsConvertibleTo(*decl.type)) {
+      ErrorTypeAt_(
+          decl.loc,
+          "initializing '{}' with an expression of incompatible type '{}'",
+          *decl.type, *decl.init->type);
     }
   }
 
-  if (env_.ProbeSymbol(decl.id)) {
-    // TODO: redefinition of 'id'
-  } else {
-    auto symbol = std::make_unique<SymbolEntry>(decl);
-    env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
+  auto symbol = std::make_unique<SymbolEntry>(decl);
+  env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
 
-    if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-      decl.is_global = true;
-      id_is_global[decl.id] = true;
-    }
+  if (env_.CurrentScopeKind() == ScopeKind::kFile) {
+    decl.is_global = true;
+    id_is_global[decl.id] = true;
   }
 }
 
@@ -143,7 +168,7 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
   arr_decl.type = ResolveType_(*arr_decl.type);
 
   if (env_.ProbeSymbol(arr_decl.id)) {
-    // TODO: redefinition of 'id'
+    ErrorAt_(arr_decl.loc, "redefinition of '{}'", arr_decl.id);
   } else {
     auto symbol = std::make_unique<SymbolEntry>(arr_decl);
     const auto& arr_type = dynamic_cast<const ArrType&>(*arr_decl.type);
@@ -166,14 +191,12 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
       id_is_global[arr_decl.id] = true;
     }
   }
-
-  // TODO: Check initializer type
 }
 
 void TypeChecker::Visit(RecordDeclNode& record_decl) {
   if (auto type = env_.ProbeType(record_decl.id);
       type && type->is_definition && record_decl.is_definition) {
-    assert(false);
+    ErrorAt_(record_decl.loc, "redefinition of '{}'", record_decl.id);
   }
 
   // For definitions, resolve the fields' type.
@@ -213,8 +236,7 @@ void TypeChecker::Visit(FieldNode& field) {
 
 void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
   if (env_.ProbeSymbol(record_var_decl.id)) {
-    // TODO: redefinition of 'id'
-    assert(false);
+    ErrorAt_(record_var_decl.loc, "redefinition of '{}'", record_var_decl.id);
   } else {
     record_var_decl.type = ResolveType_(*record_var_decl.type);
     auto symbol = std::make_unique<SymbolEntry>(record_var_decl);
@@ -226,8 +248,10 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
       auto& expr = **init_expr;
       expr.Accept(*this);
       if (!expr.type->IsConvertibleTo(*record_var_decl.type)) {
-        // TODO: initializing '' with an expression of incompatible type ''
-        assert(false);
+        ErrorTypeAt_(
+            record_var_decl.loc,
+            "initializing '{}' with an expression of incompatible type '{}'",
+            *record_var_decl.type, *expr.type);
       }
       if (env_.CurrentScopeKind() == ScopeKind::kFile) {
         expr.is_global = true;
@@ -269,16 +293,15 @@ void TypeChecker::Visit(EnumConstDeclNode& enum_const_decl) {
     enum_const_decl.val_expr->Accept(*this);
   }
   if (env_.ProbeSymbol(enum_const_decl.id)) {
-    // TODO: redefinition of 'id'
-    assert(false);
+    ErrorAt_(enum_const_decl.loc, "redefinition of enumerator '{}'",
+             enum_const_decl.id);
   }
 }
 
 void TypeChecker::Visit(EnumDeclNode& enum_decl) {
   // NOTE: There's no forward declaration for enum.
   if (env_.ProbeType(enum_decl.id)) {
-    // TODO: redefinition of 'id'
-    assert(false);
+    ErrorAt_(enum_decl.loc, "redefinition of '{}'", enum_decl.id);
   }
 
   // Set the value of the enumerators.
@@ -288,15 +311,19 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
     auto value = next_value;
     if (enum_const->val_expr) {
       if (!enum_const->val_expr->type->IsEqual(PrimitiveType::kInt)) {
-        assert(false);
+        ErrorAt_(enum_const->val_expr->loc,
+                 "enumerator value must have integer type");
       }
       if (!enum_const->val_expr->int_const_val) {
-        assert(false);
+        ErrorAt_(
+            enum_const->val_expr->loc,
+            "enumerator value for '{}' is not an integer constant expression",
+            enum_const->id);
       }
       value = *enum_const->val_expr->int_const_val;
     }
     if (!IsInRange<int>(value)) {
-      assert(false);
+      ErrorAt_(enum_const->loc, "enumerator value outside the range of 'int'");
     }
     enum_const->val = static_cast<int>(value);
     auto symbol = std::make_unique<SymbolEntry>(*enum_const);
@@ -311,28 +338,16 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
   }
 }
 
-namespace {
-
-/// @brief Associate with a function scope. Keep track of the use and definition
-/// of a label. This is essential for forward referencing. Each time a label is
-/// used, add it to the map. Each time a label is defined, mark its
-/// corresponding mapping as true. In case a label is defined before used, also
-/// add it to the map.
-std::unordered_map<std::string, bool>
-    label_defined;  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
-}  // namespace
-
 void TypeChecker::Visit(FuncDeclNode& func_decl) {
   func_decl.type = ResolveType_(*func_decl.type);
 
   if (auto symbol = env_.ProbeSymbol(func_decl.id)) {
     if (symbol->is_function_definition) {
-      // TODO: redefinition of function
-      assert(false);
+      ErrorAt_(func_decl.loc, "redefinition of '{}'", func_decl.id);
     }
     if (!func_decl.type->IsEqual(*symbol->type)) {
-      // TODO: conflicting types
-      assert(false);
+      ErrorAt_(func_decl.loc, "conflicting types for '{}'; was '{}'",
+               func_decl.id, symbol->type->ToString());
     }
   }
 
@@ -363,25 +378,30 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
   env_.AddSymbol(std::move(symbol), ScopeKind::kFile);
 
   if (func_decl.is_definition) {
-    label_defined.clear();
+    defined_labels_.clear();
+    pending_gotos_.clear();
     func_decl.body->Accept(*this);
-    for (auto& [label, defined] : label_defined) {
-      if (!defined) {
-        // TODO: use of undeclared label 'label'
+    for (const auto* goto_stmt : pending_gotos_) {
+      if (!defined_labels_.count(goto_stmt->label)) {
+        ErrorAt_(goto_stmt->loc, "label '{}' used but not defined",
+                 goto_stmt->label);
       }
     }
-    label_defined.clear();
+    defined_labels_.clear();
+    pending_gotos_.clear();
   }
   // Pops the function scope for definition, parameter scope for declaration.
   env_.PopScope();
-  //  TODO: check body return type and function return type
 }
 
 void TypeChecker::Visit(ParamNode& parameter) {
   if (env_.ProbeSymbol(parameter.id)) {
-    // TODO: redefinition of 'id'
-  } else {
-    parameter.type = parameter.type->Decay();
+    ErrorAt_(parameter.loc, "redefinition of parameter '{}'", parameter.id);
+  }
+
+  parameter.type = parameter.type->Decay();
+
+  if (!parameter.id.empty()) {
     auto symbol = std::make_unique<SymbolEntry>(parameter);
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
   }
@@ -462,84 +482,81 @@ void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
 }
 
 void TypeChecker::Visit(GotoStmtNode& goto_stmt) {
-  // NOTE: We can know whether a label is defined until the function is about to
-  // end. Thus, it's checked in the function definition.
-  // Also the lookup from the environment is not necessary. In fact, labels are
-  // not added to the environment.
-  const bool is_not_defined =
-      label_defined.find(goto_stmt.label) == label_defined.end() ||
-      !label_defined.at(goto_stmt.label);
-  if (is_not_defined) {
-    label_defined[goto_stmt.label] = false;
+  // Backward gotos are already resolved; forward gotos are verified at the end
+  // of the enclosing function body. Labels are not added to the environment.
+  if (!defined_labels_.count(goto_stmt.label)) {
+    pending_gotos_.push_back(&goto_stmt);
   }
 }
 
 void TypeChecker::Visit(BreakStmtNode& break_stmt) {
   if (!IsInBodyOf(BodyType::kLoop) && !IsInBodyOf(BodyType::kSwitch)) {
-    assert(false);
-    // TODO: 'break' statement not in loop or switch statement
+    ErrorAt_(break_stmt.loc,
+             "'break' statement not in loop or switch statement");
   }
 }
 
 void TypeChecker::Visit(ContinueStmtNode& continue_stmt) {
   if (!IsInBodyOf(BodyType::kLoop)) {
-    assert(false);
-    // TODO: 'continue' statement not in loop statement
+    ErrorAt_(continue_stmt.loc, "'continue' statement not in loop statement");
   }
 }
-
-namespace {
-/// @brief A shared state to convey the presence of a default label in a switch
-/// statement.
-/// @note To allow nested switch statements, the state is stacked.
-auto
-    switch_already_has_default  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
-    = std::vector<bool>{};
-}  // namespace
 
 void TypeChecker::Visit(SwitchStmtNode& switch_stmt) {
   switch_stmt.ctrl->Accept(*this);
-  if (!switch_stmt.ctrl->type->IsEqual(PrimitiveType::kInt)) {
-    // TODO: statement requires expression of integer type
+  if (!switch_stmt.ctrl->type->IsConvertibleTo(PrimType{PrimitiveType::kInt})) {
+    ErrorTypeAt_(switch_stmt.ctrl->loc,
+                 "statement requires expression of integer type, not '{}'",
+                 *switch_stmt.ctrl->type);
   }
   body_types.push_back(BodyType::kSwitch);
-  switch_already_has_default.push_back(false);
+  switch_already_has_default_.push_back(false);
+  switch_case_values_.emplace_back();
   switch_stmt.stmt->Accept(*this);
-  switch_already_has_default.pop_back();
+  switch_case_values_.pop_back();
+  switch_already_has_default_.pop_back();
   body_types.pop_back();
-  // TODO: No two of the case constant expressions in the same switch statement
-  // shall have the same value (we need constant expression support on this).
 }
 
 void TypeChecker::Visit(IdLabeledStmtNode& id_labeled_stmt) {
-  if (label_defined.find(id_labeled_stmt.label) != label_defined.end() &&
-      label_defined.at(id_labeled_stmt.label)) {
-    // TODO: redefinition of label 'label'
+  if (defined_labels_.count(id_labeled_stmt.label)) {
+    ErrorAt_(id_labeled_stmt.loc, "redefinition of label '{}'",
+             id_labeled_stmt.label);
   }
-  label_defined[id_labeled_stmt.label] = true;
+  defined_labels_.insert(id_labeled_stmt.label);
   id_labeled_stmt.stmt->Accept(*this);
 }
 
 void TypeChecker::Visit(CaseStmtNode& case_stmt) {
   if (!IsInBodyOf(BodyType::kSwitch)) {
-    // TODO: 'case' statement not in switch statement
+    ErrorAt_(case_stmt.loc, "'case' statement not in switch statement");
   }
   case_stmt.expr->Accept(*this);
-  if (!case_stmt.expr->type->IsEqual(PrimitiveType::kInt)) {
-    // TODO: expression is not an integer constant expression
+  if (!case_stmt.expr->type->IsConvertibleTo(PrimType{PrimitiveType::kInt})) {
+    ErrorTypeAt_(case_stmt.expr->loc,
+                 "integer constant expression must have integer type, not '{}'",
+                 *case_stmt.expr->type);
+  }
+  if (!case_stmt.expr->int_const_val) {
+    ErrorAt_(case_stmt.expr->loc,
+             "expression is not an integer constant expression");
+  }
+  const auto value = *case_stmt.expr->int_const_val;
+  if (!switch_case_values_.back().insert(value).second) {
+    ErrorAt_(case_stmt.expr->loc, "duplicate case value '{}'", value);
   }
   case_stmt.stmt->Accept(*this);
 }
 
 void TypeChecker::Visit(DefaultStmtNode& default_stmt) {
   if (!IsInBodyOf(BodyType::kSwitch)) {
-    // TODO: 'default' statement not in switch statement
+    ErrorAt_(default_stmt.loc, "'default' label not within a switch statement");
   }
-  assert(!switch_already_has_default.empty());
-  if (switch_already_has_default.back()) {
-    // TODO: multiple default labels in one switch
+  assert(!switch_already_has_default_.empty());
+  if (switch_already_has_default_.back()) {
+    ErrorAt_(default_stmt.loc, "multiple 'default' labels in one switch");
   }
-  switch_already_has_default.back() = true;
+  switch_already_has_default_.back() = true;
   default_stmt.stmt->Accept(*this);
 }
 
@@ -564,7 +581,10 @@ void TypeChecker::Visit(InitExprNode& init_expr) {
   // The initializer expression's type must be convertible to the selected
   // object's type.
   if (!init_expr.expr->type->IsConvertibleTo(*init_expr.type)) {
-    assert(false);
+    ErrorTypeAt_(
+        init_expr.loc,
+        "initializing '{}' with an expression of incompatible type '{}'",
+        *init_expr.type, *init_expr.expr->type);
   }
   if (env_.CurrentScopeKind() == ScopeKind::kFile) {
     init_expr.expr->is_global = true;
@@ -581,21 +601,20 @@ void TypeChecker::Visit(ArrDesNode& arr_des) {
   arr_des.index->Accept(*this);
   const auto* arr_type = dynamic_cast<const ArrType*>(arr_des.type.get());
   if (!arr_type) {
-    // TODO: array designator applied to non-array type ''
-    assert(false);
+    ErrorAt_(arr_des.loc, "array designator in non-array initializer");
   }
   if (!arr_des.index->type->IsEqual(PrimitiveType::kInt)) {
-    // TODO: array designator index must have integer type
-    assert(false);
+    ErrorAt_(arr_des.index->loc,
+             "index in array designator not of integer type");
   }
   if (!arr_des.index->int_const_val) {
-    // TODO: must be constant expression
-    assert(false);
+    ErrorAt_(arr_des.index->loc, "non-constant index in array designator");
   }
   const auto index = *arr_des.index->int_const_val;
   if (index < 0 || static_cast<std::size_t>(index) >= arr_type->len()) {
-    // TODO: array designator index is out of bounds
-    assert(false);
+    ErrorAt_(arr_des.index->loc,
+             "array designator index '{}' exceeds array bounds '{}'", index,
+             arr_type->len());
   }
   auto element_type = arr_type->element_type().Clone();
   arr_des.type = std::move(element_type);
@@ -604,12 +623,14 @@ void TypeChecker::Visit(ArrDesNode& arr_des) {
 void TypeChecker::Visit(IdDesNode& id_des) {
   const auto* record_type = dynamic_cast<const RecordType*>(id_des.type.get());
   if (!record_type) {
-    // TODO: member designator applied to non-record type ''
-    assert(false);
+    ErrorTypeAt_(
+        id_des.loc,
+        "member designator cannot initialize a non-struct, non-union type '{}'",
+        *id_des.type);
   }
   if (!record_type->IsMember(id_des.id)) {
-    // TODO: no member named '' in ''
-    assert(false);
+    ErrorAt_(id_des.loc, "'{}' has no member named '{}'",
+             record_type->ToString(), id_des.id);
   }
   auto member_type = record_type->MemberType(id_des.id).Clone();
   id_des.type = std::move(member_type);
@@ -636,8 +657,7 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
       id_expr.const_expr->Accept(*this);
     }
   } else {
-    // TODO: 'id' undeclared
-    assert(false);
+    ErrorAt_(id_expr.loc, "'{}' undeclared", id_expr.id);
   }
 }
 
@@ -654,23 +674,16 @@ void TypeChecker::Visit(ArgExprNode& arg_expr) {
 void TypeChecker::Visit(ArrSubExprNode& arr_sub_expr) {
   arr_sub_expr.arr->Accept(*this);
   arr_sub_expr.index->Accept(*this);
+  // NOTE: Out-of-bounds access is not an error.
   if (const auto* arr_type =
           dynamic_cast<ArrType*>(arr_sub_expr.arr->type.get())) {
     arr_sub_expr.type = arr_type->element_type().Clone();
-    if (const auto* int_const_expr =
-            dynamic_cast<IntConstExprNode*>(arr_sub_expr.index.get());
-        int_const_expr &&
-        (int_const_expr->val < 0 ||
-         static_cast<std::size_t>(int_const_expr->val) >= arr_type->len())) {
-      // TODO: out of bound
-      assert(false);
-    }
   } else if (const auto& ptr_type =
                  dynamic_cast<PtrType*>(arr_sub_expr.arr->type.get())) {
     arr_sub_expr.type = ptr_type->base_type().Clone();
   } else {
-    // TODO: only array and pointer can be subscripted
-    assert(false);
+    ErrorAt_(arr_sub_expr.arr->loc,
+             "subscripted value is not an array or pointer");
   }
   arr_sub_expr.is_global = arr_sub_expr.arr->is_global;
 }
@@ -681,7 +694,8 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
   cond_expr.then->Accept(*this);
   cond_expr.or_else->Accept(*this);
   if (!cond_expr.then->type->IsEqual(*cond_expr.or_else->type)) {
-    // TODO: unmatched operand types
+    ErrorTypeAt_(cond_expr.loc, "incompatible operand types ('{}' and '{}')",
+                 *cond_expr.then->type, *cond_expr.or_else->type);
   } else {
     // If both the second and third operands have arithmetic type, the result
     // type that would be determined by the usual arithmetic conversions, were
@@ -711,9 +725,10 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
 
   const auto* func_type = dynamic_cast<const FuncType*>(func_expr_type);
   if (!func_type) {
-    // TODO: called object type 'type' is not a function or function pointer
-    assert(false);
-    return;
+    ErrorTypeAt_(
+        call_expr.func_expr->loc,
+        "called object type '{}' is not a function or function pointer",
+        *call_expr.func_expr->type);
   }
 
   call_expr.type = func_type->return_type().Clone();
@@ -722,29 +737,36 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
   auto& args = call_expr.args;
   if (func_type->IsVariadic()) {
     if (args.size() < param_types.size()) {
-      // TODO: too few arguments
+      ErrorAt_(
+          call_expr.loc,
+          "too few arguments to function call, expected at least {}, have {}",
+          param_types.size(), args.size());
     }
-  } else if (args.size() != param_types.size()) {
-    // TODO: argument size doesn't match
+  } else if (args.size() < param_types.size()) {
+    ErrorAt_(call_expr.loc,
+             "too few arguments to function call, expected {}, have {}",
+             param_types.size(), args.size());
+  } else if (args.size() > param_types.size()) {
+    ErrorAt_(call_expr.args.at(param_types.size())->loc,
+             "too many arguments to function call, expected {}, have {}",
+             param_types.size(), args.size());
   }
 
   for (auto i = std::size_t{0}; i < args.size(); ++i) {
     args.at(i)->Accept(*this);
     if (i < param_types.size() &&
-        !args.at(i)->type->IsConvertibleTo(*param_types.at(i))) {
-      // TODO: unmatched argument type
+        !args.at(i)->type->Decay()->IsConvertibleTo(*param_types.at(i))) {
+      ErrorAt_(args.at(i)->loc,
+               "incompatible type for argument {}, expected '{}' but got '{}'",
+               i, param_types.at(i)->ToString(), args.at(i)->type->ToString());
     }
   }
 }
 
 void TypeChecker::Visit(PostfixArithExprNode& postfix_expr) {
   postfix_expr.operand->Accept(*this);
-  // NOTE: The operand of the postfix increment or decrement operator shall
-  // have atomic, qualified, or unqualified real or pointer type, and shall
-  // be a modifiable lvalue.
-  const auto* id_expr = dynamic_cast<IdExprNode*>((postfix_expr.operand).get());
-  if (!id_expr || !env_.LookUpSymbol(id_expr->id)) {
-    // TODO: lvalue required for postfix increment
+  if (!IsModifiableLValue(*postfix_expr.operand)) {
+    ErrorAt_(postfix_expr.operand->loc, "expression is not assignable");
   }
   postfix_expr.type = postfix_expr.operand->type->Clone();
 }
@@ -763,14 +785,15 @@ void TypeChecker::Visit(RecordMemExprNode& mem_expr) {
     assert(false);
   }
   if (!record_type) {
-    // TODO: Throw error since symbol is not struct nor union type.
-    assert(false);
+    ErrorTypeAt_(mem_expr.loc,
+                 "member reference base type '{}' is not a structure or union",
+                 *mem_expr.expr->type);
   }
   if (record_type->IsMember(mem_expr.id)) {
     mem_expr.type = record_type->MemberType(mem_expr.id).Clone();
   } else {
-    assert(false);
-    // TODO: Throw error if mem_expr.id is not a symbol's member.
+    ErrorAt_(mem_expr.loc, "no member named '{}' in '{}'", mem_expr.id,
+             record_type->ToString());
   }
 }
 
@@ -781,32 +804,77 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
   }
   switch (unary_expr.op) {
     case UnaryOperator::kAddr: {
-      const auto* id_expr = dynamic_cast<IdExprNode*>(operand->get());
-      // NOTE: The operand of unary '&' must be an lvalue, and the only
-      // supported lvalue is an identifier.
-      if (!id_expr || !env_.LookUpSymbol(id_expr->id)) {
-        // TODO: lvalue required as unary '&' operand
+      if (!IsLValue(**operand)) {
+        ErrorAt_((*operand)->loc, "taking address requires lvalue operand");
       }
       unary_expr.type = std::make_unique<PtrType>((*operand)->type->Clone());
     } break;
+    case UnaryOperator::kIncr:
+    case UnaryOperator::kDecr:
+      if (!IsModifiableLValue(**operand)) {
+        ErrorAt_((*operand)->loc, "expression is not assignable");
+      }
+      unary_expr.type = (*operand)->type->Clone();
+      break;
     case UnaryOperator::kDeref:
       if (!(*operand)->type->IsPtr()) {
-        // TODO: the operand of unary '*' shall have pointer type
-        assert(false);
+        ErrorTypeAt_((*operand)->loc,
+                     "dereferencing requires pointer operand (have '{}')",
+                     *(*operand)->type);
       }
       unary_expr.type =
           dynamic_cast<PtrType&>(*(*operand)->type).base_type().Clone();
       break;
     case UnaryOperator::kSizeof:
-      // FIXME: `sizeof` returns `size_t` (unsigned), but we currently use
-      // `int`.
+      // 6.5.3.4 The sizeof operator shall not be applied to an expression that
+      // has function type or an incomplete type, to the parenthesized name of
+      // such a type, ...
+      if (operand && (*operand)->type->IsFunc()) {
+        ErrorAt_((*operand)->loc,
+                 "invalid application of 'sizeof' to a function type");
+      }
+      // TODO:
+      // The value of the result is implementation-defined, and its type (an
+      // unsigned integer type) is `size_t`, ...
       unary_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
       break;
-    default:
+    case UnaryOperator::kPos:
+    case UnaryOperator::kNeg:
+      // 6.5.3.3 The result of the unary +/- operator is the value of its
+      // (promoted) operand. The integer promotions are performed on the
+      // operand, and the result has the promoted type.
+      if (!(*operand)->type->IsArithmetic()) {
+        ErrorTypeAt_((*operand)->loc,
+                     "invalid argument type '{}' to unary expression",
+                     *(*operand)->type);
+      }
       unary_expr.type = (*operand)->type->Clone();
       break;
+    case UnaryOperator::kBitComp:
+      // 6.5.3.3 The result of the ~ operator is the bitwise complement of its
+      // (promoted) operand (that is, each bit in the result is set if and only
+      // if the corresponding bit in the converted operand is not set). The
+      // integer promotions are performed on the operand, and the result has the
+      // promoted type.
+      if (!(*operand)->type->IsInteger()) {
+        ErrorTypeAt_((*operand)->loc,
+                     "invalid argument type '{}' to unary expression",
+                     *(*operand)->type);
+      }
+      unary_expr.type = (*operand)->type->Clone();
+      break;
+    case UnaryOperator::kNot:
+      // 6.5.3.3 The result of the logical negation operator ! is 0 if the value
+      // of its operand compares unequal to 0, 1 if the value of its operand
+      // compares equal to 0. The result has type `int`.
+      if (!(*operand)->type->IsScalar()) {
+        ErrorTypeAt_((*operand)->loc,
+                     "invalid argument type '{}' to unary expression",
+                     *(*operand)->type);
+      }
+      unary_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+      break;
   }
-  // TODO: check operands type
 
   // 6.6 Each constant expression shall evaluate to a constant that is in the
   // range of representable values for its type.
@@ -849,28 +917,141 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
   bin_expr.lhs->Accept(*this);
   bin_expr.rhs->Accept(*this);
 
+  const auto& lhs_type = *bin_expr.lhs->type;
+  const auto& rhs_type = *bin_expr.rhs->type;
+  auto error_invalid_operand = [&]() {
+    ErrorTypeAt_(bin_expr.loc,
+                 "invalid operands to binary expression ('{}' and '{}')",
+                 lhs_type, rhs_type);
+  };
+  auto is_ptr_to_obj = [](const Type& type) {
+    if (const auto* ptr = dynamic_cast<const PtrType*>(&type)) {
+      return ptr->base_type().IsObject();
+    }
+    return false;
+  };
   switch (bin_expr.op) {
-    case BinaryOperator::kComma:
-      // NOTE: The left operand of a comma operator is evaluated as a void
-      // expression; there is a sequence point after its evaluation. Then the
-      // right operand is evaluated; the result has its type and value.
-      bin_expr.type = bin_expr.rhs->type->Clone();
-      break;
-    case BinaryOperator::kAdd:
-    case BinaryOperator::kSub:
-      // Is pointer arithemtic.
-      if (bin_expr.lhs->type->IsPtr() &&
-          bin_expr.rhs->type->IsEqual(PrimitiveType::kInt)) {
-        bin_expr.type = bin_expr.lhs->type->Clone();
+    case BinaryOperator::kMul:
+    case BinaryOperator::kDiv:
+      if (lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) {
+        bin_expr.type = lhs_type.Clone();
         break;
       }
-      // fallthrough
-    default:
-      if (!bin_expr.lhs->type->IsEqual(*bin_expr.rhs->type)) {
-        // TODO: invalid operands to binary +
-        assert(false);
+      error_invalid_operand();
+    case BinaryOperator::kMod:
+      if (lhs_type.IsInteger() && rhs_type.IsInteger()) {
+        bin_expr.type = lhs_type.Clone();
+        break;
       }
-      bin_expr.type = bin_expr.lhs->type->Clone();
+      error_invalid_operand();
+    case BinaryOperator::kAdd:
+      // 6.5.6 For addition, either both operands shall have arithmetic type, or
+      // one operand shall be a pointer to an object type and the other shall
+      // have integer type.
+
+      if (lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) {
+        bin_expr.type = lhs_type.Clone();
+        break;
+      }
+
+      // Is pointer arithmetic.
+      if (is_ptr_to_obj(lhs_type) && rhs_type.IsInteger()) {
+        bin_expr.type = lhs_type.Clone();
+        break;
+      }
+      if (is_ptr_to_obj(rhs_type) && lhs_type.IsInteger()) {
+        bin_expr.type = rhs_type.Clone();
+        break;
+      }
+
+      error_invalid_operand();
+    case BinaryOperator::kSub:
+      // 6.5.6 For subtraction, one of the following shall hold:
+      // * both operands have arithmetic type;
+      // * both operands are pointers to qualified or unqualified versions of
+      //   compatible object types; or
+      // * the left operand is a pointer to an object type and the right operand
+      //   has integer type.
+
+      if (lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) {
+        bin_expr.type = lhs_type.Clone();
+        break;
+      }
+
+      // Is pointer arithemtic.
+      if (is_ptr_to_obj(lhs_type) && is_ptr_to_obj(rhs_type) &&
+          lhs_type.IsEqual(rhs_type)) {
+        bin_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+        break;
+      }
+      if (is_ptr_to_obj(lhs_type) && rhs_type.IsInteger()) {
+        bin_expr.type = lhs_type.Clone();
+        break;
+      }
+
+      error_invalid_operand();
+    case BinaryOperator::kShl:
+    case BinaryOperator::kShr:
+      // 6.5.7 The integer promotions are performed on each of the operands. The
+      // type of the result is that of the promoted left operand. If the value
+      // of the right operand is negative or is greater than or equal to the
+      // width of the promoted left operand, the behavior is undefined.
+      if (lhs_type.IsInteger() && rhs_type.IsInteger()) {
+        bin_expr.type = lhs_type.Clone();
+        break;
+      }
+      error_invalid_operand();
+    case BinaryOperator::kLt:
+    case BinaryOperator::kGt:
+    case BinaryOperator::kLte:
+    case BinaryOperator::kGte:
+      // 6.5.8 One of the following shall hold:
+      // * both operands have real type;
+      // * both operands are pointers to qualified or unqualified versions of
+      //   compatible object types; or
+      // * both operands are pointers to qualified or unqualified versions of
+      //   compatible incomplete types.
+      if ((lhs_type.IsReal() && rhs_type.IsReal()) ||
+          (is_ptr_to_obj(lhs_type) && lhs_type.IsEqual(rhs_type))) {
+        bin_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+        break;
+      }
+      error_invalid_operand();
+    case BinaryOperator::kEq:
+    case BinaryOperator::kNeq:
+      // 6.8.9 One of the following shall hold:
+      // * both operands have arithmetic type;
+      // * both operands are pointers to qualified or unqualified versions of
+      //   compatible types;
+      // * one operand is a pointer to an object or incomplete type and the
+      //   other is a pointer to a qualified or unqualified version of void; or
+      // * one operand is a pointer and the other is a null pointer constant.
+      if ((lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) ||
+          (lhs_type.IsPtr() && lhs_type.IsEqual(rhs_type))) {
+        bin_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+        break;
+      }
+      error_invalid_operand();
+    case BinaryOperator::kAnd:
+    case BinaryOperator::kXor:
+    case BinaryOperator::kOr:
+      if (lhs_type.IsInteger() && rhs_type.IsInteger()) {
+        bin_expr.type = lhs_type.Clone();
+        break;
+      }
+      error_invalid_operand();
+    case BinaryOperator::kLor:
+    case BinaryOperator::kLand:
+      if (lhs_type.IsScalar() && rhs_type.IsScalar()) {
+        bin_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+        break;
+      }
+      error_invalid_operand();
+    case BinaryOperator::kComma:
+      // 6.5.17 The left operand of a comma operator is evaluated as a void
+      // expression; there is a sequence point after its evaluation. Then the
+      // right operand is evaluated; the result has its type and value.
+      bin_expr.type = rhs_type.Clone();
       break;
   };
 
@@ -968,9 +1149,13 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
 void TypeChecker::Visit(SimpleAssignmentExprNode& assign_expr) {
   assign_expr.lhs->Accept(*this);
   assign_expr.rhs->Accept(*this);
+  if (!IsModifiableLValue(*assign_expr.lhs)) {
+    ErrorAt_(assign_expr.lhs->loc, "expression is not assignable");
+  }
   if (!assign_expr.rhs->type->IsConvertibleTo(*assign_expr.lhs->type)) {
-    // TODO: unmatched assignment type
-    assert(false);
+    ErrorTypeAt_(assign_expr.loc,
+                 "assigning to '{}' from incompatible type '{}'",
+                 *assign_expr.lhs->type, *assign_expr.rhs->type);
   } else {
     // The type of the assignment is the type of the left-hand side.
     assign_expr.type = assign_expr.lhs->type->Clone();

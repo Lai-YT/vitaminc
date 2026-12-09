@@ -1,0 +1,2 @@
+scalar_init_excess.c:2:19: error:   int value = {1, 2};
+                                                    ^ excess elements in scalar initializer

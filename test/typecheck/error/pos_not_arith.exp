@@ -1,0 +1,2 @@
+pos_not_arith.c:3:12: error:   return +(&a);
+                                        ^ invalid argument type 'int*' to unary expression

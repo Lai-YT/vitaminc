@@ -1,0 +1,2 @@
+bit_comp_no_int.c:3:12: error:   return ~(&a);
+                                          ^ invalid argument type 'int*' to unary expression

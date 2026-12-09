@@ -1,0 +1,2 @@
+addr_not_lvalue.c:3:14: error:   int* p = &(a++);
+                                            ^ taking address requires lvalue operand

@@ -1,0 +1,2 @@
+assign_incompatible.c:6:5: error:   b = a;
+                                      ^ assigning to 'struct S' from incompatible type 'int'

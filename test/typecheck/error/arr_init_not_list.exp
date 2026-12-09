@@ -1,0 +1,2 @@
+arr_init_not_list.c:2:19: error:   int values[2] = 1;
+                                                   ^ array initializer must be an initializer list

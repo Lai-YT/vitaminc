@@ -1,0 +1,2 @@
+arr_des_not_const_expr.c:3:16: error:   int a[1] = {[n] = 1};
+                                                     ^ non-constant index in array designator

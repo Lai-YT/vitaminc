@@ -1,0 +1,2 @@
+break_not_in_loop.c:2:3: error:   break;
+                                  ^ 'break' statement not in loop or switch statement

@@ -1,0 +1,2 @@
+label_undefined.c:2:3: error:   goto exit;
+                                ^ label 'exit' used but not defined

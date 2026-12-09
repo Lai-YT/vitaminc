@@ -7,6 +7,7 @@ int main() {
   int a = *(ptr++);
   int b = *ptr;
   int c = *(ptr - 2);
+  int d = &arr[2] - &arr[1];
 
   return 0;
 }

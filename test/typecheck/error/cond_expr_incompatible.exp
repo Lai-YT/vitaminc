@@ -1,0 +1,2 @@
+cond_expr_incompatible.c:3:12: error:   return a ? a : &a;
+                                                 ^ incompatible operand types ('int' and 'int*')

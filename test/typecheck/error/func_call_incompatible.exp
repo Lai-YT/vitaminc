@@ -1,0 +1,2 @@
+func_call_incompatible.c:7:14: error:   return foo(a);
+                                                   ^ incompatible type for argument 0, expected 'int' but got 'struct S'

@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "ast/ast.hpp"
-#include "error.hpp"
+#include "frontend/error.hpp"
 #include "frontend/lexer.hpp"
 #include "support/location.hpp"
 #include "support/operator.hpp"
@@ -1258,10 +1258,10 @@ std::vector<std::unique_ptr<ArgExprNode>> Parser::ArgListOpt_() {
 
 [[noreturn]] void Parser::ErrorToken_(const Token& tok,
                                       std::string_view msg) const {
-  ErrorAt(lexer_.filename(), lexer_.content(), tok.loc, "{}", msg);
+  ErrorAt(lexer_.filename(), lexer_.content(), tok.loc, msg);
 }
 
 [[noreturn]] void Parser::ErrorAt_(const Location& loc,
                                    std::string_view msg) const {
-  ErrorAt(lexer_.filename(), lexer_.content(), loc, "{}", msg);
+  ErrorAt(lexer_.filename(), lexer_.content(), loc, msg);
 }

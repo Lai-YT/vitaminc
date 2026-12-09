@@ -1,0 +1,2 @@
+bin_lt_invalid.c:6:5: error:   a < s;
+                                 ^ invalid operands to binary expression ('int' and 'struct S')

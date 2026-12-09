@@ -1,0 +1,2 @@
+func_call_too_few.c:4:10: error:   return foo();
+                                          ^ too few arguments to function call, expected 1, have 0

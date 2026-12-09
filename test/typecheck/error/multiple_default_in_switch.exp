@@ -1,0 +1,2 @@
+multiple_default_in_switch.c:9:5: error:     default:
+                                             ^ multiple 'default' labels in one switch

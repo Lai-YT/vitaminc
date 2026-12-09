@@ -1,0 +1,2 @@
+enum_const_decl_redefinition.c:1:11: error: enum { X, X };
+                                                      ^ redefinition of enumerator 'X'

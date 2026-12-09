@@ -13,7 +13,7 @@
 #include <system_error>
 #include <utility>
 
-#include "error.hpp"
+#include "frontend/error.hpp"
 #include "support/location.hpp"
 
 Lexer::Lexer(std::string filename, std::string content)

@@ -1,0 +1,2 @@
+record_var_redefinition.c:7:12: error:   struct S s;
+                                                  ^ redefinition of 's'

@@ -1,0 +1,2 @@
+func_init.c:1:19: error: int function() = {1};
+                                           ^ invalid initializer

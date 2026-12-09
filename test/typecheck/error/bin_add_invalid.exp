@@ -1,0 +1,2 @@
+bin_add_invalid.c:4:5: error:   p + p;
+                                  ^ invalid operands to binary expression ('int*' and 'int*')

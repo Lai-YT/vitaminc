@@ -1,0 +1,2 @@
+enum_decl_redefinition.c:2:6: error: enum E { X };
+                                          ^ redefinition of 'E'

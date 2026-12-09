@@ -1,0 +1,2 @@
+record_mem_not_mem.c:5:3: error:   a.y = 1;
+                                   ^ no member named 'y' in 'struct S'

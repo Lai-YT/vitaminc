@@ -1,0 +1,2 @@
+sizeof_on_func.c:2:18: error:   int a = sizeof(main);
+                                               ^ invalid application of 'sizeof' to a function type

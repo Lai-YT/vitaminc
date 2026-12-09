@@ -1,0 +1,2 @@
+bin_eq_invalid.c:6:6: error:   &a == &s;
+                                  ^ invalid operands to binary expression ('int*' and 'struct S*')

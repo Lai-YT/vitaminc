@@ -1,0 +1,2 @@
+enum_value_not_constant.c:3:7: error:   A = value,
+                                            ^ enumerator value for 'A' is not an integer constant expression

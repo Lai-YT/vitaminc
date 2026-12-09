@@ -1,0 +1,2 @@
+bin_land_invalid.c:6:5: error:   s & a;
+                                   ^ invalid operands to binary expression ('struct S' and 'int')

@@ -1,0 +1,2 @@
+record_init_incompatible.c:7:12: error:   struct S value = scalar;
+                                                   ^ initializing 'struct S' with an expression of incompatible type 'int'
