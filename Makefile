@@ -1,7 +1,7 @@
 TARGET := vitaminc
 CXX := g++
 GCOV ?= gcov-$(shell $(CXX) -dumpversion | cut -d. -f1)
-CLANG_TIDY ?= clang-tidy
+RUN_CLANG_TIDY ?= run-clang-tidy
 CXXFLAGS = -g3 -std=c++17 -Wall -MMD -Iinclude -I$(shell llvm-config-18 --includedir) -Werror
 LDLIBS = -lfmt $(shell llvm-config-18 --libs core)
 COVERAGE_DIR = $(CURDIR)/.coverage
@@ -25,7 +25,7 @@ $(TARGET): $(OBJS)
 	$(CXX) $(CXXFLAGS) $(OBJS) -o $@ $(LDLIBS)
 
 tidy:
-	$(CLANG_TIDY) $(CLANG_TIDY_FLAGS) -p . $(SRC) $(INC) -- $(CXXFLAGS)
+	$(RUN_CLANG_TIDY) $(CLANG_TIDY_FLAGS) -p .
 
 #
 # Using Gcov to collect coverage data and Lcov to generate HTML report.

@@ -43,9 +43,11 @@ jobs:
           wget -O - https://apt.llvm.org/llvm-snapshot.gpg.key | sudo apt-key add -
           sudo apt-get update
           sudo apt-get install -q -y clang-tidy-18
+      - name: Generate compilation database
+        run: bear -- make -j
       - name: static checks
         run: |
-          export CLANG_TIDY=clang-tidy-18
+          export RUN_CLANG_TIDY=run-clang-tidy-18
           make tidy
 
   test:
@@ -72,6 +74,6 @@ jobs:
       - name: Install Turnt
         run: pip install turnt
       - name: Build
-        run: make CXX=${{ matrix.cxx }}
+        run: make -j CXX=${{ matrix.cxx }}
       - name: Run ${{ matrix.test }} test
         run: make -C test/ -j test-${{ matrix.test }}
