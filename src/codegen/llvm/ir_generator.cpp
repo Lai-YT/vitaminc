@@ -247,15 +247,14 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
         builder_.CreateStore(init_val, res_addr);
       }
     } else {
-      auto* zero = llvm::ConstantInt::get(builder_.getInt32Ty(), 0, true);
       // A global array is always initialized to 0,
       // but a local array remains uninitialized if no values are provided.
       if (arr_decl.is_global) {
-        arr_elems.push_back(zero);
+        arr_elems.push_back(builder_.getInt32(0));
       } else if (!arr_decl.init_list.empty()) {
         auto* res_addr = builder_.CreateConstInBoundsGEP2_32(
             type, decl_to_val.at(&arr_decl), 0, i);
-        builder_.CreateStore(zero, res_addr);
+        builder_.CreateStore(builder_.getInt32(0), res_addr);
       }
     }
   }
@@ -968,7 +967,7 @@ llvm::Value* LLVMIRGenerator::GenerateLValueAddress_(const ExprNode& expr) {
             dynamic_cast<const ArrType*>(id_expr->type.get())) {
       auto* alloca = decl_to_val.at(&GetDecl(id_expr->id_ref));
       auto* gep_type = builder_helper_.GetOrCreateLLVMType(*arr_type);
-      auto* zero = llvm::ConstantInt::get(builder_.getInt32Ty(), 0);
+      auto* zero = builder_.getInt32(0);
       return builder_.CreateGEP(gep_type, alloca, {zero, zero});
     }
 
@@ -985,7 +984,7 @@ llvm::Value* LLVMIRGenerator::GenerateLValueAddress_(const ExprNode& expr) {
             dynamic_cast<const ArrType*>(arr_sub_expr->arr->type.get())) {
       base_addr = GenerateLValueAddress_(*arr_sub_expr->arr);
       gep_type = builder_helper_.GetOrCreateLLVMType(*arr_type);
-      idx_list = {llvm::ConstantInt::get(builder_.getInt32Ty(), 0), index};
+      idx_list = {builder_.getInt32(0), index};
     } else if (const auto* ptr_type = dynamic_cast<const PtrType*>(
                    arr_sub_expr->arr->type.get())) {
       arr_sub_expr->arr->Accept(*this);
