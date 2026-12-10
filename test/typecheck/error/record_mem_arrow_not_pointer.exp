@@ -1,0 +1,2 @@
+record_mem_arrow_not_pointer.c:5:3: error:   a->x = 1;
+                                             ^ member reference type 'struct S' is not a pointer

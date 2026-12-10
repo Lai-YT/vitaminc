@@ -777,7 +777,11 @@ void TypeChecker::Visit(RecordMemExprNode& mem_expr) {
   if (mem_expr.op == PostfixOperator::kArrow) {
     // Should be a pointer to record.
     auto* ptr_type = dynamic_cast<PtrType*>(mem_expr.expr->type.get());
-    assert(ptr_type);
+    if (!ptr_type) {
+      ErrorTypeAt_(mem_expr.expr->loc,
+                   "member reference type '{}' is not a pointer",
+                   *mem_expr.expr->type);
+    }
     record_type = dynamic_cast<const RecordType*>(&ptr_type->base_type());
   } else if (mem_expr.op == PostfixOperator::kDot) {
     record_type = dynamic_cast<const RecordType*>(mem_expr.expr->type.get());
