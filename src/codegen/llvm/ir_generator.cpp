@@ -92,20 +92,6 @@ llvm::CmpInst::Predicate GetCmpPredicate(BinaryOperator op) {
   }
 }
 
-bool IsCmpInst(BinaryOperator op) {
-  switch (op) {
-    case BinaryOperator::kGt:
-    case BinaryOperator::kGte:
-    case BinaryOperator::kLt:
-    case BinaryOperator::kLte:
-    case BinaryOperator::kEq:
-    case BinaryOperator::kNeq:
-      return true;
-    default:
-      return false;
-  }
-}
-
 auto decl_to_val  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables):
                   // Accessible only within this translation unit; declaring as
                   // a data member introduces unnecessary dependency.
@@ -871,76 +857,145 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
 }
 
 void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
-  bin_expr.lhs->Accept(*this);
-  auto* lhs = val_recorder.ValOfPrevExpr();
+  auto lhs_binop_rhs = [&]() {
+    bin_expr.lhs->Accept(*this);
+    auto* lhs_val = val_recorder.ValOfPrevExpr();
+    bin_expr.rhs->Accept(*this);
+    auto* rhs_val = val_recorder.ValOfPrevExpr();
+    auto* res =
+        builder_.CreateBinOp(GetBinaryOperator(bin_expr.op), lhs_val, rhs_val);
+    val_recorder.Record(res);
+  };
+  switch (bin_expr.op) {
+    case BinaryOperator::kComma: {
+      // For the comma operator, the value of its left operand is not used, so
+      // we passed right hand side operand to the upper level.
+      bin_expr.lhs->Accept(*this);
+      (void)val_recorder.ValOfPrevExpr();
+      bin_expr.rhs->Accept(*this);
+      auto* rhs_val = val_recorder.ValOfPrevExpr();
+      val_recorder.Record(rhs_val);
+    } break;
+    case BinaryOperator::kLand:
+    case BinaryOperator::kLor: {
+      auto* func = builder_helper_.CurrFunc();
+      auto* rhs_bb = llvm::BasicBlock::Create(context_, "logic_rhs", func);
+      auto* short_circuit_bb =
+          llvm::BasicBlock::Create(context_, "short_circuit", func);
+      auto* end_bb = llvm::BasicBlock::Create(context_, "logic_end", func);
+      bin_expr.lhs->Accept(*this);
+      auto* lhs_val = val_recorder.ValOfPrevExpr();
+      auto* zero = llvm::ConstantInt::get(lhs_val->getType(), 0, true);
+      auto* lhs_res =
+          builder_.CreateCmp(bin_expr.op == BinaryOperator::kLand
+                                 ? llvm::CmpInst::Predicate::ICMP_NE
+                                 : llvm::CmpInst::Predicate::ICMP_EQ,
+                             lhs_val, zero);
+      builder_.CreateCondBr(lhs_res, rhs_bb, short_circuit_bb);
+      builder_.SetInsertPoint(rhs_bb);
+      bin_expr.rhs->Accept(*this);
+      auto* rhs_val = val_recorder.ValOfPrevExpr();
+      auto* rhs_res = builder_.CreateICmpNE(rhs_val, zero);
+      builder_.CreateBr(end_bb);
+      builder_.SetInsertPoint(short_circuit_bb);
+      auto* false_val = llvm::ConstantInt::getFalse(context_);
+      auto* true_val = llvm::ConstantInt::getTrue(context_);
+      auto* short_circuit_res =
+          bin_expr.op == BinaryOperator::kLand ? false_val : true_val;
+      builder_.CreateBr(end_bb);
+      builder_.SetInsertPoint(end_bb);
+      // Merge results from rhs and short_circuit_res.
+      auto* phi_res = builder_.CreatePHI(builder_.getInt1Ty(), 2);
+      phi_res->addIncoming(rhs_res, rhs_bb);
+      phi_res->addIncoming(short_circuit_res, short_circuit_bb);
+      val_recorder.Record(phi_res);
+    } break;
+    case BinaryOperator::kGt:
+    case BinaryOperator::kGte:
+    case BinaryOperator::kLt:
+    case BinaryOperator::kLte:
+    case BinaryOperator::kEq:
+    case BinaryOperator::kNeq: {
+      bin_expr.lhs->Accept(*this);
+      auto* lhs_val = val_recorder.ValOfPrevExpr();
+      bin_expr.rhs->Accept(*this);
+      auto* rhs_val = val_recorder.ValOfPrevExpr();
+      auto* res =
+          builder_.CreateCmp(GetCmpPredicate(bin_expr.op), lhs_val, rhs_val);
+      val_recorder.Record(res);
+    } break;
+    case BinaryOperator::kAdd: {
+      const auto* lhs = bin_expr.lhs.get();
+      const auto* rhs = bin_expr.rhs.get();
+      // Is pointer arithmetic: (int + ptr) or (ptr + int).
+      if (lhs->type->IsPtr() || rhs->type->IsPtr()) {
+        // Normalize pointer to lhs.
+        if (rhs->type->IsPtr()) {
+          std::swap(lhs, rhs);
+        }
+        lhs->Accept(*this);
+        auto* ptr = val_recorder.ValOfPrevExpr();
+        rhs->Accept(*this);
+        auto* index = val_recorder.ValOfPrevExpr();
+        auto* base_type = builder_helper_.GetOrCreateLLVMType(
+            dynamic_cast<const PtrType&>(*lhs->type).base_type());
+        auto* res = builder_.CreateGEP(base_type, ptr, {index});
+        val_recorder.Record(res);
+        break;
+      }
 
-  if (bin_expr.op == BinaryOperator::kComma) {
-    // For the comma operator, the value of its left operand is not used, so
-    // we passed right hand side operand to the upper level.
-    bin_expr.rhs->Accept(*this);
-    auto* rhs = val_recorder.ValOfPrevExpr();
-    val_recorder.Record(rhs);
-    return;
+      lhs_binop_rhs();
+    } break;
+    case BinaryOperator::kSub: {
+      const auto* lhs = bin_expr.lhs.get();
+      const auto* rhs = bin_expr.rhs.get();
+      // Is pointer arithmetic.
+      if (lhs->type->IsPtr()) {
+        // Handle (ptr - int).
+        if (rhs->type->IsInteger()) {
+          lhs->Accept(*this);
+          auto* ptr = val_recorder.ValOfPrevExpr();
+          rhs->Accept(*this);
+          auto* index = val_recorder.ValOfPrevExpr();
+          index = builder_.CreateMul(index, builder_.getInt32(-1));
+          auto* base_type = builder_helper_.GetOrCreateLLVMType(
+              dynamic_cast<const PtrType&>(*lhs->type).base_type());
+          auto* res = builder_.CreateGEP(base_type, ptr, {index});
+          val_recorder.Record(res);
+          break;
+        }
+        // Handle (ptr - ptr).
+        if (rhs->type->IsPtr()) {
+          // [addr(lhs) - addr(rhs)] / base_size
+          lhs->Accept(*this);
+          auto* lhs_addr = val_recorder.ValOfPrevExpr();
+          rhs->Accept(*this);
+          auto* rhs_addr = val_recorder.ValOfPrevExpr();
+          auto* lhs_addr_to_int =
+              builder_.CreatePtrToInt(lhs_addr, builder_.getInt64Ty());
+          auto* rhs_addr_to_int =
+              builder_.CreatePtrToInt(rhs_addr, builder_.getInt64Ty());
+          auto* addr_diff =
+              builder_.CreateSub(lhs_addr_to_int, rhs_addr_to_int);
+          const auto base_size =
+              dynamic_cast<const PtrType&>(*lhs->type).base_type().size();
+          // "exact" because the byte difference must be a multiple of the base
+          // size.
+          auto* res64 =
+              builder_.CreateExactSDiv(addr_diff, builder_.getInt64(base_size));
+          auto* res = builder_.CreateTruncOrBitCast(
+              res64, builder_helper_.GetOrCreateLLVMType(*bin_expr.type));
+          val_recorder.Record(res);
+          break;
+        }
+        assert(false);
+      }
+
+      lhs_binop_rhs();
+    } break;
+    default:
+      lhs_binop_rhs();
   }
-  if (bin_expr.op == BinaryOperator::kLand ||
-      bin_expr.op == BinaryOperator::kLor) {
-    auto* func = builder_helper_.CurrFunc();
-    auto* rhs_bb = llvm::BasicBlock::Create(context_, "logic_rhs", func);
-    auto* short_circuit_bb =
-        llvm::BasicBlock::Create(context_, "short_circuit", func);
-    auto* end_bb = llvm::BasicBlock::Create(context_, "logic_end", func);
-    auto* zero = llvm::ConstantInt::get(lhs->getType(), 0, true);
-    auto* lhs_res = builder_.CreateCmp(bin_expr.op == BinaryOperator::kLand
-                                           ? llvm::CmpInst::Predicate::ICMP_NE
-                                           : llvm::CmpInst::Predicate::ICMP_EQ,
-                                       lhs, zero);
-    builder_.CreateCondBr(lhs_res, rhs_bb, short_circuit_bb);
-    builder_.SetInsertPoint(rhs_bb);
-    bin_expr.rhs->Accept(*this);
-    auto* res = val_recorder.ValOfPrevExpr();
-    auto* rhs_res = builder_.CreateICmpNE(res, zero);
-    builder_.CreateBr(end_bb);
-    builder_.SetInsertPoint(short_circuit_bb);
-    auto* false_val = llvm::ConstantInt::getFalse(context_);
-    auto* true_val = llvm::ConstantInt::getTrue(context_);
-    auto* short_circuit_res =
-        bin_expr.op == BinaryOperator::kLand ? false_val : true_val;
-    builder_.CreateBr(end_bb);
-    builder_.SetInsertPoint(end_bb);
-    // Merge results from rhs and short_circuit_res.
-    auto* phi_res = builder_.CreatePHI(builder_.getInt1Ty(), 2);
-    phi_res->addIncoming(rhs_res, rhs_bb);
-    phi_res->addIncoming(short_circuit_res, short_circuit_bb);
-    val_recorder.Record(phi_res);
-    return;
-  }
-  if (IsCmpInst(bin_expr.op)) {
-    bin_expr.rhs->Accept(*this);
-    auto* rhs = val_recorder.ValOfPrevExpr();
-    auto* res = builder_.CreateCmp(GetCmpPredicate(bin_expr.op), lhs, rhs);
-    val_recorder.Record(res);
-    return;
-  }
-  if ((bin_expr.op == BinaryOperator::kAdd ||
-       bin_expr.op == BinaryOperator::kSub) &&
-      /* is pointer arithmetic */
-      (bin_expr.lhs->type->IsPtr() &&
-       bin_expr.rhs->type->IsEqual(PrimitiveType::kInt))) {
-    bin_expr.rhs->Accept(*this);
-    auto* index = val_recorder.ValOfPrevExpr();
-    if (bin_expr.op == BinaryOperator::kSub) {
-      index = builder_.CreateMul(index, builder_.getInt32(-1));
-    }
-    auto* base_type = builder_helper_.GetOrCreateLLVMType(
-        dynamic_cast<const PtrType&>(*bin_expr.lhs->type).base_type());
-    auto* res = builder_.CreateGEP(base_type, lhs, {index});
-    val_recorder.Record(res);
-    return;
-  }
-  bin_expr.rhs->Accept(*this);
-  auto* rhs = val_recorder.ValOfPrevExpr();
-  auto* res = builder_.CreateBinOp(GetBinaryOperator(bin_expr.op), lhs, rhs);
-  val_recorder.Record(res);
 }
 
 void LLVMIRGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {

@@ -10,6 +10,12 @@ int main() {
   __builtin_print(*ptr);
   __builtin_print(*(ptr - 2));
   __builtin_print(*(--ptr));
+  __builtin_print(&arr[2] - &arr[1]);
+  __builtin_print(*(1 + &arr[0]));
+  __builtin_print(&arr[2] > &arr[1]);
+  __builtin_print(&arr[2] < &arr[1]);
+  __builtin_print(&arr[1] == &arr[1]);
+  __builtin_print(&arr[1] != &arr[1]);
 
   return 0;
 }

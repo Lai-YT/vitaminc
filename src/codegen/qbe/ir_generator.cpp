@@ -1177,79 +1177,12 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
 }
 
 void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
-  bin_expr.lhs->Accept(*this);
-  const int left_num = ctx_->TakePrevExprNum();
-
-  if (bin_expr.op == BinaryOperator::kComma) {
-    // For the comma operator, the value of its left operand is not used and can
-    // be eliminated if it has no side effects or if its definition is
-    // immediately dead. However, we leave these optimizations to QBE.
+  auto lhs_op_rhs = [&]() {
+    const int num = ctx_->NextLocalNum();
+    bin_expr.lhs->Accept(*this);
+    const int left_num = ctx_->TakePrevExprNum();
     bin_expr.rhs->Accept(*this);
     const int right_num = ctx_->TakePrevExprNum();
-    ctx_->RecordPrevExprNum(right_num);
-    return;
-  }
-
-  // Due to the lack of direct support for logical operators in QBE, we
-  // implement logical expressions using comparison and jump instructions.
-  if (bin_expr.op == BinaryOperator::kLand ||
-      bin_expr.op == BinaryOperator::kLor) {
-    // The && operator shall yield 1 if both of its operands compare unequal to
-    // 0; otherwise, it yields 0; The || operator shall yield 1 if either of its
-    // operands compare unequal to 0; otherwise, it yields 0.
-    const int label_num = ctx_->NextLabelNum();
-    auto rhs_label = BlockLabel{"logic_rhs", label_num};
-    // Early exit after evaluating the first operand.
-    auto short_circuit_label = BlockLabel{"short_circuit", label_num};
-    auto end_label = BlockLabel{"logic_end", label_num};
-    const int left_res = ctx_->NextLocalNum();
-    // NOTE: (&& operator) If the first operand compares equal to 0, the second
-    // operand is not evaluated. (|| operator)  If the first operand compares
-    // unequal to 0, the second operand is not evaluated.
-    WriteInstr_("{} =w {} {}, 0", FuncScopeTemp{left_res},
-                bin_expr.op == BinaryOperator::kLand
-                    ? GetBinaryOperator(BinaryOperator::kNeq)
-                    : GetBinaryOperator(BinaryOperator::kEq),
-                FuncScopeTemp{left_num});
-    WriteInstr_("jnz {}, {}, {}", FuncScopeTemp{left_res}, rhs_label,
-                short_circuit_label);
-    WriteLabel_(rhs_label);
-    const int res_num = ctx_->NextLocalNum();
-    bin_expr.rhs->Accept(*this);
-    const int right_num = ctx_->TakePrevExprNum();
-    WriteInstr_("{} =w {} {}, 0", FuncScopeTemp{res_num},
-                GetBinaryOperator(BinaryOperator::kNeq),
-                FuncScopeTemp{right_num});
-    WriteInstr_("jmp {}", end_label);
-    WriteLabel_(short_circuit_label);
-    WriteInstr_("{} =w copy {}", FuncScopeTemp{res_num},
-                bin_expr.op == BinaryOperator::kLand ? 0 : 1);
-    WriteLabel_(end_label);
-    ctx_->RecordPrevExprNum(res_num);
-    return;
-  }
-
-  const int num = ctx_->NextLocalNum();
-  bin_expr.rhs->Accept(*this);
-  const int right_num = ctx_->TakePrevExprNum();
-  if ((bin_expr.op == BinaryOperator::kAdd ||
-       bin_expr.op == BinaryOperator::kSub) &&
-      /* is pointer arithmetic */
-      (bin_expr.lhs->type->IsPtr() &&
-       bin_expr.rhs->type->IsEqual(PrimitiveType::kInt))) {
-    const int extended_num = ctx_->NextLocalNum();
-    WriteInstr_("{} =l extsw {}", FuncScopeTemp{extended_num},
-                FuncScopeTemp{right_num});
-
-    const int offset_num = ctx_->NextLocalNum();
-    const auto& base_type =
-        dynamic_cast<const PtrType&>(*bin_expr.lhs->type).base_type();
-    WriteInstr_("{} =l mul {}, {}", FuncScopeTemp{offset_num},
-                FuncScopeTemp{extended_num}, base_type.size());
-    WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{num},
-                GetBinaryOperator(bin_expr.op), FuncScopeTemp{left_num},
-                FuncScopeTemp{offset_num});
-  } else {
     // TODO: use the correct instruction for specific data type:
     // 1. signed or unsigned: currently only supports signed integers.
     // 2. QBE base data type 'w' | 'l' | 's' | 'd': currently only supports
@@ -1257,8 +1190,147 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
     WriteInstr_("{} =w {} {}, {}", FuncScopeTemp{num},
                 GetBinaryOperator(bin_expr.op), FuncScopeTemp{left_num},
                 FuncScopeTemp{right_num});
+    ctx_->RecordPrevExprNum(num);
+  };
+  switch (bin_expr.op) {
+    case BinaryOperator::kComma: {
+      // For the comma operator, the value of its left operand is not used and
+      // can be eliminated if it has no side effects or if its definition is
+      // immediately dead. However, we leave these optimizations to QBE.
+      bin_expr.lhs->Accept(*this);
+      (void)ctx_->TakePrevExprNum();
+      bin_expr.rhs->Accept(*this);
+      const int right_num = ctx_->TakePrevExprNum();
+      ctx_->RecordPrevExprNum(right_num);
+    } break;
+
+    case BinaryOperator::kLand:
+    case BinaryOperator::kLor: {
+      // Due to the lack of direct support for logical operators in QBE, we
+      // implement logical expressions using comparison and jump instructions.
+
+      // The && operator shall yield 1 if both of its operands compare unequal
+      // to 0; otherwise, it yields 0; The || operator shall yield 1 if either
+      // of its operands compare unequal to 0; otherwise, it yields 0.
+      const int label_num = ctx_->NextLabelNum();
+      auto rhs_label = BlockLabel{"logic_rhs", label_num};
+      // Early exit after evaluating the first operand.
+      auto short_circuit_label = BlockLabel{"short_circuit", label_num};
+      auto end_label = BlockLabel{"logic_end", label_num};
+      const int left_res = ctx_->NextLocalNum();
+      // (&& operator) If the first operand compares equal to 0, the second
+      // operand is not evaluated. (|| operator)  If the first operand compares
+      // unequal to 0, the second operand is not evaluated.
+      bin_expr.lhs->Accept(*this);
+      const int left_num = ctx_->TakePrevExprNum();
+      WriteInstr_("{} =w {} {}, 0", FuncScopeTemp{left_res},
+                  bin_expr.op == BinaryOperator::kLand
+                      ? GetBinaryOperator(BinaryOperator::kNeq)
+                      : GetBinaryOperator(BinaryOperator::kEq),
+                  FuncScopeTemp{left_num});
+      WriteInstr_("jnz {}, {}, {}", FuncScopeTemp{left_res}, rhs_label,
+                  short_circuit_label);
+      WriteLabel_(rhs_label);
+      const int res_num = ctx_->NextLocalNum();
+      bin_expr.rhs->Accept(*this);
+      const int right_num = ctx_->TakePrevExprNum();
+      WriteInstr_("{} =w {} {}, 0", FuncScopeTemp{res_num},
+                  GetBinaryOperator(BinaryOperator::kNeq),
+                  FuncScopeTemp{right_num});
+      WriteInstr_("jmp {}", end_label);
+      WriteLabel_(short_circuit_label);
+      WriteInstr_("{} =w copy {}", FuncScopeTemp{res_num},
+                  bin_expr.op == BinaryOperator::kLand ? 0 : 1);
+      WriteLabel_(end_label);
+      ctx_->RecordPrevExprNum(res_num);
+    } break;
+    case BinaryOperator::kAdd: {
+      const auto* lhs = bin_expr.lhs.get();
+      const auto* rhs = bin_expr.rhs.get();
+      // Is pointer arithmetic: (int + ptr) or (ptr + int).
+      if (lhs->type->IsPtr() || rhs->type->IsPtr()) {
+        // Normalize pointer to lhs.
+        if (rhs->type->IsPtr()) {
+          std::swap(lhs, rhs);
+        }
+        lhs->Accept(*this);
+        const auto ptr = ctx_->TakePrevExprNum();
+        rhs->Accept(*this);
+        const auto index = ctx_->TakePrevExprNum();
+        const auto ext_index = ctx_->NextLocalNum();
+        WriteInstr_("{} =l extsw {}", FuncScopeTemp{ext_index},
+                    FuncScopeTemp{index});
+
+        const auto offset = ctx_->NextLocalNum();
+        const auto base_size =
+            dynamic_cast<const PtrType&>(*lhs->type).base_type().size();
+        WriteInstr_("{} =l mul {}, {}", FuncScopeTemp{offset},
+                    FuncScopeTemp{ext_index}, base_size);
+        const auto res = ctx_->NextLocalNum();
+        WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{res},
+                    GetBinaryOperator(bin_expr.op), FuncScopeTemp{ptr},
+                    FuncScopeTemp{offset});
+        ctx_->RecordPrevExprNum(res);
+        break;
+      }
+
+      lhs_op_rhs();
+    } break;
+    case BinaryOperator::kSub: {
+      const auto* lhs = bin_expr.lhs.get();
+      const auto* rhs = bin_expr.rhs.get();
+      // Is pointer arithmetic.
+      if (lhs->type->IsPtr()) {
+        // Handle (ptr - int).
+        if (rhs->type->IsInteger()) {
+          lhs->Accept(*this);
+          const auto ptr = ctx_->TakePrevExprNum();
+          rhs->Accept(*this);
+          const auto index = ctx_->TakePrevExprNum();
+          const auto ext_index = ctx_->NextLocalNum();
+          WriteInstr_("{} =l extsw {}", FuncScopeTemp{ext_index},
+                      FuncScopeTemp{index});
+
+          const auto offset = ctx_->NextLocalNum();
+          const auto base_size =
+              dynamic_cast<const PtrType&>(*lhs->type).base_type().size();
+          WriteInstr_("{} =l mul {}, {}", FuncScopeTemp{offset},
+                      FuncScopeTemp{ext_index}, base_size);
+          const auto res = ctx_->NextLocalNum();
+          WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{res},
+                      GetBinaryOperator(bin_expr.op), FuncScopeTemp{ptr},
+                      FuncScopeTemp{offset});
+          ctx_->RecordPrevExprNum(res);
+          break;
+        }
+        // Handle (ptr - ptr).
+        if (rhs->type->IsPtr()) {
+          // [addr(lhs) - addr(rhs)] / base_size
+          lhs->Accept(*this);
+          const auto lhs_addr = ctx_->TakePrevExprNum();
+          rhs->Accept(*this);
+          const auto rhs_addr = ctx_->TakePrevExprNum();
+          const auto addr_diff = ctx_->NextLocalNum();
+          WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{addr_diff},
+                      GetBinaryOperator(bin_expr.op), FuncScopeTemp{lhs_addr},
+                      FuncScopeTemp{rhs_addr});
+          const auto base_size =
+              dynamic_cast<const PtrType&>(*lhs->type).base_type().size();
+          const auto res = ctx_->NextLocalNum();
+          WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{res},
+                      GetBinaryOperator(BinaryOperator::kDiv),
+                      FuncScopeTemp{addr_diff}, base_size);
+          ctx_->RecordPrevExprNum(res);
+          break;
+        }
+        assert(false);
+      }
+
+      lhs_op_rhs();
+    } break;
+    default:
+      lhs_op_rhs();
   }
-  ctx_->RecordPrevExprNum(num);
 }
 
 void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
