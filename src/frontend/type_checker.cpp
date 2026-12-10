@@ -135,11 +135,11 @@ void TypeChecker::Visit(DeclStmtNode& decl_stmt) {
 }
 
 void TypeChecker::Visit(VarDeclNode& decl) {
-  decl.type = ResolveType_(*decl.type);
-
   if (env_.ProbeSymbol(decl.id)) {
     ErrorAt_(decl.loc, "redefinition of '{}'", decl.id);
   }
+
+  decl.type = ResolveType_(*decl.type);
 
   if (decl.init) {
     if (env_.CurrentScopeKind() == ScopeKind::kFile) {
@@ -165,31 +165,31 @@ void TypeChecker::Visit(VarDeclNode& decl) {
 }
 
 void TypeChecker::Visit(ArrDeclNode& arr_decl) {
-  arr_decl.type = ResolveType_(*arr_decl.type);
-
   if (env_.ProbeSymbol(arr_decl.id)) {
     ErrorAt_(arr_decl.loc, "redefinition of '{}'", arr_decl.id);
-  } else {
-    auto symbol = std::make_unique<SymbolEntry>(arr_decl);
-    const auto& arr_type = dynamic_cast<const ArrType&>(*arr_decl.type);
+  }
 
-    for (auto& init : arr_decl.init_list) {
-      // An undesignated item initializes the next element. A designated path
-      // starts at the whole array so its first designator can select an index.
-      const Type& target_type =
-          init->des.empty() ? arr_type.element_type() : *arr_decl.type;
-      CheckInitializer_(*init, target_type);
+  arr_decl.type = ResolveType_(*arr_decl.type);
 
-      if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-        init->is_global = true;
-      }
-    }
-    env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
+  const auto& arr_type = dynamic_cast<const ArrType&>(*arr_decl.type);
+  for (auto& init : arr_decl.init_list) {
+    // An undesignated item initializes the next element. A designated path
+    // starts at the whole array so its first designator can select an index.
+    const Type& target_type =
+        init->des.empty() ? arr_type.element_type() : *arr_decl.type;
+    CheckInitializer_(*init, target_type);
 
     if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-      arr_decl.is_global = true;
-      id_is_global[arr_decl.id] = true;
+      init->is_global = true;
     }
+  }
+
+  auto symbol = std::make_unique<SymbolEntry>(arr_decl);
+  env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
+
+  if (env_.CurrentScopeKind() == ScopeKind::kFile) {
+    arr_decl.is_global = true;
+    id_is_global[arr_decl.id] = true;
   }
 }
 
@@ -237,64 +237,65 @@ void TypeChecker::Visit(FieldNode& field) {
 void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
   if (env_.ProbeSymbol(record_var_decl.id)) {
     ErrorAt_(record_var_decl.loc, "redefinition of '{}'", record_var_decl.id);
+  }
+  record_var_decl.type = ResolveType_(*record_var_decl.type);
+
+  const auto& record_type =
+      dynamic_cast<const RecordType&>(*record_var_decl.type);
+  // Is a copy from another record.
+  if (auto* init_expr =
+          std::get_if<std::unique_ptr<ExprNode>>(&record_var_decl.inits)) {
+    auto& expr = **init_expr;
+    expr.Accept(*this);
+    if (!expr.type->IsConvertibleTo(*record_var_decl.type)) {
+      ErrorTypeAt_(
+          record_var_decl.loc,
+          "initializing '{}' with an expression of incompatible type '{}'",
+          *record_var_decl.type, *expr.type);
+    }
+    if (env_.CurrentScopeKind() == ScopeKind::kFile) {
+      expr.is_global = true;
+    }
   } else {
-    record_var_decl.type = ResolveType_(*record_var_decl.type);
-    auto symbol = std::make_unique<SymbolEntry>(record_var_decl);
-    const auto& record_type =
-        dynamic_cast<const RecordType&>(*record_var_decl.type);
-    // Is a copy from another record.
-    if (auto* init_expr =
-            std::get_if<std::unique_ptr<ExprNode>>(&record_var_decl.inits)) {
-      auto& expr = **init_expr;
-      expr.Accept(*this);
-      if (!expr.type->IsConvertibleTo(*record_var_decl.type)) {
-        ErrorTypeAt_(
-            record_var_decl.loc,
-            "initializing '{}' with an expression of incompatible type '{}'",
-            *record_var_decl.type, *expr.type);
+    auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
+        record_var_decl.inits);
+    for (auto i = std::size_t{0}; i < inits.size(); ++i) {
+      auto& init = inits.at(i);
+      if (!init->des.empty()) {
+        // A designator path starts from the whole record; otherwise this item
+        // initializes the corresponding member.
+        CheckInitializer_(*init, *record_var_decl.type);
+      } else if (i < record_type.SlotCount()) {
+        CheckInitializer_(*init, *record_type.fields().at(i)->type);
+      } else {
+        // Excess positional initializers; no corresponding member type to
+        // check with.
+        init->expr->Accept(*this);
+        init->type = init->expr->type->Clone();
       }
       if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-        expr.is_global = true;
-      }
-    } else {
-      auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
-          record_var_decl.inits);
-      for (auto i = std::size_t{0}; i < inits.size(); ++i) {
-        auto& init = inits.at(i);
-        if (!init->des.empty()) {
-          // A designator path starts from the whole record; otherwise this item
-          // initializes the corresponding member.
-          CheckInitializer_(*init, *record_var_decl.type);
-        } else if (i < record_type.SlotCount()) {
-          CheckInitializer_(*init, *record_type.fields().at(i)->type);
-        } else {
-          // Excess positional initializers; no corresponding member type to
-          // check with.
-          init->expr->Accept(*this);
-          init->type = init->expr->type->Clone();
-        }
-        if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-          init->is_global = true;
-        }
+        init->is_global = true;
       }
     }
+  }
 
-    env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
-    if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-      record_var_decl.is_global = true;
-      id_is_global[record_var_decl.id] = true;
-    }
+  auto symbol = std::make_unique<SymbolEntry>(record_var_decl);
+  env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
+
+  if (env_.CurrentScopeKind() == ScopeKind::kFile) {
+    record_var_decl.is_global = true;
+    id_is_global[record_var_decl.id] = true;
   }
 }
 
 void TypeChecker::Visit(EnumConstDeclNode& enum_const_decl) {
-  // Enum constants have type int, including when they are declared by an enum.
-  if (enum_const_decl.val_expr) {
-    enum_const_decl.val_expr->Accept(*this);
-  }
   if (env_.ProbeSymbol(enum_const_decl.id)) {
     ErrorAt_(enum_const_decl.loc, "redefinition of enumerator '{}'",
              enum_const_decl.id);
+  }
+  // Enum constants have type int, including when they are declared by an enum.
+  if (enum_const_decl.val_expr) {
+    enum_const_decl.val_expr->Accept(*this);
   }
 }
 
@@ -339,8 +340,6 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
 }
 
 void TypeChecker::Visit(FuncDeclNode& func_decl) {
-  func_decl.type = ResolveType_(*func_decl.type);
-
   if (auto symbol = env_.ProbeSymbol(func_decl.id)) {
     if (symbol->is_function_definition) {
       ErrorAt_(func_decl.loc, "redefinition of '{}'", func_decl.id);
@@ -350,6 +349,8 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
                func_decl.id, symbol->type->ToString());
     }
   }
+
+  func_decl.type = ResolveType_(*func_decl.type);
 
   if (func_decl.is_definition) {
     env_.PushScope(ScopeKind::kFunc);
@@ -641,23 +642,23 @@ void TypeChecker::Visit(NullExprNode&) {
 }
 
 void TypeChecker::Visit(IdExprNode& id_expr) {
-  if (auto symbol = env_.LookUpSymbol(id_expr.id)) {
-    id_expr.type = symbol->type->Clone();
-    id_expr.id_ref = symbol->id_ref;
-    if (id_is_global.count(id_expr.id) != 0) {
-      id_expr.is_global = true;
-    }
-    // This identifier is one of the following:
-    // 1. An enumeration constant.
-    // 2. A variable.
-    if (symbol->enum_const_value) {
-      id_expr.int_const_val = symbol->enum_const_value;
-      id_expr.const_expr = std::make_unique<IntConstExprNode>(
-          id_expr.loc, *symbol->enum_const_value);
-      id_expr.const_expr->Accept(*this);
-    }
-  } else {
+  auto symbol = env_.LookUpSymbol(id_expr.id);
+  if (!symbol) {
     ErrorAt_(id_expr.loc, "'{}' undeclared", id_expr.id);
+  }
+  id_expr.type = symbol->type->Clone();
+  id_expr.id_ref = symbol->id_ref;
+  if (id_is_global.count(id_expr.id) != 0) {
+    id_expr.is_global = true;
+  }
+  // This identifier is one of the following:
+  // 1. An enumeration constant.
+  // 2. A variable.
+  if (symbol->enum_const_value) {
+    id_expr.int_const_val = symbol->enum_const_value;
+    id_expr.const_expr = std::make_unique<IntConstExprNode>(
+        id_expr.loc, *symbol->enum_const_value);
+    id_expr.const_expr->Accept(*this);
   }
 }
 
@@ -696,14 +697,14 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
   if (!cond_expr.then->type->IsEqual(*cond_expr.or_else->type)) {
     ErrorTypeAt_(cond_expr.loc, "incompatible operand types ('{}' and '{}')",
                  *cond_expr.then->type, *cond_expr.or_else->type);
-  } else {
-    // If both the second and third operands have arithmetic type, the result
-    // type that would be determined by the usual arithmetic conversions, were
-    // they applied to those two operands, is the type of the result. If both
-    // the operands have structure or union type, the result has that type. If
-    // both operands have void type, the result has void type.
-    cond_expr.type = cond_expr.then->type->Clone();
   }
+  // If both the second and third operands have arithmetic type, the result
+  // type that would be determined by the usual arithmetic conversions, were
+  // they applied to those two operands, is the type of the result. If both
+  // the operands have structure or union type, the result has that type. If
+  // both operands have void type, the result has void type.
+  cond_expr.type = cond_expr.then->type->Clone();
+
   if (cond_expr.type->IsEqual(PrimitiveType::kInt) &&
       cond_expr.predicate->int_const_val && cond_expr.then->int_const_val &&
       cond_expr.or_else->int_const_val) {
@@ -793,12 +794,11 @@ void TypeChecker::Visit(RecordMemExprNode& mem_expr) {
                  "member reference base type '{}' is not a structure or union",
                  *mem_expr.expr->type);
   }
-  if (record_type->IsMember(mem_expr.id)) {
-    mem_expr.type = record_type->MemberType(mem_expr.id).Clone();
-  } else {
+  if (!record_type->IsMember(mem_expr.id)) {
     ErrorAt_(mem_expr.loc, "no member named '{}' in '{}'", mem_expr.id,
              record_type->ToString());
   }
+  mem_expr.type = record_type->MemberType(mem_expr.id).Clone();
 }
 
 void TypeChecker::Visit(UnaryExprNode& unary_expr) {
