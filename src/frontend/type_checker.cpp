@@ -74,7 +74,7 @@ bool IsLValue(const ExprNode& expr) {
 
 /// @brief Arrays and functions are not modifiable.
 bool IsModifiableLValue(const ExprNode& expr) {
-  return IsLValue(expr) && !expr.type->IsArr() && !expr.type->IsFunc();
+  return IsLValue(expr) && !expr.type->Is<ArrType, FuncType>();
 }
 
 }  // namespace
@@ -88,7 +88,7 @@ std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
   // NOTE: unnamed types should always be defined at appearance; no resolution
   // required.
 
-  if (const auto* record_type = dynamic_cast<const RecordType*>(&type)) {
+  if (const auto* record_type = type.As<RecordType>()) {
     if (record_type->id().empty()) {
       return record_type->Clone();
     }
@@ -97,16 +97,16 @@ std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
 
   // Resolve recursively.
 
-  if (const auto* ptr_type = dynamic_cast<const PtrType*>(&type)) {
+  if (const auto* ptr_type = type.As<PtrType>()) {
     return std::make_unique<PtrType>(ResolveType_(ptr_type->base_type()));
   }
 
-  if (const auto* arr_type = dynamic_cast<const ArrType*>(&type)) {
+  if (const auto* arr_type = type.As<ArrType>()) {
     return std::make_unique<ArrType>(ResolveType_(arr_type->element_type()),
                                      arr_type->len());
   }
 
-  if (const auto* func_type = dynamic_cast<const FuncType*>(&type)) {
+  if (const auto* func_type = type.As<FuncType>()) {
     auto ret_type = ResolveType_(func_type->return_type());
     auto param_types = std::vector<std::unique_ptr<Type>>{};
     param_types.reserve(func_type->param_types().size());
@@ -164,12 +164,13 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
 
   arr_decl.type = ResolveType_(*arr_decl.type);
 
-  const auto& arr_type = dynamic_cast<const ArrType&>(*arr_decl.type);
+  const auto* arr_type = arr_decl.type->As<ArrType>();
+  assert(arr_type);
   for (auto& init : arr_decl.init_list) {
     // An undesignated item initializes the next element. A designated path
     // starts at the whole array so its first designator can select an index.
     const Type& target_type =
-        init->des.empty() ? arr_type.element_type() : *arr_decl.type;
+        init->des.empty() ? arr_type->element_type() : *arr_decl.type;
     CheckInitializer_(*init, target_type);
 
     if (env_.CurrentScopeKind() == ScopeKind::kFile) {
@@ -202,7 +203,7 @@ void TypeChecker::Visit(RecordDeclNode& record_decl) {
           std::make_unique<Field>(field->id, field->type->Clone()));
     }
 
-    if (record_decl.type->IsStruct()) {
+    if (record_decl.type->Is<StructType>()) {
       record_decl.type =
           std::make_unique<StructType>(record_decl.id, std::move(fields));
     } else {
@@ -233,8 +234,6 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
   }
   record_var_decl.type = ResolveType_(*record_var_decl.type);
 
-  const auto& record_type =
-      dynamic_cast<const RecordType&>(*record_var_decl.type);
   // Is a copy from another record.
   if (auto* init_expr =
           std::get_if<std::unique_ptr<ExprNode>>(&record_var_decl.inits)) {
@@ -250,6 +249,8 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
       expr.is_global = true;
     }
   } else {
+    const auto* record_type = record_var_decl.type->As<RecordType>();
+    assert(record_type);
     auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
         record_var_decl.inits);
     for (auto i = std::size_t{0}; i < inits.size(); ++i) {
@@ -258,8 +259,8 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
         // A designator path starts from the whole record; otherwise this item
         // initializes the corresponding member.
         CheckInitializer_(*init, *record_var_decl.type);
-      } else if (i < record_type.SlotCount()) {
-        CheckInitializer_(*init, *record_type.fields().at(i)->type);
+      } else if (i < record_type->SlotCount()) {
+        CheckInitializer_(*init, *record_type->fields().at(i)->type);
       } else {
         // Excess positional initializers; no corresponding member type to
         // check with.
@@ -372,10 +373,11 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
   for (auto& parameter : func_decl.parameters) {
     decayed_param_types.push_back(parameter->type->Clone());
   }
-  auto& func_type = dynamic_cast<FuncType&>(*func_decl.type);
-  func_decl.type = std::make_unique<FuncType>(func_type.return_type().Clone(),
+  const auto* func_type = func_decl.type->As<FuncType>();
+  assert(func_type);
+  func_decl.type = std::make_unique<FuncType>(func_type->return_type().Clone(),
                                               std::move(decayed_param_types),
-                                              func_type.IsVariadic());
+                                              func_type->IsVariadic());
   auto symbol =
       std::make_unique<SymbolEntry>(func_decl, func_decl.is_definition);
   env_.AddSymbol(std::move(symbol), ScopeKind::kFile);
@@ -479,7 +481,7 @@ void TypeChecker::Visit(ForStmtNode& for_stmt) {
 
 void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
   ret_stmt.expr->Accept(*this);
-  if (!ret_stmt.expr->type->IsInt32()) {
+  if (!ret_stmt.expr->type->Is<Int32Type>()) {
     // TODO: return value type does not match the function type
   }
 }
@@ -602,7 +604,7 @@ void TypeChecker::CheckInitializer_(InitExprNode& init_expr,
 
 void TypeChecker::Visit(ArrDesNode& arr_des) {
   arr_des.index->Accept(*this);
-  const auto* arr_type = dynamic_cast<const ArrType*>(arr_des.type.get());
+  const auto* arr_type = arr_des.type->As<ArrType>();
   if (!arr_type) {
     ErrorAt_(arr_des.loc, "array designator in non-array initializer");
   }
@@ -624,7 +626,7 @@ void TypeChecker::Visit(ArrDesNode& arr_des) {
 }
 
 void TypeChecker::Visit(IdDesNode& id_des) {
-  const auto* record_type = dynamic_cast<const RecordType*>(id_des.type.get());
+  const auto* record_type = id_des.type->As<RecordType>();
   if (!record_type) {
     ErrorTypeAt_(
         id_des.loc,
@@ -678,11 +680,9 @@ void TypeChecker::Visit(ArrSubExprNode& arr_sub_expr) {
   arr_sub_expr.arr->Accept(*this);
   arr_sub_expr.index->Accept(*this);
   // NOTE: Out-of-bounds access is not an error.
-  if (const auto* arr_type =
-          dynamic_cast<ArrType*>(arr_sub_expr.arr->type.get())) {
+  if (const auto* arr_type = arr_sub_expr.arr->type->As<ArrType>()) {
     arr_sub_expr.type = arr_type->element_type().Clone();
-  } else if (const auto& ptr_type =
-                 dynamic_cast<PtrType*>(arr_sub_expr.arr->type.get())) {
+  } else if (const auto* ptr_type = arr_sub_expr.arr->type->As<PtrType>()) {
     arr_sub_expr.type = ptr_type->base_type().Clone();
   } else {
     ErrorAt_(arr_sub_expr.arr->loc,
@@ -707,7 +707,7 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
   // both operands have void type, the result has void type.
   cond_expr.type = cond_expr.then->type->Clone();
 
-  if (cond_expr.type->IsInt32() && cond_expr.predicate->int_const_val &&
+  if (cond_expr.type->Is<Int32Type>() && cond_expr.predicate->int_const_val &&
       cond_expr.then->int_const_val && cond_expr.or_else->int_const_val) {
     cond_expr.int_const_val = *cond_expr.predicate->int_const_val
                                   ? *cond_expr.then->int_const_val
@@ -720,12 +720,12 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
 
   // The function expression should have a function type or a pointer to a
   // function type.
-  const Type* func_expr_type = call_expr.func_expr->type.get();
-  if (const auto* ptr_type = dynamic_cast<const PtrType*>(func_expr_type)) {
+  const auto* func_expr_type = call_expr.func_expr->type.get();
+  if (const auto* ptr_type = call_expr.func_expr->type->As<PtrType>()) {
     func_expr_type = &ptr_type->base_type();
   }
 
-  const auto* func_type = dynamic_cast<const FuncType*>(func_expr_type);
+  const auto* func_type = func_expr_type->As<FuncType>();
   if (!func_type) {
     ErrorTypeAt_(
         call_expr.func_expr->loc,
@@ -778,15 +778,15 @@ void TypeChecker::Visit(RecordMemExprNode& mem_expr) {
   const RecordType* record_type = nullptr;
   if (mem_expr.op == PostfixOperator::kArrow) {
     // Should be a pointer to record.
-    auto* ptr_type = dynamic_cast<PtrType*>(mem_expr.expr->type.get());
+    const auto* ptr_type = mem_expr.expr->type->As<PtrType>();
     if (!ptr_type) {
       ErrorTypeAt_(mem_expr.expr->loc,
                    "member reference type '{}' is not a pointer",
                    *mem_expr.expr->type);
     }
-    record_type = dynamic_cast<const RecordType*>(&ptr_type->base_type());
+    record_type = ptr_type->base_type().As<RecordType>();
   } else if (mem_expr.op == PostfixOperator::kDot) {
-    record_type = dynamic_cast<const RecordType*>(mem_expr.expr->type.get());
+    record_type = mem_expr.expr->type->As<RecordType>();
   } else {
     assert(false);
   }
@@ -822,19 +822,18 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       unary_expr.type = (*operand)->type->Clone();
       break;
     case UnaryOperator::kDeref:
-      if (!(*operand)->type->IsPtr()) {
-        ErrorTypeAt_((*operand)->loc,
-                     "dereferencing requires pointer operand (have '{}')",
-                     *(*operand)->type);
+      if (const auto* ptr_type = (*operand)->type->As<PtrType>()) {
+        unary_expr.type = ptr_type->base_type().Clone();
+        break;
       }
-      unary_expr.type =
-          dynamic_cast<PtrType&>(*(*operand)->type).base_type().Clone();
-      break;
+      ErrorTypeAt_((*operand)->loc,
+                   "dereferencing requires pointer operand (have '{}')",
+                   *(*operand)->type);
     case UnaryOperator::kSizeof:
       // 6.5.3.4 The sizeof operator shall not be applied to an expression that
       // has function type or an incomplete type, to the parenthesized name of
       // such a type, ...
-      if (operand && (*operand)->type->IsFunc()) {
+      if (operand && (*operand)->type->Is<FuncType>()) {
         ErrorAt_((*operand)->loc,
                  "invalid application of 'sizeof' to a function type");
       }
@@ -894,7 +893,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
     if (size <= static_cast<std::size_t>(std::numeric_limits<int>::max())) {
       unary_expr.int_const_val = static_cast<int>(size);
     }
-  } else if (unary_expr.type->IsInt32() && operand &&
+  } else if (unary_expr.type->Is<Int32Type>() && operand &&
              (*operand)->int_const_val) {
     const auto value = *(*operand)->int_const_val;
     switch (unary_expr.op) {
@@ -930,7 +929,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
                  lhs_type, rhs_type);
   };
   auto is_ptr_to_obj = [](const Type& type) {
-    if (const auto* ptr = dynamic_cast<const PtrType*>(&type)) {
+    if (const auto* ptr = type.As<PtrType>()) {
       return ptr->base_type().IsObject();
     }
     return false;
@@ -1032,7 +1031,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       //   other is a pointer to a qualified or unqualified version of void; or
       // * one operand is a pointer and the other is a null pointer constant.
       if ((lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) ||
-          (lhs_type.IsPtr() && lhs_type.IsEqual(rhs_type))) {
+          (lhs_type.Is<PtrType>() && lhs_type.IsEqual(rhs_type))) {
         bin_expr.type = std::make_unique<Int32Type>();
         break;
       }
@@ -1060,7 +1059,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       break;
   };
 
-  if (!bin_expr.type->IsInt32() || !bin_expr.lhs->int_const_val ||
+  if (!bin_expr.type->Is<Int32Type>() || !bin_expr.lhs->int_const_val ||
       !bin_expr.rhs->int_const_val) {
     return;
   }

@@ -26,32 +26,29 @@ namespace {
 /// wrapping `resolved_type`.
 std::unique_ptr<Type> ResolveType(std::unique_ptr<Type> resolved_type,
                                   std::unique_ptr<Type> unknown_type) {
-  if (unknown_type->IsUnknown()) {
+  if (unknown_type->Is<UnknownType>()) {
     return resolved_type;
   }
-  if (unknown_type->IsPtr()) {
-    const auto& ptr_type = dynamic_cast<const PtrType&>(*unknown_type);
+  if (const auto* ptr_type = unknown_type->As<PtrType>()) {
     resolved_type =
-        ResolveType(std::move(resolved_type), ptr_type.base_type().Clone());
+        ResolveType(std::move(resolved_type), ptr_type->base_type().Clone());
     return std::make_unique<PtrType>(std::move(resolved_type));
   }
-  if (unknown_type->IsArr()) {
-    const auto& arr_type = dynamic_cast<const ArrType&>(*unknown_type);
+  if (const auto* arr_type = unknown_type->As<ArrType>()) {
     resolved_type =
-        ResolveType(std::move(resolved_type), arr_type.element_type().Clone());
-    return std::make_unique<ArrType>(std::move(resolved_type), arr_type.len());
+        ResolveType(std::move(resolved_type), arr_type->element_type().Clone());
+    return std::make_unique<ArrType>(std::move(resolved_type), arr_type->len());
   }
-  if (unknown_type->IsFunc()) {
-    const auto& func_type = dynamic_cast<const FuncType&>(*unknown_type);
+  if (const auto* func_type = unknown_type->As<FuncType>()) {
     resolved_type =
-        ResolveType(std::move(resolved_type), func_type.return_type().Clone());
+        ResolveType(std::move(resolved_type), func_type->return_type().Clone());
     auto param_types = std::vector<std::unique_ptr<Type>>{};
-    for (const auto& param : func_type.param_types()) {
+    for (const auto& param : func_type->param_types()) {
       param_types.push_back(param->Clone());
     }
     return std::make_unique<FuncType>(std::move(resolved_type),
                                       std::move(param_types),
-                                      func_type.IsVariadic());
+                                      func_type->IsVariadic());
   }
   assert(false);
   return nullptr;
@@ -177,16 +174,17 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
       base_type =
           std::get<std::unique_ptr<DeclNode>>(decl_specifiers)->type->Clone();
     }
-    const auto& func_type = dynamic_cast<const FuncType&>(*func_decl->type);
+    const auto* func_type = func_decl->type->As<FuncType>();
+    assert(func_type);
     auto resolved_return_type =
-        ResolveType(std::move(base_type), func_type.return_type().Clone());
+        ResolveType(std::move(base_type), func_type->return_type().Clone());
     auto param_types = std::vector<std::unique_ptr<Type>>{};
-    for (const auto& param : func_type.param_types()) {
+    for (const auto& param : func_type->param_types()) {
       param_types.push_back(param->Clone());
     }
     auto resolved_type = std::make_unique<FuncType>(
         std::move(resolved_return_type), std::move(param_types),
-        func_type.IsVariadic());
+        func_type->IsVariadic());
     auto func_def = std::make_unique<FuncDeclNode>(
         func_decl->loc, std::move(func_decl->id),
         std::move(func_decl->parameters), std::move(resolved_type),
@@ -435,8 +433,7 @@ std::optional<Parser::InitResult> Parser::InitDeclaratorInitializer_() {
 
 void Parser::PromoteRecordVarDecl_(InitDeclarator& init_declarator) {
   auto* var_decl = dynamic_cast<VarDeclNode*>(init_declarator.decl.get());
-  if (!var_decl ||
-      (!var_decl->type->IsStruct() && !var_decl->type->IsUnion())) {
+  if (!var_decl || (!var_decl->type->Is<RecordType>())) {
     return;
   }
 
@@ -548,7 +545,7 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
           param_list.is_variadic);
       // If the direct declarator has a pointer type, this is a declaration of a
       // function pointer, not a function.
-      if (decl->type->IsPtr()) {
+      if (decl->type->Is<PtrType>()) {
         decl->type = ResolveType(std::move(func_type), std::move(decl->type));
       } else {
         decl = std::make_unique<FuncDeclNode>(

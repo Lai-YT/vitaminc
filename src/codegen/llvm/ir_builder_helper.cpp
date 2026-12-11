@@ -52,18 +52,16 @@ llvm::Function* LLVMIRBuilderHelper::CurrFunc() {
 }
 
 llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
-  if (type.IsInt32() || type.IsEnum()) {
+  if (type.Is<Int32Type, EnumType>()) {
     return builder_.getInt32Ty();
-  } else if (type.IsPtr()) {
+  } else if (type.Is<PtrType>()) {
     return builder_.getPtrTy();
-  } else if (type.IsArr()) {
-    const auto* arr_type = dynamic_cast<const ArrType*>(&type);
+  } else if (const auto* arr_type = type.As<ArrType>()) {
     return llvm::ArrayType::get(GetOrCreateLLVMType(arr_type->element_type()),
                                 arr_type->len());
-  } else if (type.IsStruct()) {
-    const auto* record_type = dynamic_cast<const RecordType*>(&type);
+  } else if (const auto* struct_type = type.As<StructType>()) {
     // A prefix is needed to distinguish struct and union with the same name.
-    const auto name = "struct_" + record_type->id();
+    const auto name = "struct_" + struct_type->id();
     if (auto* struct_type =
             llvm::StructType::getTypeByName(builder_.getContext(), name)) {
       // Names should be unique; not checking field types.
@@ -71,14 +69,13 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
     }
     // New type; create it.
     std::vector<llvm::Type*> field_types;
-    for (const auto& field : record_type->fields()) {
+    for (const auto& field : struct_type->fields()) {
       field_types.push_back(GetOrCreateLLVMType(*(field->type)));
     }
     return llvm::StructType::create(builder_.getContext(), field_types, name);
-  } else if (type.IsUnion()) {
-    const auto* record_type = dynamic_cast<const RecordType*>(&type);
+  } else if (const auto* union_type = type.As<UnionType>()) {
     // A prefix is needed to distinguish struct and union with the same name.
-    const auto name = "union_" + record_type->id();
+    const auto name = "union_" + union_type->id();
     if (auto* struct_type =
             llvm::StructType::getTypeByName(builder_.getContext(), name)) {
       // Names should be unique; not checking field types.
@@ -86,7 +83,7 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
     }
     // New type; create it.
     // A union is represented as a struct containing its largest field.
-    const auto& fields = record_type->fields();
+    const auto& fields = union_type->fields();
     auto largest_field = std::max_element(
         fields.begin(), fields.end(), [](const auto& lhs, const auto& rhs) {
           return lhs->type->size() < rhs->type->size();
@@ -97,15 +94,14 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
       field_types.push_back(GetOrCreateLLVMType(*(*largest_field)->type));
     }
     return llvm::StructType::create(builder_.getContext(), field_types, name);
-  } else if (type.IsFunc()) {
-    const auto& func_type = dynamic_cast<const FuncType&>(type);
-    auto* return_type = GetOrCreateLLVMType(func_type.return_type());
+  } else if (const auto* func_type = type.As<FuncType>()) {
+    auto* return_type = GetOrCreateLLVMType(func_type->return_type());
     std::vector<llvm::Type*> param_types;
-    for (const auto& param_type : func_type.param_types()) {
+    for (const auto& param_type : func_type->param_types()) {
       param_types.push_back(GetOrCreateLLVMType(*param_type));
     }
     return llvm::FunctionType::get(return_type, param_types,
-                                   func_type.IsVariadic());
+                                   func_type->IsVariadic());
   }
 
   assert(false);

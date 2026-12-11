@@ -10,52 +10,34 @@
 /// @brief The abstract base class for all types.
 class Type {
  public:
-  virtual bool IsUnknown() const noexcept {
-    return false;
+  /// @return This type cast to `T`, or `nullptr` if the cast fails.
+  template <typename T>
+  T* As() noexcept {
+    return dynamic_cast<T*>(this);
   }
-  virtual bool IsInt32() const noexcept {
-    return false;
+  /// @return This type cast to `const T`, or `nullptr` if the cast fails.
+  template <typename T>
+  const T* As() const noexcept {
+    return dynamic_cast<const T*>(this);
   }
-  virtual bool IsPtr() const noexcept {
-    return false;
+  /// @return Whether this type can be dynamically cast to any of `T`.
+  template <typename... T>
+  bool Is() const noexcept {
+    return (!!As<T>() || ...);
   }
-  virtual bool IsArr() const noexcept {
-    return false;
-  }
-  virtual bool IsFunc() const noexcept {
-    return false;
-  }
-  virtual bool IsStruct() const noexcept {
-    return false;
-  }
-  virtual bool IsUnion() const noexcept {
-    return false;
-  }
-  virtual bool IsEnum() const noexcept {
-    return false;
-  }
-  bool IsObject() const noexcept {
-    return !IsFunc();
-  }
+
+  bool IsObject() const noexcept;
   // 6.2.5 The type char, the signed and unsigned integer types, and the
   // enumerated types are collectively called integer types.
-  bool IsInteger() const noexcept {
-    return IsInt32() || IsEnum();
-  }
+  bool IsInteger() const noexcept;
   // 6.2.5 Integer and floating types are collectively called arithmetic types.
-  bool IsArithmetic() const noexcept {
-    return IsInteger();
-  }
+  bool IsArithmetic() const noexcept;
   // 6.2.5 The integer and real floating types are collectively called real
   // types.
-  bool IsReal() const noexcept {
-    return IsInteger();
-  }
+  bool IsReal() const noexcept;
   // 6.2.5 Arithmetic types and pointer types are collectively called scalar
   // types.
-  bool IsScalar() const noexcept {
-    return IsArithmetic() || IsPtr();
-  }
+  bool IsScalar() const noexcept;
 
   virtual bool IsEqual(const Type& that) const noexcept = 0;
 
@@ -96,10 +78,6 @@ class Type {
 
 class UnknownType : public Type {
  public:
-  bool IsUnknown() const noexcept override {
-    return true;
-  }
-
   std::string ToString() const override;
   std::unique_ptr<Type> Clone() const override;
 
@@ -112,10 +90,6 @@ class UnknownType : public Type {
 
 class Int32Type : public Type {
  public:
-  bool IsInt32() const noexcept override {
-    return true;
-  }
-
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
@@ -133,10 +107,6 @@ class PtrType : public Type {
   const Type& base_type()  // NOLINT(readability-identifier-naming)
       const noexcept {
     return *base_type_;
-  }
-
-  bool IsPtr() const noexcept override {
-    return true;
   }
 
   bool IsEqual(const Type& that) const noexcept override;
@@ -157,10 +127,6 @@ class ArrType : public Type {
   const Type& element_type()  // NOLINT(readability-identifier-naming)
       const noexcept {
     return *element_type_;
-  }
-
-  bool IsArr() const noexcept override {
-    return true;
   }
 
   bool IsEqual(const Type& that) const noexcept override;
@@ -199,10 +165,6 @@ class FuncType : public Type {
 
   bool IsVariadic() const {
     return is_variadic_;
-  }
-
-  bool IsFunc() const noexcept override {
-    return true;
   }
 
   bool IsEqual(const Type& that) const noexcept override;
@@ -277,10 +239,6 @@ class StructType : public RecordType {
   std::size_t OffsetOf(std::size_t index) const override;
   std::size_t SlotCount() const noexcept override;
 
-  bool IsStruct() const noexcept override {
-    return true;
-  }
-
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
@@ -309,10 +267,6 @@ class UnionType : public RecordType {
   std::size_t OffsetOf(std::size_t index) const override;
   std::size_t SlotCount() const noexcept override;
 
-  bool IsUnion() const noexcept override {
-    return true;
-  }
-
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
@@ -335,10 +289,6 @@ class EnumType : public Type {
   std::string id() const noexcept;  // NOLINT(readability-identifier-naming);
   /// @brief Checks if `id` is an enumeration constant of the enumeration.
   bool IsEnumConst(const std::string& id) const noexcept;
-
-  bool IsEnum() const noexcept override {
-    return true;
-  }
 
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;

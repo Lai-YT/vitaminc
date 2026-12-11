@@ -11,6 +11,26 @@
 #include <utility>
 #include <vector>
 
+bool Type::IsObject() const noexcept {
+  return !Is<FuncType>();
+}
+
+bool Type::IsInteger() const noexcept {
+  return Is<Int32Type, EnumType>();
+}
+
+bool Type::IsArithmetic() const noexcept {
+  return IsInteger();
+}
+
+bool Type::IsReal() const noexcept {
+  return IsInteger();
+}
+
+bool Type::IsScalar() const noexcept {
+  return IsArithmetic() || Is<PtrType>();
+}
+
 bool UnknownType::IsEqual(const Type& that) const noexcept {
   assert(false);
 }
@@ -28,7 +48,7 @@ std::unique_ptr<Type> UnknownType::Clone() const {
 }
 
 bool Int32Type::IsEqual(const Type& that) const noexcept {
-  return that.IsInt32();
+  return that.Is<Int32Type>();
 }
 
 std::size_t Int32Type::size() const {
@@ -44,11 +64,11 @@ std::unique_ptr<Type> Int32Type::Clone() const {
 }
 
 bool Int32Type::ConvertibleHook_(const Type& that) const noexcept {
-  return that.IsEnum();
+  return that.Is<EnumType>();
 }
 
 bool PtrType::IsEqual(const Type& that) const noexcept {
-  if (const auto* that_ptr = dynamic_cast<const PtrType*>(&that)) {
+  if (const auto* that_ptr = that.As<PtrType>()) {
     return that_ptr->base_type_->IsEqual(*base_type_);
   }
   return false;
@@ -61,7 +81,7 @@ std::size_t PtrType::size() const {
 std::string PtrType::ToString() const {
   // For function pointer types, the '*' is placed between the return type and
   // the parameter list.
-  if (const auto* base_func = dynamic_cast<const FuncType*>(base_type_.get())) {
+  if (const auto* base_func = base_type_->As<FuncType>()) {
     auto str = base_func->return_type().ToString() + " (*)(";
     for (auto i = std::size_t{0}, e = base_func->param_types().size(); i < e;
          ++i) {
@@ -81,7 +101,7 @@ std::unique_ptr<Type> PtrType::Clone() const {
 }
 
 bool ArrType::IsEqual(const Type& that) const noexcept {
-  if (const auto* that_arr = dynamic_cast<const ArrType*>(&that)) {
+  if (const auto* that_arr = that.As<ArrType>()) {
     // For two array types to be compatible, both shall have compatible element
     // types, and if both size specifiers are present, and are integer constant
     // expressions, then both size specifiers shall have the same constant
@@ -114,7 +134,7 @@ std::size_t ArrType::len() const {
 }
 
 bool FuncType::IsEqual(const Type& that) const noexcept {
-  if (const auto* that_func = dynamic_cast<const FuncType*>(&that)) {
+  if (const auto* that_func = that.As<FuncType>()) {
     if (that_func->param_types_.size() != param_types_.size()) {
       return false;
     }
@@ -137,7 +157,7 @@ std::unique_ptr<Type> FuncType::Decay() const noexcept {
 
 bool FuncType::ConvertibleHook_(const Type& that) const noexcept {
   // A function type can be implicitly converted to a pointer to the function.
-  if (const auto* that_ptr = dynamic_cast<const PtrType*>(&that)) {
+  if (const auto* that_ptr = that.As<PtrType>()) {
     return this->IsConvertibleTo(that_ptr->base_type());
   }
   return false;
@@ -239,7 +259,7 @@ std::size_t StructType::SlotCount() const noexcept {
 }
 
 bool StructType::IsEqual(const Type& that) const noexcept {
-  if (const auto* that_struct = dynamic_cast<const StructType*>(&that)) {
+  if (const auto* that_struct = that.As<StructType>()) {
     if (that_struct->size() != size()) {
       return false;
     }
@@ -327,7 +347,7 @@ std::size_t UnionType::SlotCount() const noexcept {
 }
 
 bool UnionType::IsEqual(const Type& that) const noexcept {
-  if (const auto* that_union = dynamic_cast<const UnionType*>(&that)) {
+  if (const auto* that_union = that.As<UnionType>()) {
     return that_union->size() == size();
   }
   return false;
@@ -365,7 +385,7 @@ std::string EnumType::id() const noexcept {
 }
 
 bool EnumType::IsEqual(const Type& that) const noexcept {
-  if (const auto* that_enum = dynamic_cast<const EnumType*>(&that)) {
+  if (const auto* that_enum = that.As<EnumType>()) {
     return that_enum->id_ == id_;
   }
   return false;
@@ -387,5 +407,5 @@ std::unique_ptr<Type> EnumType::Clone() const {
 }
 
 bool EnumType::ConvertibleHook_(const Type& that) const noexcept {
-  return that.IsInt32();
+  return that.Is<Int32Type>();
 }

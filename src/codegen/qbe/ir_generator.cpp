@@ -105,7 +105,7 @@ struct GlobalVarInitVal {
 std::string GenerateQBEInit(const GlobalVarInitVal& init) {
   return std::visit(
       [&init](auto&& arg) {
-        if (init.type->IsInt32()) {
+        if (init.type->Is<Int32Type>()) {
           return "w " + std::to_string(arg);
         }
         return std::string("");
@@ -325,7 +325,7 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
     if (decl.init) {
       decl.init->Accept(*this);
       int init_num = ctx_->TakePrevExprNum();
-      if (decl.init->type->IsPtr() || decl.init->type->IsFunc()) {
+      if (decl.init->type->Is<PtrType, FuncType>()) {
         WriteInstr_("storel {}, {}", FuncScopeTemp{init_num},
                     FuncScopeTemp{id_num});
       } else {
@@ -339,8 +339,9 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
 }
 
 void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
-  const auto& arr_type = dynamic_cast<const ArrType&>(*arr_decl.type);
-  auto arr_inits = std::vector<const InitExprNode*>(arr_type.len(), nullptr);
+  const auto* arr_type = arr_decl.type->As<ArrType>();
+  assert(arr_type);
+  auto arr_inits = std::vector<const InitExprNode*>(arr_type->len(), nullptr);
   auto next_index = std::size_t{0};
   for (const auto& arr_init : arr_decl.init_list) {
     auto index = next_index;
@@ -358,27 +359,26 @@ void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
   if (arr_decl.is_global) {
     Write_("export data {} = align {} {{ ",
            user_defined::GlobalPointer{arr_decl.id},
-           arr_type.element_type().size());
+           arr_type->element_type().size());
 
-    for (auto i = std::size_t{0}; i < arr_type.len(); ++i) {
+    for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
       if (arr_inits.at(i)) {
         ctx_->ClearGlobalVariableInitValues();
         arr_inits.at(i)->expr->Accept(*this);
         Write_("{}", GenerateQBEInit(ctx_->GetGlobalVariableInitValue(0)));
       } else if (arr_decl.init_list.empty()) {
-        Write_("z {}", arr_type.element_type().size());
+        Write_("z {}", arr_type->element_type().size());
       } else {
         Write_("w 0");
       }
-      if (i != arr_type.len() - 1) {
+      if (i != arr_type->len() - 1) {
         Write_(", ");
       }
     }
     Write_(" }}\n");
   } else {
     int base_addr_num = ctx_->NextLocalNum();
-    assert(arr_decl.type->IsArr());
-    auto element_size = arr_type.element_type().size();
+    auto element_size = arr_type->element_type().size();
     WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr_num}, element_size,
                 arr_decl.type->size());
     ctx_->SetNumOfDecl(arr_decl, base_addr_num);
@@ -387,7 +387,7 @@ void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
     // 6.7.9 Initialization
     // 10. If an object that has automatic storage duration is not initialized
     // explicitly, its value is indeterminate.
-    for (auto i = std::size_t{0}, e = arr_type.len();
+    for (auto i = std::size_t{0}, e = arr_type->len();
          i < e && !arr_decl.init_list.empty(); ++i) {
       if (arr_inits.at(i)) {
         arr_inits.at(i)->expr->Accept(*this);
@@ -443,12 +443,13 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
 
   const auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
       record_var_decl.inits);
-  auto& record_type = dynamic_cast<RecordType&>(*record_var_decl.type);
+  const auto* record_type = record_var_decl.type->As<RecordType>();
+  assert(record_type);
   // NOTE: This predicate will make sure that we don't initialize members that
   // exceed the total number of members in a record. Also, it guarantees
   // that accessing element in the initializers will not go out of bound.
   for (auto i = std::size_t{0}, e = inits.size(),
-            slot_count = record_type.SlotCount();
+            slot_count = record_type->SlotCount();
        i < slot_count && i < e; ++i) {
     // TODO: consider the case for union when there are multiple designators. It
     // seems that both Clang and gcc initialized with the last one.
@@ -459,23 +460,23 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
     init->Accept(*this);
     const auto init_num = ctx_->TakePrevExprNum();
 
-    std::size_t offset = record_type.OffsetOf(i);
+    std::size_t offset = record_type->OffsetOf(i);
     if (ctx_->RecordDesignatorValueCount()) {
       // TODO: consider array index designators.
       // NOTE: Only consider identifer designators for now.
       assert(ctx_->RecordDesignatorValueCount() == 1);
-      auto mem_index = record_type.MemberIndex(
+      auto mem_index = record_type->MemberIndex(
           std::get<std::string>(ctx_->GetRecordDesignatorValue(0)));
-      offset = record_type.OffsetOf(mem_index);
+      offset = record_type->OffsetOf(mem_index);
     }
 
     // res_addr = base_addr + offset
     const int res_addr_num = ctx_->NextLocalNum();
     WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
                 FuncScopeTemp{base_addr}, offset);
-    if (init->type->IsStruct() || init->type->IsUnion()) {
+    if (init->type->Is<RecordType>()) {
       Memcpy_(res_addr_num, *init->expr);
-    } else if (init->type->IsPtr()) {
+    } else if (init->type->Is<PtrType>()) {
       WriteInstr_("storel {}, {}", FuncScopeTemp{init_num},
                   FuncScopeTemp{res_addr_num});
     } else {
@@ -508,7 +509,7 @@ void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
       Write_(", ");
     }
   }
-  if (dynamic_cast<FuncType&>(*func_decl.type).IsVariadic()) {
+  if (func_decl.type->As<FuncType>()->IsVariadic()) {
     Write_(", ...");
   }
   Write_(") {{\n");
@@ -531,7 +532,7 @@ void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
 void QbeIrGenerator::Visit(const ParamNode& parameter) {
   int id_num = ctx_->NextLocalNum();
   // TODO: support different data types
-  if (parameter.type->IsPtr()) {
+  if (parameter.type->Is<PtrType>()) {
     Write_("l %.{}", id_num);
   } else {
     Write_("w %.{}", id_num);
@@ -546,7 +547,7 @@ void QbeIrGenerator::AllocMemForParams_(
     int reg_num = ctx_->NextLocalNum();
     WriteInstr_("{0} =l alloc{1} {1}", FuncScopeTemp{reg_num},
                 parameter->type->size());
-    if (parameter->type->IsPtr()) {
+    if (parameter->type->Is<PtrType>()) {
       WriteInstr_("storel {}, {}", FuncScopeTemp{id_num},
                   FuncScopeTemp{reg_num});
     } else {
@@ -881,7 +882,7 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
     return;
   }
 
-  if (id_expr.type->IsArr() || id_expr.type->IsFunc()) {
+  if (id_expr.type->Is<ArrType, FuncType>()) {
     const int addr_num = GenerateLValueAddress_(id_expr);
     ctx_->RecordPrevExprNum(addr_num);
     return;
@@ -889,7 +890,7 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
 
   if (IsGlobalObject(id_expr.id_ref)) {
     int reg_num = ctx_->NextLocalNum();
-    if (id_expr.type->IsPtr()) {
+    if (id_expr.type->Is<PtrType>()) {
       WriteInstr_("{} =l loadl {}", FuncScopeTemp{reg_num},
                   user_defined::GlobalPointer{id_expr.id});
     } else {
@@ -902,7 +903,7 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
     /// the register before use.
     int id_num = ctx_->GetNumOfId(id_expr.id_ref);
     int reg_num = ctx_->NextLocalNum();
-    if (id_expr.type->IsPtr()) {
+    if (id_expr.type->Is<PtrType>()) {
       WriteInstr_("{} =l loadl {}", FuncScopeTemp{reg_num},
                   FuncScopeTemp{id_num});
     } else {
@@ -933,8 +934,7 @@ void QbeIrGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
 
   // load value from res_addr
   const int res_num = ctx_->NextLocalNum();
-  if (arr_sub_expr.type->IsPtr() || arr_sub_expr.type->IsArr() ||
-      arr_sub_expr.type->IsFunc()) {
+  if (arr_sub_expr.type->Is<PtrType, ArrType, FuncType>()) {
     WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
                 FuncScopeTemp{res_addr_num});
   } else {
@@ -985,7 +985,7 @@ void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
   std::vector<int> arg_nums{};
   for (const auto& arg : call_expr.args) {
     int arg_num = 0;
-    if (arg->arg->type->IsArr()) {
+    if (arg->arg->type->Is<ArrType>()) {
       arg_num = GenerateLValueAddress_(*arg->arg);
     } else {
       arg->Accept(*this);
@@ -1007,7 +1007,7 @@ void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
   }
   // Traverse the argument number along with the argument to get the type.
   for (auto i = size_t{0}, e = arg_nums.size(); i < e; ++i) {
-    if (call_expr.args.at(i)->type->IsPtr()) {
+    if (call_expr.args.at(i)->type->Is<PtrType>()) {
       Write_("l %.{}", arg_nums.at(i));
     } else {
       Write_("w %.{}", arg_nums.at(i));
@@ -1035,12 +1035,10 @@ void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   const auto arith_op = postfix_expr.op == PostfixOperator::kIncr
                             ? BinaryOperator::kAdd
                             : BinaryOperator::kSub;
-  if (postfix_expr.operand->type->IsPtr()) {
-    const auto& base_type =
-        dynamic_cast<const PtrType&>(*postfix_expr.operand->type).base_type();
+  if (const auto* ptr_type = postfix_expr.operand->type->As<PtrType>()) {
     WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{res_num},
                 GetBinaryOperator(arith_op), FuncScopeTemp{expr_num},
-                base_type.size());
+                ptr_type->base_type().size());
   } else {
     WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
                 GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
@@ -1053,7 +1051,7 @@ void QbeIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
   const int res_addr_num = GenerateLValueAddress_(mem_expr);
 
   const int res_num = ctx_->NextLocalNum();
-  if (mem_expr.type->IsPtr() || mem_expr.type->IsArr()) {
+  if (mem_expr.type->Is<PtrType, ArrType>()) {
     WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
                 FuncScopeTemp{res_addr_num});
   } else {
@@ -1081,12 +1079,10 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
                                 : BinaryOperator::kSub;
       const auto& operand =
           *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
-      if (operand.type->IsPtr()) {
-        const auto& base_type =
-            dynamic_cast<const PtrType&>(*operand.type).base_type();
+      if (const auto* ptr_type = operand.type->As<PtrType>()) {
         WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{res_num},
                     GetBinaryOperator(arith_op), FuncScopeTemp{expr_num},
-                    base_type.size());
+                    ptr_type->base_type().size());
       } else {
         WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
                     GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
@@ -1134,8 +1130,8 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       const auto& operand_type =
           std::get<std::unique_ptr<ExprNode>>(unary_expr.operand)->type;
       // Is function pointer.
-      if (operand_type->IsPtr() &&
-          dynamic_cast<PtrType&>(*operand_type).base_type().IsFunc()) {
+      if (const auto* ptr_type = operand_type->As<PtrType>();
+          ptr_type && ptr_type->base_type().Is<FuncType>()) {
         // No-op; the function itself also evaluates to the address.
         break;
       }
@@ -1146,7 +1142,7 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       const int res_num = ctx_->NextLocalNum();
       // The result might yet be another pointer if the operand is a pointer to
       // a pointer.
-      if (unary_expr.type->IsPtr()) {
+      if (unary_expr.type->Is<PtrType>()) {
         WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
                     FuncScopeTemp{reg_num});
       } else {
@@ -1248,9 +1244,9 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
       const auto* lhs = bin_expr.lhs.get();
       const auto* rhs = bin_expr.rhs.get();
       // Is pointer arithmetic: (int + ptr) or (ptr + int).
-      if (lhs->type->IsPtr() || rhs->type->IsPtr()) {
+      if (lhs->type->Is<PtrType>() || rhs->type->Is<PtrType>()) {
         // Normalize pointer to lhs.
-        if (rhs->type->IsPtr()) {
+        if (rhs->type->Is<PtrType>()) {
           std::swap(lhs, rhs);
         }
         lhs->Accept(*this);
@@ -1262,8 +1258,7 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
                     FuncScopeTemp{index});
 
         const auto offset = ctx_->NextLocalNum();
-        const auto base_size =
-            dynamic_cast<const PtrType&>(*lhs->type).base_type().size();
+        const auto base_size = lhs->type->As<PtrType>()->base_type().size();
         WriteInstr_("{} =l mul {}, {}", FuncScopeTemp{offset},
                     FuncScopeTemp{ext_index}, base_size);
         const auto res = ctx_->NextLocalNum();
@@ -1280,7 +1275,7 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
       const auto* lhs = bin_expr.lhs.get();
       const auto* rhs = bin_expr.rhs.get();
       // Is pointer arithmetic.
-      if (lhs->type->IsPtr()) {
+      if (const auto* lhs_ptr_type = lhs->type->As<PtrType>()) {
         // Handle (ptr - int).
         if (rhs->type->IsInteger()) {
           lhs->Accept(*this);
@@ -1292,10 +1287,9 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
                       FuncScopeTemp{index});
 
           const auto offset = ctx_->NextLocalNum();
-          const auto base_size =
-              dynamic_cast<const PtrType&>(*lhs->type).base_type().size();
           WriteInstr_("{} =l mul {}, {}", FuncScopeTemp{offset},
-                      FuncScopeTemp{ext_index}, base_size);
+                      FuncScopeTemp{ext_index},
+                      lhs_ptr_type->base_type().size());
           const auto res = ctx_->NextLocalNum();
           WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{res},
                       GetBinaryOperator(bin_expr.op), FuncScopeTemp{ptr},
@@ -1304,7 +1298,7 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
           break;
         }
         // Handle (ptr - ptr).
-        if (rhs->type->IsPtr()) {
+        if (rhs->type->Is<PtrType>()) {
           // [addr(lhs) - addr(rhs)] / base_size
           lhs->Accept(*this);
           const auto lhs_addr = ctx_->TakePrevExprNum();
@@ -1314,12 +1308,11 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
           WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{addr_diff},
                       GetBinaryOperator(bin_expr.op), FuncScopeTemp{lhs_addr},
                       FuncScopeTemp{rhs_addr});
-          const auto base_size =
-              dynamic_cast<const PtrType&>(*lhs->type).base_type().size();
           const auto res = ctx_->NextLocalNum();
           WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{res},
                       GetBinaryOperator(BinaryOperator::kDiv),
-                      FuncScopeTemp{addr_diff}, base_size);
+                      FuncScopeTemp{addr_diff},
+                      lhs_ptr_type->base_type().size());
           ctx_->RecordPrevExprNum(res);
           break;
         }
@@ -1337,7 +1330,7 @@ void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
   const int lhs_addr_num = GenerateLValueAddress_(*assign_expr.lhs);
   assign_expr.rhs->Accept(*this);
   const int rhs_num = ctx_->TakePrevExprNum();
-  if (assign_expr.lhs->type->IsPtr()) {
+  if (assign_expr.lhs->type->Is<PtrType>()) {
     WriteInstr_("storel {}, {}", FuncScopeTemp{rhs_num},
                 FuncScopeTemp{lhs_addr_num});
   } else {
@@ -1349,14 +1342,14 @@ void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
 
 int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
   if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
-    if (IsGlobalObject(id_expr->id_ref) || id_expr->type->IsFunc()) {
+    if (IsGlobalObject(id_expr->id_ref) || id_expr->type->Is<FuncType>()) {
       const int addr_num = ctx_->NextLocalNum();
       WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
                   user_defined::GlobalPointer{id_expr->id});
       return addr_num;
     }
 
-    if (id_expr->type->IsArr()) {
+    if (id_expr->type->Is<ArrType>()) {
       const int addr_num = ctx_->NextLocalNum();
       WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
                   FuncScopeTemp{ctx_->GetNumOfId(id_expr->id_ref)});
@@ -1369,12 +1362,10 @@ int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
   if (const auto* arr_sub_expr = dynamic_cast<const ArrSubExprNode*>(&expr)) {
     int base_addr_num = 0;
     const Type* element_type = nullptr;
-    if (const auto* arr_type =
-            dynamic_cast<const ArrType*>(arr_sub_expr->arr->type.get())) {
+    if (const auto* arr_type = arr_sub_expr->arr->type->As<ArrType>()) {
       base_addr_num = GenerateLValueAddress_(*arr_sub_expr->arr);
       element_type = &arr_type->element_type();
-    } else if (const auto* ptr_type = dynamic_cast<const PtrType*>(
-                   arr_sub_expr->arr->type.get())) {
+    } else if (const auto* ptr_type = arr_sub_expr->arr->type->As<PtrType>()) {
       arr_sub_expr->arr->Accept(*this);
       base_addr_num = ctx_->TakePrevExprNum();
       element_type = &ptr_type->base_type();
@@ -1413,12 +1404,12 @@ int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
     if (mem_expr->op == PostfixOperator::kArrow) {
       mem_expr->expr->Accept(*this);
       base_addr_num = ctx_->TakePrevExprNum();
-      const auto& ptr_type =
-          dynamic_cast<const PtrType&>(*mem_expr->expr->type);
-      record_type = &dynamic_cast<const RecordType&>(ptr_type.base_type());
+      const auto* ptr_type = mem_expr->expr->type->As<PtrType>();
+      assert(ptr_type);
+      record_type = ptr_type->base_type().As<RecordType>();
     } else {
       base_addr_num = GenerateLValueAddress_(*mem_expr->expr);
-      record_type = &dynamic_cast<const RecordType&>(*mem_expr->expr->type);
+      record_type = mem_expr->expr->type->As<RecordType>();
     }
 
     const int addr_num = ctx_->NextLocalNum();
