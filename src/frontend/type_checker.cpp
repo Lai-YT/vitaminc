@@ -583,6 +583,7 @@ void TypeChecker::Visit(InitExprNode& init_expr) {
   // After the last designator, this is the type of the selected object.
   init_expr.type = std::move(target_type);
   init_expr.expr->Accept(*this);
+  init_expr.int_const_val = init_expr.expr->int_const_val;
   // The initializer expression's type must be convertible to the selected
   // object's type.
   if (!init_expr.expr->type->IsConvertibleTo(*init_expr.type)) {
