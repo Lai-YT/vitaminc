@@ -807,6 +807,11 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
   if (operand) {
     (*operand)->Accept(*this);
   }
+  auto error_invalid_argument = [&]() {
+    ErrorTypeAt_((*operand)->loc,
+                 "invalid argument type '{}' to unary expression",
+                 *(*operand)->type);
+  };
   switch (unary_expr.op) {
     case UnaryOperator::kAddr: {
       if (!IsLValue(**operand)) {
@@ -848,9 +853,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       // (promoted) operand. The integer promotions are performed on the
       // operand, and the result has the promoted type.
       if (!(*operand)->type->IsArithmetic()) {
-        ErrorTypeAt_((*operand)->loc,
-                     "invalid argument type '{}' to unary expression",
-                     *(*operand)->type);
+        error_invalid_argument();
       }
       unary_expr.type = (*operand)->type->Clone();
       break;
@@ -861,9 +864,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       // integer promotions are performed on the operand, and the result has the
       // promoted type.
       if (!(*operand)->type->IsInteger()) {
-        ErrorTypeAt_((*operand)->loc,
-                     "invalid argument type '{}' to unary expression",
-                     *(*operand)->type);
+        error_invalid_argument();
       }
       unary_expr.type = (*operand)->type->Clone();
       break;
@@ -872,9 +873,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       // of its operand compares unequal to 0, 1 if the value of its operand
       // compares equal to 0. The result has type `int`.
       if (!(*operand)->type->IsScalar()) {
-        ErrorTypeAt_((*operand)->loc,
-                     "invalid argument type '{}' to unary expression",
-                     *(*operand)->type);
+        error_invalid_argument();
       }
       unary_expr.type = std::make_unique<Int32Type>();
       break;
