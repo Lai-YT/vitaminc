@@ -93,7 +93,6 @@ struct ExprNode  // NOLINT(cppcoreguidelines-special-member-functions)
 
   /// @brief The value if the expression is a integer constant expression.
   std::optional<int> int_const_val{};
-  bool is_global{false};
 };
 
 /// @brief A designator node is used to explicitly reference a member for

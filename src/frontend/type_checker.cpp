@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -41,13 +40,6 @@ bool IsInBodyOf(BodyType type) {
   return std::any_of(body_types.cbegin(), body_types.cend(),
                      [type](auto&& t) { return t == type; });
 }
-
-auto
-    id_is_global  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables):
-                  // Accessible only within this translation unit;
-                  // declaring as a data member introduces unnecessary
-                  // dependency.
-    = std::map<std::string, bool>{};
 
 template <class R, class T>
 constexpr bool IsInRange(T n) noexcept {
@@ -135,10 +127,6 @@ void TypeChecker::Visit(VarDeclNode& decl) {
   decl.type = ResolveType_(*decl.type);
 
   if (decl.init) {
-    if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-      decl.init->is_global = true;
-    }
-
     decl.init->Accept(*this);
     if (!decl.init->type->IsConvertibleTo(*decl.type)) {
       ErrorTypeAt_(
@@ -153,7 +141,6 @@ void TypeChecker::Visit(VarDeclNode& decl) {
 
   if (env_.CurrentScopeKind() == ScopeKind::kFile) {
     decl.is_global = true;
-    id_is_global[decl.id] = true;
   }
 }
 
@@ -172,10 +159,6 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
     const Type& target_type =
         init->des.empty() ? arr_type->element_type() : *arr_decl.type;
     CheckInitializer_(*init, target_type);
-
-    if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-      init->is_global = true;
-    }
   }
 
   auto symbol = std::make_unique<SymbolEntry>(arr_decl);
@@ -183,7 +166,6 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
 
   if (env_.CurrentScopeKind() == ScopeKind::kFile) {
     arr_decl.is_global = true;
-    id_is_global[arr_decl.id] = true;
   }
 }
 
@@ -245,9 +227,6 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
           "initializing '{}' with an expression of incompatible type '{}'",
           *record_var_decl.type, *expr.type);
     }
-    if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-      expr.is_global = true;
-    }
   } else {
     const auto* record_type = record_var_decl.type->As<RecordType>();
     assert(record_type);
@@ -267,19 +246,15 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
         init->expr->Accept(*this);
         init->type = init->expr->type->Clone();
       }
-      if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-        init->is_global = true;
-      }
     }
+  }
+
+  if (env_.CurrentScopeKind() == ScopeKind::kFile) {
+    record_var_decl.is_global = true;
   }
 
   auto symbol = std::make_unique<SymbolEntry>(record_var_decl);
   env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
-
-  if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-    record_var_decl.is_global = true;
-    id_is_global[record_var_decl.id] = true;
-  }
 }
 
 void TypeChecker::Visit(EnumConstDeclNode& enum_const_decl) {
@@ -592,9 +567,6 @@ void TypeChecker::Visit(InitExprNode& init_expr) {
         "initializing '{}' with an expression of incompatible type '{}'",
         *init_expr.type, *init_expr.expr->type);
   }
-  if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-    init_expr.expr->is_global = true;
-  }
 }
 
 void TypeChecker::CheckInitializer_(InitExprNode& init_expr,
@@ -653,9 +625,6 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
   }
   id_expr.type = symbol->type->Clone();
   id_expr.id_ref = symbol->id_ref;
-  if (id_is_global.count(id_expr.id) != 0) {
-    id_expr.is_global = true;
-  }
   // This identifier is one of the following:
   // 1. An enumeration constant.
   // 2. A variable.
@@ -689,7 +658,6 @@ void TypeChecker::Visit(ArrSubExprNode& arr_sub_expr) {
     ErrorAt_(arr_sub_expr.arr->loc,
              "subscripted value is not an array or pointer");
   }
-  arr_sub_expr.is_global = arr_sub_expr.arr->is_global;
 }
 
 void TypeChecker::Visit(CondExprNode& cond_expr) {

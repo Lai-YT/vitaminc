@@ -94,24 +94,16 @@ class PrevExprNumRecorder {
   int prev_expr_num_ = kNoRecord;
 };
 
-struct GlobalVarInitVal {
+/// @brief Format a constant expression as a QBE typed value.
+/// @return Formatted QBE value, e.g. "w 4" (word with value 4).
+std::string FormatQBEConstant(const ExprNode& init) {
   // TODO: support other types, such as float, long, short
-  std::variant<int> value;
-  std::shared_ptr<Type> type;
-};
-
-/// @brief Generate corresponding QBE string based on `type` and `value`.
-/// @return formatted QBE string with type and value, e.g. w 4 (word of value 4)
-std::string GenerateQBEInit(const GlobalVarInitVal& init) {
-  return std::visit(
-      [&init](auto&& arg) {
-        if (init.type->Is<Int32Type>()) {
-          return "w " + std::to_string(arg);
-        }
-        return std::string("");
-      },
-      init.value);
+  if (init.type->Is<Int32Type>()) {
+    return "w " + std::to_string(*init.int_const_val);
+  }
+  assert(false);
 }
+
 /// @brief Associates a case value expression with its entry label.
 struct CaseBlock {
   int value;
@@ -211,20 +203,6 @@ class QbeContext {
     return *return_value_addr_num_;
   }
 
-  /// @brief Clears values collected for the next global initializer.
-  void ClearGlobalVariableInitValues() {
-    global_var_init_vals_.clear();
-  }
-
-  void AddGlobalVariableInitValue(GlobalVarInitVal val) {
-    global_var_init_vals_.push_back(std::move(val));
-  }
-
-  /// @param i Zero-based index of the initializer value.
-  const GlobalVarInitVal& GetGlobalVariableInitValue(std::size_t i) const {
-    return global_var_init_vals_.at(i);
-  }
-
   /// @brief Clears values collected for the next record designator.
   void ClearRecordDesignatorValues() {
     record_des_vals_.clear();
@@ -280,10 +258,6 @@ class QbeContext {
   std::optional<BlockLabel> return_target_;
   std::optional<int> return_value_addr_num_;
 
-  /// @brief Stores values from bottom level nodes and pass them to upper level
-  /// nodes because global variables are required to initialize exact values at
-  /// declaration.
-  std::vector<GlobalVarInitVal> global_var_init_vals_{};
   /// @note Designator values that allows struct and union to designate the
   /// correct member or index for initialization.
   std::vector<std::variant<std::string, int>> record_des_vals_{};
@@ -308,11 +282,9 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
   if (decl.is_global) {
     // TODO: support different data types.
     if (decl.init) {
-      ctx_->ClearGlobalVariableInitValues();
-      decl.init->Accept(*this);
       Write_("export data {} = align {} {{ {} }}\n",
              user_defined::GlobalPointer{decl.id}, decl.type->size(),
-             GenerateQBEInit(ctx_->GetGlobalVariableInitValue(0)));
+             FormatQBEConstant(*decl.init));
     } else {
       // `z` in QBE stands for allocating n bytes of memory space.
       Write_("export data {0} = align {1} {{ z {1} }}\n",
@@ -360,12 +332,10 @@ void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
     Write_("export data {} = align {} {{ ",
            user_defined::GlobalPointer{arr_decl.id},
            arr_type->element_type().size());
-
     for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
-      if (arr_inits.at(i)) {
-        ctx_->ClearGlobalVariableInitValues();
-        arr_inits.at(i)->expr->Accept(*this);
-        Write_("{}", GenerateQBEInit(ctx_->GetGlobalVariableInitValue(0)));
+      const auto& arr_init = arr_inits.at(i);
+      if (arr_init) {
+        Write_("{}", FormatQBEConstant(*arr_init));
       } else if (arr_decl.init_list.empty()) {
         Write_("z {}", arr_type->element_type().size());
       } else {
@@ -877,7 +847,6 @@ void QbeIrGenerator::Visit(const NullExprNode& null_expr) {
 void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
   // The id expression acts as a constant expression.
   if (id_expr.const_expr) {
-    id_expr.const_expr->is_global = id_expr.is_global;
     id_expr.const_expr->Accept(*this);
     return;
   }
@@ -915,14 +884,9 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
 }
 
 void QbeIrGenerator::Visit(const IntConstExprNode& int_expr) {
-  if (int_expr.is_global) {
-    ctx_->AddGlobalVariableInitValue(
-        {int_expr.val, std::make_shared<Int32Type>()});
-  } else {
-    int num = ctx_->NextLocalNum();
-    WriteInstr_("{} =w copy {}", FuncScopeTemp{num}, int_expr.val);
-    ctx_->RecordPrevExprNum(num);
-  }
+  int num = ctx_->NextLocalNum();
+  WriteInstr_("{} =w copy {}", FuncScopeTemp{num}, int_expr.val);
+  ctx_->RecordPrevExprNum(num);
 }
 
 void QbeIrGenerator::Visit(const ArgExprNode& arg_expr) {
