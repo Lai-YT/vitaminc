@@ -306,12 +306,21 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
   }
 
   // Set the value of the enumerators.
+  // 6.7.2.2 If the first enumerator has no =, the value of its enumeration
+  // constant is 0. Each subsequent enumerator with no = defines its enumeration
+  // constant as the value of the constant expression obtained by adding 1 to
+  // the value of the previous enumeration constant. (The use of enumerators
+  // with = may produce enumeration constants with values that duplicate other
+  // values in the same enumeration.)
   auto next_value = std::int64_t{0};
   for (auto& enum_const : enum_decl.enum_consts) {
     enum_const->Accept(*this);
     auto value = next_value;
     if (enum_const->val_expr) {
-      if (!enum_const->val_expr->type->IsEqual(PrimitiveType::kInt)) {
+      // 6.7.2.2 The expression that defines the value of an enumeration
+      // constant shall be an integer constant expression that has a value
+      // representable as an `int`.
+      if (!enum_const->val_expr->type->IsInteger()) {
         ErrorAt_(enum_const->val_expr->loc,
                  "enumerator value must have integer type");
       }
@@ -505,7 +514,7 @@ void TypeChecker::Visit(ContinueStmtNode& continue_stmt) {
 
 void TypeChecker::Visit(SwitchStmtNode& switch_stmt) {
   switch_stmt.ctrl->Accept(*this);
-  if (!switch_stmt.ctrl->type->IsConvertibleTo(PrimType{PrimitiveType::kInt})) {
+  if (!switch_stmt.ctrl->type->IsInteger()) {
     ErrorTypeAt_(switch_stmt.ctrl->loc,
                  "statement requires expression of integer type, not '{}'",
                  *switch_stmt.ctrl->type);
@@ -533,7 +542,7 @@ void TypeChecker::Visit(CaseStmtNode& case_stmt) {
     ErrorAt_(case_stmt.loc, "'case' statement not in switch statement");
   }
   case_stmt.expr->Accept(*this);
-  if (!case_stmt.expr->type->IsConvertibleTo(PrimType{PrimitiveType::kInt})) {
+  if (!case_stmt.expr->type->IsInteger()) {
     ErrorTypeAt_(case_stmt.expr->loc,
                  "integer constant expression must have integer type, not '{}'",
                  *case_stmt.expr->type);
@@ -604,7 +613,7 @@ void TypeChecker::Visit(ArrDesNode& arr_des) {
   if (!arr_type) {
     ErrorAt_(arr_des.loc, "array designator in non-array initializer");
   }
-  if (!arr_des.index->type->IsEqual(PrimitiveType::kInt)) {
+  if (!arr_des.index->type->IsInteger()) {
     ErrorAt_(arr_des.index->loc,
              "index in array designator not of integer type");
   }
