@@ -105,7 +105,7 @@ struct GlobalVarInitVal {
 std::string GenerateQBEInit(const GlobalVarInitVal& init) {
   return std::visit(
       [&init](auto&& arg) {
-        if (init.type->IsEqual(PrimitiveType::kInt)) {
+        if (init.type->IsInt32()) {
           return "w " + std::to_string(arg);
         }
         return std::string("");
@@ -916,7 +916,7 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
 void QbeIrGenerator::Visit(const IntConstExprNode& int_expr) {
   if (int_expr.is_global) {
     ctx_->AddGlobalVariableInitValue(
-        {int_expr.val, std::make_shared<PrimType>(PrimitiveType::kInt)});
+        {int_expr.val, std::make_shared<Int32Type>()});
   } else {
     int num = ctx_->NextLocalNum();
     WriteInstr_("{} =w copy {}", FuncScopeTemp{num}, int_expr.val);

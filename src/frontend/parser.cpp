@@ -26,8 +26,7 @@ namespace {
 /// wrapping `resolved_type`.
 std::unique_ptr<Type> ResolveType(std::unique_ptr<Type> resolved_type,
                                   std::unique_ptr<Type> unknown_type) {
-  if (unknown_type->IsPrim()) {
-    assert(unknown_type->IsEqual(PrimitiveType::kUnknown));
+  if (unknown_type->IsUnknown()) {
     return resolved_type;
   }
   if (unknown_type->IsPtr()) {
@@ -285,7 +284,7 @@ Parser::DeclSpecResult Parser::DeclarationSpecifiers_() {
 // type_specifier = "int" | struct_or_union_specifier | enum_specifier
 Parser::DeclSpecResult Parser::TypeSpecifier_() {
   if (Match_("int")) {
-    return std::make_unique<PrimType>(PrimitiveType::kInt);
+    return std::make_unique<Int32Type>();
   }
   if (Check_("struct") || Check_("union")) {
     return StructOrUnionSpecifier_();
@@ -506,8 +505,8 @@ std::unique_ptr<DeclNode> Parser::Declarator_() {
   const int ptr_count = PointerOpt_();
   auto decl = DirectDeclarator_();
   for (int i = 0; i < ptr_count; ++i) {
-    auto unknown_ptr_type = std::make_unique<PtrType>(
-        std::make_unique<PrimType>(PrimitiveType::kUnknown));
+    auto unknown_ptr_type =
+        std::make_unique<PtrType>(std::make_unique<UnknownType>());
     decl->type =
         ResolveType(std::move(unknown_ptr_type), std::move(decl->type));
   }
@@ -526,8 +525,8 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
     Expect_(")");
   } else {
     const Token id = ExpectId_();
-    auto type = std::make_unique<PrimType>(PrimitiveType::kUnknown);
-    decl = std::make_unique<VarDeclNode>(id.loc, id.lex, std::move(type));
+    decl = std::make_unique<VarDeclNode>(id.loc, id.lex,
+                                         std::make_unique<UnknownType>());
   }
 
   while (Check_("[") || Check_("(")) {
@@ -544,11 +543,9 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
       }
     } else if (Match_("(")) {
       auto param_list = ParameterTypeListOpt_();
-      auto param_types = CloneParamTypes(param_list.params);
-      auto return_type = std::make_unique<PrimType>(PrimitiveType::kUnknown);
-      auto func_type = std::make_unique<FuncType>(std::move(return_type),
-                                                  std::move(param_types),
-                                                  param_list.is_variadic);
+      auto func_type = std::make_unique<FuncType>(
+          std::make_unique<UnknownType>(), CloneParamTypes(param_list.params),
+          param_list.is_variadic);
       // If the direct declarator has a pointer type, this is a declaration of a
       // function pointer, not a function.
       if (decl->type->IsPtr()) {
@@ -661,15 +658,14 @@ std::unique_ptr<Type> Parser::AbstractDeclaratorOpt_() {
   if (IsAbstractDeclaratorStart(Peek_())) {
     return AbstractDeclarator_();
   }
-  return std::make_unique<PrimType>(PrimitiveType::kUnknown);
+  return std::make_unique<UnknownType>();
 }
 
 // abstract_declarator = "*"* direct_abstract_declarator | "*"+
 std::unique_ptr<Type> Parser::AbstractDeclarator_() {
   const int ptr_count = PointerOpt_();
-  auto type = (Check_("(") || Check_("["))
-                  ? DirectAbstractDeclarator_()
-                  : std::make_unique<PrimType>(PrimitiveType::kUnknown);
+  auto type = (Check_("(") || Check_("[")) ? DirectAbstractDeclarator_()
+                                           : std::make_unique<UnknownType>();
   for (int i = 0; i < ptr_count; ++i) {
     type = std::make_unique<PtrType>(std::move(type));
   }
@@ -679,8 +675,7 @@ std::unique_ptr<Type> Parser::AbstractDeclarator_() {
 // direct_abstract_declarator = ("(" abstract_declarator ")")? ("[" num "]" |
 //    "(" parameter_type_list_opt)*
 std::unique_ptr<Type> Parser::DirectAbstractDeclarator_() {
-  std::unique_ptr<Type> type =
-      std::make_unique<PrimType>(PrimitiveType::kUnknown);
+  std::unique_ptr<Type> type = std::make_unique<UnknownType>();
 
   if (Check_("(") && IsAbstractDeclaratorStart(Peek_(1))) {
     Consume_();  // "("
@@ -695,10 +690,9 @@ std::unique_ptr<Type> Parser::DirectAbstractDeclarator_() {
       type = std::make_unique<ArrType>(std::move(type), num.num);
     } else if (Match_("(")) {
       auto param_list = ParameterTypeListOpt_();
-      auto param_types = CloneParamTypes(param_list.params);
       auto func_type = std::make_unique<FuncType>(
-          std::make_unique<PrimType>(PrimitiveType::kUnknown),
-          std::move(param_types), param_list.is_variadic);
+          std::make_unique<UnknownType>(), CloneParamTypes(param_list.params),
+          param_list.is_variadic);
       type = ResolveType(std::move(func_type), std::move(type));
     }
   }

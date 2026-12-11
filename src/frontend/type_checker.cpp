@@ -80,20 +80,13 @@ bool IsModifiableLValue(const ExprNode& expr) {
 }  // namespace
 
 std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
-  if (type.IsPrim()) {
+  if (type.IsArithmetic()) {
     return type.Clone();
   }
 
   // Lookup the definition.
   // NOTE: unnamed types should always be defined at appearance; no resolution
   // required.
-
-  if (const auto* enum_type = dynamic_cast<const EnumType*>(&type)) {
-    if (enum_type->id().empty()) {
-      return enum_type->Clone();
-    }
-    return env_.LookUpType(enum_type->id())->type->Clone();
-  }
 
   if (const auto* record_type = dynamic_cast<const RecordType*>(&type)) {
     if (record_type->id().empty()) {
@@ -435,9 +428,9 @@ void TypeChecker::InstallBuiltins_() {
   // - int __builtin_print(int)
 
   auto param_types = std::vector<std::unique_ptr<Type>>{};
-  param_types.emplace_back(std::make_unique<PrimType>(PrimitiveType::kInt));
-  auto func_type = std::make_unique<FuncType>(
-      std::make_unique<PrimType>(PrimitiveType::kInt), std::move(param_types));
+  param_types.emplace_back(std::make_unique<Int32Type>());
+  auto func_type = std::make_unique<FuncType>(std::make_unique<Int32Type>(),
+                                              std::move(param_types));
   auto symbol = std::make_unique<SymbolEntry>(
       "__builtin_print", std::move(func_type), BuiltinKind::kPrint);
   env_.AddSymbol(std::move(symbol), ScopeKind::kFile);
@@ -486,7 +479,7 @@ void TypeChecker::Visit(ForStmtNode& for_stmt) {
 
 void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
   ret_stmt.expr->Accept(*this);
-  if (!ret_stmt.expr->type->IsEqual(PrimitiveType::kInt)) {
+  if (!ret_stmt.expr->type->IsInt32()) {
     // TODO: return value type does not match the function type
   }
 }
@@ -672,7 +665,7 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
 }
 
 void TypeChecker::Visit(IntConstExprNode& int_expr) {
-  int_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+  int_expr.type = std::make_unique<Int32Type>();
   int_expr.int_const_val = int_expr.val;
 }
 
@@ -714,9 +707,8 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
   // both operands have void type, the result has void type.
   cond_expr.type = cond_expr.then->type->Clone();
 
-  if (cond_expr.type->IsEqual(PrimitiveType::kInt) &&
-      cond_expr.predicate->int_const_val && cond_expr.then->int_const_val &&
-      cond_expr.or_else->int_const_val) {
+  if (cond_expr.type->IsInt32() && cond_expr.predicate->int_const_val &&
+      cond_expr.then->int_const_val && cond_expr.or_else->int_const_val) {
     cond_expr.int_const_val = *cond_expr.predicate->int_const_val
                                   ? *cond_expr.then->int_const_val
                                   : *cond_expr.or_else->int_const_val;
@@ -849,7 +841,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       // TODO:
       // The value of the result is implementation-defined, and its type (an
       // unsigned integer type) is `size_t`, ...
-      unary_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+      unary_expr.type = std::make_unique<Int32Type>();
       break;
     case UnaryOperator::kPos:
     case UnaryOperator::kNeg:
@@ -885,7 +877,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
                      "invalid argument type '{}' to unary expression",
                      *(*operand)->type);
       }
-      unary_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+      unary_expr.type = std::make_unique<Int32Type>();
       break;
   }
 
@@ -902,7 +894,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
     if (size <= static_cast<std::size_t>(std::numeric_limits<int>::max())) {
       unary_expr.int_const_val = static_cast<int>(size);
     }
-  } else if (unary_expr.type->IsEqual(PrimitiveType::kInt) && operand &&
+  } else if (unary_expr.type->IsInt32() && operand &&
              (*operand)->int_const_val) {
     const auto value = *(*operand)->int_const_val;
     switch (unary_expr.op) {
@@ -994,7 +986,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       // Is pointer arithemtic.
       if (is_ptr_to_obj(lhs_type) && is_ptr_to_obj(rhs_type) &&
           lhs_type.IsEqual(rhs_type)) {
-        bin_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+        bin_expr.type = std::make_unique<Int32Type>();
         break;
       }
       if (is_ptr_to_obj(lhs_type) && rhs_type.IsInteger()) {
@@ -1026,7 +1018,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       //   compatible incomplete types.
       if ((lhs_type.IsReal() && rhs_type.IsReal()) ||
           (is_ptr_to_obj(lhs_type) && lhs_type.IsEqual(rhs_type))) {
-        bin_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+        bin_expr.type = std::make_unique<Int32Type>();
         break;
       }
       error_invalid_operand();
@@ -1041,7 +1033,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       // * one operand is a pointer and the other is a null pointer constant.
       if ((lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) ||
           (lhs_type.IsPtr() && lhs_type.IsEqual(rhs_type))) {
-        bin_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+        bin_expr.type = std::make_unique<Int32Type>();
         break;
       }
       error_invalid_operand();
@@ -1056,7 +1048,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
     case BinaryOperator::kLor:
     case BinaryOperator::kLand:
       if (lhs_type.IsScalar() && rhs_type.IsScalar()) {
-        bin_expr.type = std::make_unique<PrimType>(PrimitiveType::kInt);
+        bin_expr.type = std::make_unique<Int32Type>();
         break;
       }
       error_invalid_operand();
@@ -1068,8 +1060,8 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       break;
   };
 
-  if (!bin_expr.type->IsEqual(PrimitiveType::kInt) ||
-      !bin_expr.lhs->int_const_val || !bin_expr.rhs->int_const_val) {
+  if (!bin_expr.type->IsInt32() || !bin_expr.lhs->int_const_val ||
+      !bin_expr.rhs->int_const_val) {
     return;
   }
 

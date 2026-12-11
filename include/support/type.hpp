@@ -2,26 +2,21 @@
 #define TYPE_HPP_
 
 #include <cstddef>
-#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
-/// @note C has a lots of primitive type. We might need to use classes to
-/// implement type coercion rules.
-enum class PrimitiveType : std::uint8_t {
-  kUnknown = 0,  // HACK: default initialized to 0 -> unknown
-  kInt,
-};
-
 /// @brief The abstract base class for all types.
 class Type {
  public:
-  virtual bool IsPtr() const noexcept {
+  virtual bool IsUnknown() const noexcept {
     return false;
   }
-  virtual bool IsPrim() const noexcept {
+  virtual bool IsInt32() const noexcept {
+    return false;
+  }
+  virtual bool IsPtr() const noexcept {
     return false;
   }
   virtual bool IsArr() const noexcept {
@@ -45,7 +40,7 @@ class Type {
   // 6.2.5 The type char, the signed and unsigned integer types, and the
   // enumerated types are collectively called integer types.
   bool IsInteger() const noexcept {
-    return IsEqual(PrimitiveType::kInt) || IsEnum();
+    return IsInt32() || IsEnum();
   }
   // 6.2.5 Integer and floating types are collectively called arithmetic types.
   bool IsArithmetic() const noexcept {
@@ -63,8 +58,6 @@ class Type {
   }
 
   virtual bool IsEqual(const Type& that) const noexcept = 0;
-  /// @brief A convenience function to compare with a primitive type.
-  bool IsEqual(PrimitiveType that) const noexcept;
 
   /// @note `that` is not necessarily convertible to `this`.
   /// @note Two types that are equal are always compatible.
@@ -101,13 +94,25 @@ class Type {
   }
 };
 
-/// @brief A primitive type wrapper.
-class PrimType : public Type {
+class UnknownType : public Type {
  public:
-  /// @note Implicit conversion is intentional.
-  PrimType(PrimitiveType prim_type) : prim_type_{prim_type} {}
+  bool IsUnknown() const noexcept override {
+    return true;
+  }
 
-  bool IsPrim() const noexcept override {
+  std::string ToString() const override;
+  std::unique_ptr<Type> Clone() const override;
+
+ private:
+  // @note Shouldn't be called.
+  bool IsEqual(const Type& that) const noexcept override;
+  // @note Shouldn't be called.
+  std::size_t size() const override;
+};
+
+class Int32Type : public Type {
+ public:
+  bool IsInt32() const noexcept override {
     return true;
   }
 
@@ -117,8 +122,6 @@ class PrimType : public Type {
   std::unique_ptr<Type> Clone() const override;
 
  private:
-  PrimitiveType prim_type_;
-
   bool ConvertibleHook_(const Type& that) const noexcept override;
 };
 

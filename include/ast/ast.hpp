@@ -89,8 +89,7 @@ struct ExprNode  // NOLINT(cppcoreguidelines-special-member-functions)
   /// @note To make the class abstract.
   ~ExprNode() override = 0;
 
-  std::unique_ptr<Type> type =
-      std::make_unique<PrimType>(PrimitiveType::kUnknown);
+  std::unique_ptr<Type> type = std::make_unique<UnknownType>();
 
   /// @brief The value if the expression is a integer constant expression.
   std::optional<int> int_const_val{};
@@ -111,8 +110,7 @@ struct DesNode  // NOLINT(cppcoreguidelines-special-member-functions)
   ~DesNode() override = 0;
 
   /// @brief Type of the subobject selected by this designator.
-  std::unique_ptr<Type> type =
-      std::make_unique<PrimType>(PrimitiveType::kUnknown);
+  std::unique_ptr<Type> type = std::make_unique<UnknownType>();
 };
 
 /// @brief A declaration statement may declare multiple identifiers.
@@ -194,8 +192,7 @@ struct RecordVarDeclNode : public DeclNode {
 struct EnumConstDeclNode : public DeclNode {
   EnumConstDeclNode(Location loc, std::string id,
                     std::unique_ptr<ExprNode> val_expr = {})
-      : DeclNode{loc, std::move(id),
-                 std::make_unique<PrimType>(PrimitiveType::kInt)},
+      : DeclNode{loc, std::move(id), std::make_unique<Int32Type>()},
         val_expr{std::move(val_expr)} {}
 
   void Accept(NonModifyingVisitor&) const override;

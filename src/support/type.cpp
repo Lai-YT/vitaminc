@@ -1,6 +1,7 @@
 #include "support/type.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cstddef>
 #include <iterator>
 #include <memory>
@@ -10,40 +11,40 @@
 #include <utility>
 #include <vector>
 
-bool Type::IsEqual(PrimitiveType that) const noexcept {
-  return IsEqual(PrimType{that});
+bool UnknownType::IsEqual(const Type& that) const noexcept {
+  assert(false);
 }
 
-bool PrimType::IsEqual(const Type& that) const noexcept {
-  if (const auto* that_prim = dynamic_cast<const PrimType*>(&that)) {
-    return that_prim->prim_type_ == prim_type_;
-  }
-  return false;
+std::size_t UnknownType::size() const {
+  assert(false);
 }
 
-bool PrimType::ConvertibleHook_(const Type& that) const noexcept {
-  return prim_type_ == PrimitiveType::kInt && that.IsEnum();
+std::string UnknownType::ToString() const {
+  return "unknown";
 }
 
-std::size_t PrimType::size() const {
-  switch (prim_type_) {
-    case PrimitiveType::kInt:
-    default:
-      return 4;
-  }
+std::unique_ptr<Type> UnknownType::Clone() const {
+  return std::make_unique<UnknownType>();
 }
 
-std::string PrimType::ToString() const {
-  switch (prim_type_) {
-    case PrimitiveType::kInt:
-      return "int";
-    default:
-      return "unknown";
-  }
+bool Int32Type::IsEqual(const Type& that) const noexcept {
+  return that.IsInt32();
 }
 
-std::unique_ptr<Type> PrimType::Clone() const {
-  return std::make_unique<PrimType>(prim_type_);
+std::size_t Int32Type::size() const {
+  return 4;
+}
+
+std::string Int32Type::ToString() const {
+  return "int";
+}
+
+std::unique_ptr<Type> Int32Type::Clone() const {
+  return std::make_unique<Int32Type>();
+}
+
+bool Int32Type::ConvertibleHook_(const Type& that) const noexcept {
+  return that.IsEnum();
 }
 
 bool PtrType::IsEqual(const Type& that) const noexcept {
@@ -371,7 +372,7 @@ bool EnumType::IsEqual(const Type& that) const noexcept {
 }
 
 std::size_t EnumType::size() const {
-  return PrimType{PrimitiveType::kInt}.size();
+  return Int32Type{}.size();
 }
 
 std::string EnumType::ToString() const {
@@ -386,5 +387,5 @@ std::unique_ptr<Type> EnumType::Clone() const {
 }
 
 bool EnumType::ConvertibleHook_(const Type& that) const noexcept {
-  return that.IsEqual(PrimitiveType::kInt);
+  return that.IsInt32();
 }

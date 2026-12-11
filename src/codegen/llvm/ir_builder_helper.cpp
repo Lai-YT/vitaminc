@@ -8,7 +8,6 @@
 
 #include <algorithm>
 #include <cassert>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -53,11 +52,8 @@ llvm::Function* LLVMIRBuilderHelper::CurrFunc() {
 }
 
 llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
-  if (type.IsPrim()) {
-    if (type.IsEqual(PrimitiveType::kInt)) {
-      return builder_.getInt32Ty();
-    }
-    throw std::runtime_error{"unknown type in GetOrCreateLLVMType!"};
+  if (type.IsInt32() || type.IsEnum()) {
+    return builder_.getInt32Ty();
   } else if (type.IsPtr()) {
     return builder_.getPtrTy();
   } else if (type.IsArr()) {
@@ -101,8 +97,6 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
       field_types.push_back(GetOrCreateLLVMType(*(*largest_field)->type));
     }
     return llvm::StructType::create(builder_.getContext(), field_types, name);
-  } else if (type.IsEnum()) {
-    return builder_.getInt32Ty();
   } else if (type.IsFunc()) {
     const auto& func_type = dynamic_cast<const FuncType&>(type);
     auto* return_type = GetOrCreateLLVMType(func_type.return_type());
