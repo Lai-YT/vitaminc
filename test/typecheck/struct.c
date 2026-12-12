@@ -13,19 +13,11 @@ int main() {
     int penny;
   };
 
-  struct birth bd1 = {
-    .date = 1,
-    .month = 1,
-    .year = 1995,
-  };
-
-  struct birth bd2 = {3, 3, 1998};
-
-  struct birth bd3[3] = {[0].date = 4, [1].year = 1999};
+  struct birth bd = {1, 1, 1995};
 
   struct birth a, *b, c[3];
 
-  bd1.date;
+  bd.date;
 
   struct animal {
     int lion;
@@ -37,11 +29,7 @@ int main() {
     int fiction;
     int sci_fi;
     int history;
-  } library = {
-    .fiction = 100,
-    .sci_fi = 50,
-    .history = 500,
-  };
+  } library = {100, 50, 500};
 
   struct {
     int x;
@@ -52,7 +40,7 @@ int main() {
 
   struct {
     int x, y;
-  } p2 = { .x = 2, .y = 2 };
+  } p2 = {2, 2};
 
   return 0;
 }

@@ -1,7 +1,7 @@
 union U {
   int v;
   int* p;
-} u = {.v = 1};
+} u = {1};
 
 union U uu;
 

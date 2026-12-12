@@ -1,6 +1,6 @@
 struct S {
   int x, y;
-} s = {.x = 1 /*, y = 0 */};
+} s = {1 /*, 0 */};
 
 struct S us;
 

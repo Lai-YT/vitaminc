@@ -26,48 +26,21 @@ TransUnitNode <1:1>
               IntConstExprNode <20:26> 5: int
         DeclStmtNode <22:3>
           RecordVarDeclNode <22:15> circle: union shape
-            InitExprNode <22:35> int
-              IdDesNode <22:26> circle: int
-              IntConstExprNode <22:35> 1: int
-        DeclStmtNode <23:3>
-          ArrDeclNode <23:15> puzzles: union shape[3]
-            InitExprNode <23:42> int
-              ArrDesNode <23:30> union shape
-                IntConstExprNode <23:30> 0: int
-              IdDesNode <23:33> circle: int
-              IntConstExprNode <23:42> 1: int
-            InitExprNode <23:60> int
-              ArrDesNode <23:46> union shape
-                IntConstExprNode <23:46> 1: int
-              IdDesNode <23:49> triangle: int
-              IntConstExprNode <23:60> 2: int
-            InitExprNode <23:76> int
-              ArrDesNode <23:64> union shape
-                IntConstExprNode <23:64> 2: int
-              IdDesNode <23:67> square: int
-              IntConstExprNode <23:76> 4: int
-        DeclStmtNode <25:3>
-          RecordVarDeclNode <25:15> a: union shape
-          VarDeclNode <25:19> b: union shape*
-          ArrDeclNode <25:22> c: union shape[3]
-        ExprStmtNode <27:3>
-          RecordMemExprNode <27:3> .circle: int
-            IdExprNode <27:3> s: union shape
-        DeclStmtNode <29:3>
-          RecordDeclNode <29:9> union gender definition
-            FieldNode <30:9> male: int
-            FieldNode <31:9> female: int
-          RecordVarDeclNode <32:5> girl: union gender
-            InitExprNode <33:15> int
-              IdDesNode <33:6> female: int
-              IntConstExprNode <33:15> 1: int
-        DeclStmtNode <36:3>
-          RecordDeclNode <36:9> union birth_place definition
-            FieldNode <37:9> tw: int
-            FieldNode <38:9> us: int
-          RecordVarDeclNode <39:5> yt: union birth_place
-            InitExprNode <40:11> int
-              IdDesNode <40:6> tw: int
-              IntConstExprNode <40:11> 1: int
-        ReturnStmtNode <43:3>
-          IntConstExprNode <43:10> 0: int
+            InitExprNode <22:25> int
+              IntConstExprNode <22:25> 1: int
+        DeclStmtNode <24:3>
+          RecordVarDeclNode <24:15> a: union shape
+          VarDeclNode <24:19> b: union shape*
+          ArrDeclNode <24:22> c: union shape[3]
+        ExprStmtNode <26:3>
+          RecordMemExprNode <26:3> .circle: int
+            IdExprNode <26:3> s: union shape
+        DeclStmtNode <28:3>
+          RecordDeclNode <28:9> union birth_place definition
+            FieldNode <29:9> tw: int
+            FieldNode <30:9> us: int
+          RecordVarDeclNode <31:5> yt: union birth_place
+            InitExprNode <31:11> int
+              IntConstExprNode <31:11> 1: int
+        ReturnStmtNode <33:3>
+          IntConstExprNode <33:10> 0: int

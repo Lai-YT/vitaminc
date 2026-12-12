@@ -10,7 +10,6 @@ struct AstNode;
 struct StmtNode;
 struct ExprNode;
 struct DeclNode;
-struct DesNode;
 struct DeclStmtNode;
 struct VarDeclNode;
 struct ArrDeclNode;
@@ -39,8 +38,6 @@ struct CaseStmtNode;
 struct DefaultStmtNode;
 struct ExprStmtNode;
 struct InitExprNode;
-struct ArrDesNode;
-struct IdDesNode;
 struct NullExprNode;
 struct IdExprNode;
 struct ConstExprNode;
@@ -77,7 +74,6 @@ class Visitor {
   virtual void Visit(CondMut<ExprNode>&) {}
   virtual void Visit(CondMut<DeclStmtNode>&) {}
   virtual void Visit(CondMut<DeclNode>&) {}
-  virtual void Visit(CondMut<DesNode>&) {}
   virtual void Visit(CondMut<VarDeclNode>&) {}
   virtual void Visit(CondMut<ArrDeclNode>&) {}
   virtual void Visit(CondMut<RecordDeclNode>&) {}
@@ -105,8 +101,6 @@ class Visitor {
   virtual void Visit(CondMut<DefaultStmtNode>&) {}
   virtual void Visit(CondMut<ExprStmtNode>&) {}
   virtual void Visit(CondMut<InitExprNode>&) {}
-  virtual void Visit(CondMut<ArrDesNode>&) {}
-  virtual void Visit(CondMut<IdDesNode>&) {}
   virtual void Visit(CondMut<NullExprNode>&) {}
   virtual void Visit(CondMut<IdExprNode>&) {}
   virtual void Visit(CondMut<ConstExprNode>&) {}

@@ -1,5 +1,3 @@
-int __builtin_print(int);
-
 struct S {
   int x;
   int y;
@@ -23,12 +21,13 @@ int main() {
   __builtin_print(copy.x);
   __builtin_print(copy.y);
   __builtin_print(*copy.p);
-  union ValOrPtr vop = {.val = 4};
+  union ValOrPtr vop = {4};
   union ValOrPtr vop1 = vop;
   __builtin_print(vop1.val);
   vop1.ptr = &a;
   __builtin_print(*vop1.ptr);
-  union ValOrS vos = {.s = source};
+  union ValOrS vos;
+  vos.s = source;
   __builtin_print(vos.s.x);
   __builtin_print(vos.s.y);
   __builtin_print(*vos.s.p);

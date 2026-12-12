@@ -1,2 +1,0 @@
-id_des_not_member.c:4:11: error:   } a = {.x = 1};
-                                           ^ 'struct (unnamed)' has no member named 'x'

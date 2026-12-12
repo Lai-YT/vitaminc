@@ -9,6 +9,6 @@ struct animal {
 int main() {
   c;
   a[0] = 2;
-  struct animal cat = { .lion = 1, .tiger = 1};
+  struct animal cat = {1, 1};
   return 0;
 }

@@ -366,24 +366,8 @@ void AstDumper::Visit(const InitExprNode& init_expr) {
   std::cout << indenter_.Indent() << "InitExprNode <" << init_expr.loc << "> "
             << init_expr.type->ToString() << "\n";
   indenter_.IncreaseLevel();
-  for (const auto& des : init_expr.des) {
-    des->Accept(*this);
-  }
   init_expr.expr->Accept(*this);
   indenter_.DecreaseLevel();
-}
-
-void AstDumper::Visit(const ArrDesNode& arr_des) {
-  std::cout << indenter_.Indent() << "ArrDesNode <" << arr_des.loc << "> "
-            << arr_des.type->ToString() << '\n';
-  indenter_.IncreaseLevel();
-  arr_des.index->Accept(*this);
-  indenter_.DecreaseLevel();
-}
-
-void AstDumper::Visit(const IdDesNode& id_des) {
-  std::cout << indenter_.Indent() << "IdDesNode <" << id_des.loc << "> "
-            << id_des.id << ": " << id_des.type->ToString() << '\n';
 }
 
 void AstDumper::Visit(const NullExprNode& null_expr) {

@@ -154,11 +154,15 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
   const auto* arr_type = arr_decl.type->As<ArrType>();
   assert(arr_type);
   for (auto& init : arr_decl.init_list) {
-    // An undesignated item initializes the next element. A designated path
-    // starts at the whole array so its first designator can select an index.
-    const Type& target_type =
-        init->des.empty() ? arr_type->element_type() : *arr_decl.type;
-    CheckInitializer_(*init, target_type);
+    init->Accept(*this);
+    // The initializer expression's type must be convertible to the object's
+    // type.
+    if (!init->type->IsConvertibleTo(arr_type->element_type())) {
+      ErrorTypeAt_(
+          init->loc,
+          "initializing '{}' with an expression of incompatible type '{}'",
+          arr_type->element_type(), *init->type);
+    }
   }
 
   auto symbol = std::make_unique<SymbolEntry>(arr_decl);
@@ -241,19 +245,22 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
     assert(record_type);
     auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
         record_var_decl.inits);
+
     for (auto i = std::size_t{0}; i < inits.size(); ++i) {
       auto& init = inits.at(i);
-      if (!init->des.empty()) {
-        // A designator path starts from the whole record; otherwise this item
-        // initializes the corresponding member.
-        CheckInitializer_(*init, *record_var_decl.type);
-      } else if (i < record_type->SlotCount()) {
-        CheckInitializer_(*init, *record_type->fields().at(i)->type);
+      init->Accept(*this);
+      if (i < record_type->SlotCount()) {
+        // The initializer expression's type must be convertible to the object's
+        // type.
+        if (!init->type->IsConvertibleTo(*record_type->fields().at(i)->type)) {
+          ErrorTypeAt_(
+              init->loc,
+              "initializing '{}' with an expression of incompatible type '{}'",
+              *record_type->fields().at(i)->type, *init->type);
+        }
       } else {
         // Excess positional initializers; no corresponding member type to
         // check with.
-        init->expr->Accept(*this);
-        init->type = init->expr->type->Clone();
       }
       if (is_global && !init->expr->int_const_val) {
         error_init_element_not_constant(*init->expr);
@@ -557,73 +564,9 @@ void TypeChecker::Visit(ExprStmtNode& expr_stmt) {
 }
 
 void TypeChecker::Visit(InitExprNode& init_expr) {
-  // The caller sets this to the type of the object being initialized. Each
-  // designator selects a subobject and passes its type to the next designator.
-  // For example, an array of structs has the designator `[1].x`, which first
-  // selects the struct type, then the member type.
-  auto target_type = std::move(init_expr.type);
-  for (auto& des : init_expr.des) {
-    des->type = target_type->Clone();
-    des->Accept(*this);
-    target_type = des->type->Clone();
-  }
-  // After the last designator, this is the type of the selected object.
-  init_expr.type = std::move(target_type);
   init_expr.expr->Accept(*this);
+  init_expr.type = init_expr.expr->type->Clone();
   init_expr.int_const_val = init_expr.expr->int_const_val;
-  // The initializer expression's type must be convertible to the selected
-  // object's type.
-  if (!init_expr.expr->type->IsConvertibleTo(*init_expr.type)) {
-    ErrorTypeAt_(
-        init_expr.loc,
-        "initializing '{}' with an expression of incompatible type '{}'",
-        *init_expr.type, *init_expr.expr->type);
-  }
-}
-
-void TypeChecker::CheckInitializer_(InitExprNode& init_expr,
-                                    const Type& target_type) {
-  init_expr.type = target_type.Clone();
-  init_expr.Accept(*this);
-}
-
-void TypeChecker::Visit(ArrDesNode& arr_des) {
-  arr_des.index->Accept(*this);
-  const auto* arr_type = arr_des.type->As<ArrType>();
-  if (!arr_type) {
-    ErrorAt_(arr_des.loc, "array designator in non-array initializer");
-  }
-  if (!arr_des.index->type->IsInteger()) {
-    ErrorAt_(arr_des.index->loc,
-             "index in array designator not of integer type");
-  }
-  if (!arr_des.index->int_const_val) {
-    ErrorAt_(arr_des.index->loc, "non-constant index in array designator");
-  }
-  const auto index = *arr_des.index->int_const_val;
-  if (index < 0 || static_cast<std::size_t>(index) >= arr_type->len()) {
-    ErrorAt_(arr_des.index->loc,
-             "array designator index '{}' exceeds array bounds '{}'", index,
-             arr_type->len());
-  }
-  auto element_type = arr_type->element_type().Clone();
-  arr_des.type = std::move(element_type);
-}
-
-void TypeChecker::Visit(IdDesNode& id_des) {
-  const auto* record_type = id_des.type->As<RecordType>();
-  if (!record_type) {
-    ErrorTypeAt_(
-        id_des.loc,
-        "member designator cannot initialize a non-struct, non-union type '{}'",
-        *id_des.type);
-  }
-  if (!record_type->IsMember(id_des.id)) {
-    ErrorAt_(id_des.loc, "'{}' has no member named '{}'",
-             record_type->ToString(), id_des.id);
-  }
-  auto member_type = record_type->MemberType(id_des.id).Clone();
-  id_des.type = std::move(member_type);
 }
 
 void TypeChecker::Visit(NullExprNode&) {
