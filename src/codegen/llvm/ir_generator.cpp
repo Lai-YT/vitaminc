@@ -1037,11 +1037,20 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
 }
 
 void LLVMIRGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
-  auto* lhs_addr_num = GenerateLValueAddress_(*assign_expr.lhs);
-  assign_expr.rhs->Accept(*this);
-  auto* rhs = val_recorder.ValOfPrevExpr();
-  builder_.CreateStore(rhs, lhs_addr_num);
-  val_recorder.Record(rhs);
+  auto* lhs_addr = GenerateLValueAddress_(*assign_expr.lhs);
+  if (assign_expr.type->Is<RecordType>()) {
+    // C structs are trivially copyable through memcpy.
+    auto* init_val = GenerateLValueAddress_(*assign_expr.rhs);
+    // TODO: alignment
+    builder_.CreateMemCpy(lhs_addr, llvm::MaybeAlign{}, init_val,
+                          llvm::MaybeAlign{}, assign_expr.type->size());
+    // TODO: the expression has the record as its value
+  } else {
+    assign_expr.rhs->Accept(*this);
+    auto* rhs = val_recorder.ValOfPrevExpr();
+    builder_.CreateStore(rhs, lhs_addr);
+    val_recorder.Record(rhs);
+  }
 }
 
 llvm::Value* LLVMIRGenerator::GenerateLValueAddress_(const ExprNode& expr) {
