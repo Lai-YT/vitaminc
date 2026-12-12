@@ -397,6 +397,31 @@ void QbeIrGenerator::Memcpy_(int dst_addr_num, const ExprNode& expr) {
               FuncScopeTemp{dst_addr_num}, expr.type->size());
 }
 
+namespace {
+
+std::size_t GetInitIndex(const RecordType& record_type,
+                         const InitExprNode& init, std::size_t default_index) {
+  if (init.des.empty()) {
+    return default_index;
+  }
+
+  // TODO: Support array index and nested designators.
+  // NOTE: Only identifier designators are supported for now.
+  assert(init.des.size() == 1);
+  const auto* id_des = dynamic_cast<IdDesNode*>(init.des.front().get());
+  assert(id_des);
+
+  const auto& fields = record_type.fields();
+  for (auto i = std::size_t{0}; i < fields.size(); ++i) {
+    if (fields.at(i)->id == id_des->id) {
+      return i;
+    }
+  }
+  assert(0);
+}
+
+}  // namespace
+
 void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   const auto* record_type = record_var_decl.type->As<RecordType>();
   assert(record_type);
@@ -406,20 +431,11 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
     assert(inits);
     // TODO: Constant expressions are assumed to be int.
     std::vector<ExprNode*> init_values(record_type->SlotCount(), nullptr);
-    for (auto i = std::size_t{0}, e = inits->size(),
-              slot_count = record_type->SlotCount();
-         i < slot_count && i < e; ++i) {
+    for (auto i = std::size_t{0};
+         i < record_type->SlotCount() && i < inits->size(); ++i) {
       // TODO: consider the case for union when there are multiple designators.
       const auto& init = inits->at(i);
-      auto init_index = i;
-      if (!init->des.empty()) {
-        // TODO: consider array index designators.
-        // NOTE: Only consider identifer designators for now.
-        assert(init->des.size() == 1);
-        const auto* id_des = dynamic_cast<IdDesNode*>(init->des.at(0).get());
-        assert(id_des);
-        init_index = record_type->MemberIndex(id_des->id);
-      }
+      auto init_index = GetInitIndex(*record_type, *init, i);
       init_values.at(init_index) = init->expr.get();
     }
     // TODO: alignment
@@ -455,30 +471,45 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
 
   const auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
       record_var_decl.inits);
-  // NOTE: This predicate will make sure that we don't initialize members that
-  // exceed the total number of members in a record. Also, it guarantees
-  // that accessing element in the initializers will not go out of bound.
-  for (auto i = std::size_t{0}, e = inits.size(),
-            slot_count = record_type->SlotCount();
-       i < slot_count && i < e; ++i) {
-    // TODO: consider the case for union when there are multiple designators. It
-    // seems that both Clang and gcc initialized with the last one.
-    // For example, following union is initialized with the value 6.
-    // union shape s = {.circle = 5, .triangle = 6};
+
+  if (record_type->Is<UnionType>()) {
+    // Only the selected union member is initialized. All members share
+    // the same starting address, regardless of their member indices.
+    if (!inits.empty()) {
+      const auto& init = inits.front();
+
+      init->Accept(*this);
+      const auto init_num = ctx_->TakePrevExprNum();
+
+      const auto init_index = GetInitIndex(*record_type, *init, 0);
+      const auto offset = record_type->OffsetOf(init_index);
+
+      // res_addr = base_addr + offset
+      const int res_addr_num = ctx_->NextLocalNum();
+      WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
+                  FuncScopeTemp{base_addr}, offset);
+      if (init->type->Is<RecordType>()) {
+        Memcpy_(res_addr_num, *init->expr);
+      } else if (init->type->Is<PtrType>()) {
+        WriteInstr_("storel {}, {}", FuncScopeTemp{init_num},
+                    FuncScopeTemp{res_addr_num});
+      } else {
+        WriteInstr_("storew {}, {}", FuncScopeTemp{init_num},
+                    FuncScopeTemp{res_addr_num});
+      }
+    }
+    return;
+  }
+  // Only initialize members within the record's slot count.
+  for (auto i = std::size_t{0};
+       i < record_type->SlotCount() && i < inits.size(); ++i) {
     const auto& init = inits.at(i);
-    ctx_->ClearRecordDesignatorValues();
+
     init->Accept(*this);
     const auto init_num = ctx_->TakePrevExprNum();
+    const auto init_index = GetInitIndex(*record_type, *init, i);
 
-    std::size_t offset = record_type->OffsetOf(i);
-    if (ctx_->RecordDesignatorValueCount()) {
-      // TODO: consider array index designators.
-      // NOTE: Only consider identifer designators for now.
-      assert(ctx_->RecordDesignatorValueCount() == 1);
-      auto mem_index = record_type->MemberIndex(
-          std::get<std::string>(ctx_->GetRecordDesignatorValue(0)));
-      offset = record_type->OffsetOf(mem_index);
-    }
+    const auto offset = record_type->OffsetOf(init_index);
 
     // res_addr = base_addr + offset
     const int res_addr_num = ctx_->NextLocalNum();

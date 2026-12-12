@@ -262,38 +262,68 @@ void LLVMIRGenerator::Visit(const FieldNode& field) {
   /* Do nothing because this node only declares a member type in a record. */
 }
 
+namespace {
+/// @return The index of the record field the init expression designates, or
+/// the `default_index` if it doesn't have a designator.
+std::size_t GetInitIndex(const RecordType& record_type,
+                         const InitExprNode& init, std::size_t default_index) {
+  if (init.des.empty()) {
+    return default_index;
+  }
+
+  // TODO: Support array index and nested designators.
+  // NOTE: Only identifier designators are supported for now.
+  assert(init.des.size() == 1);
+  const auto* id_des = dynamic_cast<IdDesNode*>(init.des.front().get());
+  assert(id_des);
+
+  const auto& fields = record_type.fields();
+  for (auto i = std::size_t{0}; i < fields.size(); ++i) {
+    if (fields.at(i)->id == id_des->id) {
+      return i;
+    }
+  }
+  assert(0);
+}
+}  // namespace
+
+llvm::Constant* LLVMIRGenerator::GenerateGlobalInitValue_(
+    const InitExprNode& init, const Type& field_type) {
+  // TODO: Support constant expressions of different types.
+  assert(field_type.Is<Int32Type>());
+  assert(init.expr->int_const_val);
+
+  return builder_.getInt32(*init.expr->int_const_val);
+}
+
 void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   const auto* record_type = record_var_decl.type->As<RecordType>();
   assert(record_type);
+
   auto* type = builder_helper_.GetOrCreateLLVMType(*(record_type));
+
   if (record_var_decl.is_global) {
     const auto* inits = std::get_if<std::vector<std::unique_ptr<InitExprNode>>>(
         &record_var_decl.inits);
     assert(inits);
+
+    llvm::Constant* initializer = nullptr;
+    llvm::Type* initializer_type = type;
+
     if (record_type->Is<UnionType>()) {
       // A union initializes only one member: the first member by default,
       // or the member selected by the first initializer's designator.
-      const auto* field = record_type->fields().front().get();
-      if (!inits->empty() && !inits->front()->des.empty()) {
-        // TODO: Consider array index designators.
-        // NOTE: Only identifier designators are supported for now.
-        const auto& des = inits->front()->des;
-        assert(des.size() == 1);
-        const auto* id_des = dynamic_cast<IdDesNode*>(des.front().get());
-        assert(id_des);
-        field = record_type->fields()
-                    .at(record_type->MemberIndex(id_des->id))
-                    .get();
+      std::size_t init_index = 0;
+      if (!inits->empty()) {
+        init_index = GetInitIndex(*record_type, *inits->front(), 0);
       }
 
+      const auto* field = record_type->fields().at(init_index).get();
       auto* field_type = builder_helper_.GetOrCreateLLVMType(*field->type);
-      auto* init_val = llvm::Constant::getNullValue(field_type);
 
+      auto* init_val = llvm::Constant::getNullValue(field_type);
       if (!inits->empty()) {
-        const auto& init = inits->front();
-        // TODO: Support constant expressions of different types.
-        assert(init->expr->int_const_val);
-        init_val = builder_.getInt32(*init->expr->int_const_val);
+        init_val = GenerateGlobalInitValue_(*inits->front(), *field->type);
       }
 
       // LLVM requires a global initializer to have exactly the same type
@@ -309,47 +339,35 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
           llvm::ArrayType::get(builder_.getInt8Ty(), padding_size);
       auto* padding = llvm::UndefValue::get(padding_type);
 
-      auto* initializer_type =
+      auto* union_initializer_type =
           llvm::StructType::get(context_, {field_type, padding_type});
-      auto* initializer =
-          llvm::ConstantStruct::get(initializer_type, {init_val, padding});
-
-      auto* global = new llvm::GlobalVariable(
-          module_, initializer_type, /*isConstant=*/false,
-          llvm::GlobalValue::ExternalLinkage, initializer, record_var_decl.id);
-
-      decl_to_val[&record_var_decl] = global;
-      return;
-    }
-    std::vector<llvm::Constant*> init_values(record_type->SlotCount(), nullptr);
-    for (auto i = std::size_t{0}, e = inits->size(),
-              slot_count = record_type->SlotCount();
-         i < slot_count && i < e; ++i) {
-      // TODO: consider the case for union when there are multiple designators.
-      const auto& init = inits->at(i);
-      auto init_index = i;
-      if (!init->des.empty()) {
-        // TODO: consider array index designators.
-        // NOTE: Only consider identifer designators for now.
-        assert(init->des.size() == 1);
-        const auto* id_des = dynamic_cast<IdDesNode*>(init->des.at(0).get());
-        assert(id_des);
-        init_index = record_type->MemberIndex(id_des->id);
+      initializer = llvm::ConstantStruct::get(union_initializer_type,
+                                              {init_val, padding});
+      initializer_type = union_initializer_type;
+    } else {
+      std::vector<llvm::Constant*> init_values(record_type->SlotCount(),
+                                               nullptr);
+      for (auto i = std::size_t{0};
+           i < record_type->SlotCount() && i < inits->size(); ++i) {
+        const auto& init = inits->at(i);
+        const auto init_index = GetInitIndex(*record_type, *init, i);
+        const auto* field = record_type->fields().at(init_index).get();
+        init_values.at(init_index) =
+            GenerateGlobalInitValue_(*init, *field->type);
       }
-      // TODO: Constant expressions are assumed to be int.
-      init_values.at(init_index) =
-          builder_.getInt32(*init->expr->int_const_val);
-    }
-    for (auto [init_val, field] :
-         llvm::zip_first(init_values, record_type->fields())) {
-      if (!init_val) {
-        init_val = llvm::Constant::getNullValue(
-            builder_helper_.GetOrCreateLLVMType(*field->type));
+      // Omitted members of an aggregate with static storage duration
+      // are zero-initialized.
+      for (auto i = std::size_t{0}; i < init_values.size(); ++i) {
+        if (!init_values.at(i)) {
+          const auto* field = record_type->fields().at(i).get();
+          auto* field_type = builder_helper_.GetOrCreateLLVMType(*field->type);
+          init_values.at(i) = llvm::Constant::getNullValue(field_type);
+        }
       }
+      initializer = llvm::ConstantStruct::get(
+          llvm::dyn_cast<llvm::StructType>(type), init_values);
     }
-    auto* initializer = llvm::ConstantStruct::get(
-        llvm::dyn_cast<llvm::StructType>(type), init_values);
-    auto* global = new llvm::GlobalVariable(module_, type,
+    auto* global = new llvm::GlobalVariable(module_, initializer_type,
                                             /*isConstant=*/false,
                                             llvm::GlobalValue::ExternalLinkage,
                                             initializer, record_var_decl.id);
@@ -373,31 +391,35 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
 
   const auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
       record_var_decl.inits);
-  // NOTE: This predicate will make sure that we don't initialize members that
-  // exceed the total number of members in a record. Also, it guarantees
-  // that accessing element in the initializers will not go out of bound.
-  for (auto i = std::size_t{0}, e = inits.size(),
-            slot_count = record_type->SlotCount();
-       i < slot_count && i < e; ++i) {
-    // TODO: consider the case for union when there are multiple designators. It
-    // seems that both Clang and gcc initialized with the last one.
-    // For example, following union is initialized with the value 6.
-    // union shape s = {.circle = 5, .triangle = 6};
+
+  if (record_type->Is<UnionType>()) {
+    // Only the selected union member is initialized. All members share
+    // the same starting address, regardless of their member indices.
+    if (!inits.empty()) {
+      const auto& init = inits.front();
+
+      init->Accept(*this);
+      auto* init_val = val_recorder.ValOfPrevExpr();
+
+      const auto init_index = GetInitIndex(*record_type, *init, 0);
+
+      auto* res_addr = builder_.CreateStructGEP(
+          type, base_addr,
+          record_type->MemberIndex(record_type->fields().at(init_index)->id));
+      builder_.CreateStore(init_val, res_addr);
+    }
+    return;
+  }
+  // Only initialize members within the record's slot count.
+  for (auto i = std::size_t{0};
+       i < record_type->SlotCount() && i < inits.size(); ++i) {
     const auto& init = inits.at(i);
-    record_des_vals.clear();
+
     init->Accept(*this);
     auto* init_val = val_recorder.ValOfPrevExpr();
 
-    llvm::Value* res_addr = nullptr;
-    auto init_index = i;
-    if (!record_des_vals.empty()) {
-      // TODO: consider array index designators.
-      // NOTE: Only consider identifer designators for now.
-      assert(record_des_vals.size() == 1);
-      init_index = record_type->MemberIndex(
-          std::get<std::string>(record_des_vals.at(0)));
-    }
-    res_addr = builder_.CreateStructGEP(type, base_addr, init_index);
+    const auto init_index = GetInitIndex(*record_type, *init, i);
+    auto* res_addr = builder_.CreateStructGEP(type, base_addr, init_index);
     builder_.CreateStore(init_val, res_addr);
   }
 }

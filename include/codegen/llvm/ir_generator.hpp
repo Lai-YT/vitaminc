@@ -1,6 +1,7 @@
 #ifndef LLVM_IR_GENERATOR_HPP_
 #define LLVM_IR_GENERATOR_HPP_
 
+#include <llvm/IR/Constant.h>
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
@@ -89,6 +90,8 @@ class LLVMIRGenerator : public NonModifyingVisitor {
 
   /// @brief Generates and returns the address of an lvalue expression.
   llvm::Value* GenerateLValueAddress_(const ExprNode&);
+
+  llvm::Constant* GenerateGlobalInitValue_(const InitExprNode&, const Type&);
 };
 
 #endif  // LLVM_IR_GENERATOR_HPP_
