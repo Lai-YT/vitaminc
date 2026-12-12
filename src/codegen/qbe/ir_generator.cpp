@@ -398,6 +398,48 @@ void QbeIrGenerator::Memcpy_(int dst_addr_num, const ExprNode& expr) {
 }
 
 void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
+  const auto* record_type = record_var_decl.type->As<RecordType>();
+  assert(record_type);
+  if (record_var_decl.is_global) {
+    const auto* inits = std::get_if<std::vector<std::unique_ptr<InitExprNode>>>(
+        &record_var_decl.inits);
+    assert(inits);
+    // TODO: Constant expressions are assumed to be int.
+    std::vector<ExprNode*> init_values(record_type->SlotCount(), nullptr);
+    for (auto i = std::size_t{0}, e = inits->size(),
+              slot_count = record_type->SlotCount();
+         i < slot_count && i < e; ++i) {
+      // TODO: consider the case for union when there are multiple designators.
+      const auto& init = inits->at(i);
+      auto init_index = i;
+      if (!init->des.empty()) {
+        // TODO: consider array index designators.
+        // NOTE: Only consider identifer designators for now.
+        assert(init->des.size() == 1);
+        const auto* id_des = dynamic_cast<IdDesNode*>(init->des.at(0).get());
+        assert(id_des);
+        init_index = record_type->MemberIndex(id_des->id);
+      }
+      init_values.at(init_index) = init->expr.get();
+    }
+    // TODO: alignment
+    Write_("export data {} = align 4 {{ ",
+           user_defined::GlobalPointer{record_var_decl.id});
+    for (auto i = std::size_t{0}; i < record_type->SlotCount(); ++i) {
+      const auto* init_val = init_values.at(i);
+      if (init_val) {
+        Write_("{}", FormatQBEConstant(*init_val));
+      } else {
+        Write_("z {}", record_type->fields().at(i)->type->size());
+      }
+      if (i != record_type->SlotCount() - 1) {
+        Write_(", ");
+      }
+    }
+    Write_(" }}\n");
+    return;
+  }
+
   const auto base_addr = ctx_->NextLocalNum();
   // TODO: support different data types. We have `int` type for now.
   WriteInstr_("{} =l alloc4 {}", FuncScopeTemp{base_addr},
@@ -413,8 +455,6 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
 
   const auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
       record_var_decl.inits);
-  const auto* record_type = record_var_decl.type->As<RecordType>();
-  assert(record_type);
   // NOTE: This predicate will make sure that we don't initialize members that
   // exceed the total number of members in a record. Also, it guarantees
   // that accessing element in the initializers will not go out of bound.

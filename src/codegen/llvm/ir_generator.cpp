@@ -6,6 +6,7 @@
 #include <llvm/ADT/Twine.h>
 #include <llvm/IR/Argument.h>
 #include <llvm/IR/BasicBlock.h>
+#include <llvm/IR/Constant.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/Function.h>
@@ -262,7 +263,49 @@ void LLVMIRGenerator::Visit(const FieldNode& field) {
 }
 
 void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
-  auto* type = builder_helper_.GetOrCreateLLVMType(*(record_var_decl.type));
+  const auto* record_type = record_var_decl.type->As<RecordType>();
+  assert(record_type);
+  auto* type = builder_helper_.GetOrCreateLLVMType(*(record_type));
+  if (record_var_decl.is_global) {
+    const auto* inits = std::get_if<std::vector<std::unique_ptr<InitExprNode>>>(
+        &record_var_decl.inits);
+    assert(inits);
+    std::vector<llvm::Constant*> init_values(record_type->SlotCount(), nullptr);
+    for (auto i = std::size_t{0}, e = inits->size(),
+              slot_count = record_type->SlotCount();
+         i < slot_count && i < e; ++i) {
+      // TODO: consider the case for union when there are multiple designators.
+      const auto& init = inits->at(i);
+      auto init_index = i;
+      if (!init->des.empty()) {
+        // TODO: consider array index designators.
+        // NOTE: Only consider identifer designators for now.
+        assert(init->des.size() == 1);
+        const auto* id_des = dynamic_cast<IdDesNode*>(init->des.at(0).get());
+        assert(id_des);
+        init_index = record_type->MemberIndex(id_des->id);
+      }
+      // TODO: Constant expressions are assumed to be int.
+      init_values.at(init_index) =
+          builder_.getInt32(*init->expr->int_const_val);
+    }
+    for (auto [init_val, field] :
+         llvm::zip_first(init_values, record_type->fields())) {
+      if (!init_val) {
+        init_val = llvm::Constant::getNullValue(
+            builder_helper_.GetOrCreateLLVMType(*field->type));
+      }
+    }
+    auto* initializer = llvm::ConstantStruct::get(
+        llvm::dyn_cast<llvm::StructType>(type), init_values);
+    auto* global = new llvm::GlobalVariable(module_, type,
+                                            /*isConstant=*/false,
+                                            llvm::GlobalValue::ExternalLinkage,
+                                            initializer, record_var_decl.id);
+    decl_to_val[&record_var_decl] = global;
+    return;
+  }
+
   auto* base_addr = builder_.CreateAlloca(type);
   decl_to_val[&record_var_decl] = base_addr;
 
@@ -279,8 +322,6 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
 
   const auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
       record_var_decl.inits);
-  const auto* record_type = record_var_decl.type->As<RecordType>();
-  assert(record_type);
   // NOTE: This predicate will make sure that we don't initialize members that
   // exceed the total number of members in a record. Also, it guarantees
   // that accessing element in the initializers will not go out of bound.
