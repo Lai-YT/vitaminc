@@ -1282,16 +1282,22 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
 
 void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
   const int lhs_addr_num = GenerateLValueAddress_(*assign_expr.lhs);
-  assign_expr.rhs->Accept(*this);
-  const int rhs_num = ctx_->TakePrevExprNum();
-  if (assign_expr.lhs->type->Is<PtrType>()) {
-    WriteInstr_("storel {}, {}", FuncScopeTemp{rhs_num},
-                FuncScopeTemp{lhs_addr_num});
+  if (assign_expr.type->Is<RecordType>()) {
+    // C structs are trivially copyable through memcpy.
+    Memcpy_(lhs_addr_num, *assign_expr.rhs);
+    // TODO: the expression has the record as its value
   } else {
-    WriteInstr_("storew {}, {}", FuncScopeTemp{rhs_num},
-                FuncScopeTemp{lhs_addr_num});
+    assign_expr.rhs->Accept(*this);
+    const int rhs_num = ctx_->TakePrevExprNum();
+    if (assign_expr.lhs->type->Is<PtrType>()) {
+      WriteInstr_("storel {}, {}", FuncScopeTemp{rhs_num},
+                  FuncScopeTemp{lhs_addr_num});
+    } else {
+      WriteInstr_("storew {}, {}", FuncScopeTemp{rhs_num},
+                  FuncScopeTemp{lhs_addr_num});
+    }
+    ctx_->RecordPrevExprNum(rhs_num);
   }
-  ctx_->RecordPrevExprNum(rhs_num);
 }
 
 int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
