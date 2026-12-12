@@ -270,6 +270,57 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
     const auto* inits = std::get_if<std::vector<std::unique_ptr<InitExprNode>>>(
         &record_var_decl.inits);
     assert(inits);
+    if (record_type->Is<UnionType>()) {
+      // A union initializes only one member: the first member by default,
+      // or the member selected by the first initializer's designator.
+      const auto* field = record_type->fields().front().get();
+      if (!inits->empty() && !inits->front()->des.empty()) {
+        // TODO: Consider array index designators.
+        // NOTE: Only identifier designators are supported for now.
+        const auto& des = inits->front()->des;
+        assert(des.size() == 1);
+        const auto* id_des = dynamic_cast<IdDesNode*>(des.front().get());
+        assert(id_des);
+        field = record_type->fields()
+                    .at(record_type->MemberIndex(id_des->id))
+                    .get();
+      }
+
+      auto* field_type = builder_helper_.GetOrCreateLLVMType(*field->type);
+      auto* init_val = llvm::Constant::getNullValue(field_type);
+
+      if (!inits->empty()) {
+        const auto& init = inits->front();
+        // TODO: Support constant expressions of different types.
+        assert(init->expr->int_const_val);
+        init_val = builder_.getInt32(*init->expr->int_const_val);
+      }
+
+      // LLVM requires a global initializer to have exactly the same type
+      // as the global variable. Since the union's canonical LLVM type may
+      // differ from the initialized member's type, construct a temporary
+      // storage type matching the union's total size.
+      //
+      // The trailing byte array accounts for the remaining storage. Its
+      // contents are undefined because they are not initialized by the
+      // selected union member.
+      const auto padding_size = record_type->size() - field->type->size();
+      auto* padding_type =
+          llvm::ArrayType::get(builder_.getInt8Ty(), padding_size);
+      auto* padding = llvm::UndefValue::get(padding_type);
+
+      auto* initializer_type =
+          llvm::StructType::get(context_, {field_type, padding_type});
+      auto* initializer =
+          llvm::ConstantStruct::get(initializer_type, {init_val, padding});
+
+      auto* global = new llvm::GlobalVariable(
+          module_, initializer_type, /*isConstant=*/false,
+          llvm::GlobalValue::ExternalLinkage, initializer, record_var_decl.id);
+
+      decl_to_val[&record_var_decl] = global;
+      return;
+    }
     std::vector<llvm::Constant*> init_values(record_type->SlotCount(), nullptr);
     for (auto i = std::size_t{0}, e = inits->size(),
               slot_count = record_type->SlotCount();
