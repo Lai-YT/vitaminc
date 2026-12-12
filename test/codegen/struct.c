@@ -22,11 +22,7 @@ int main() {
     int fiction;
     int sci_fi;
     int history;
-  } library = {
-    .fiction = 100,
-    .sci_fi = 50,
-    .history = 500,
-  };
+  } library = {100, 50, 500};
 
   __builtin_print(library.fiction);
   __builtin_print(library.sci_fi);
@@ -41,7 +37,7 @@ int main() {
   __builtin_print(p.x);
   __builtin_print(p.y);
 
-  struct point *pp;
+  struct point* pp;
   pp = &p;
   __builtin_print(pp->x);
   __builtin_print(pp->y);

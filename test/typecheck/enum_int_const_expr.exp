@@ -22,38 +22,19 @@ TransUnitNode <1:1>
               IntConstExprNode <6:16> 10: int
             IntConstExprNode <6:24> 0: int
   ExternDeclNode <9:1>
-    DeclStmtNode <9:1>
-      ArrDeclNode <9:5> values: int[8]
-        InitExprNode <9:31> int
-          ArrDesNode <9:24> int
-            BinaryExprNode <9:24> int +
-              IdExprNode <9:19> BASE: int
-                IntConstExprNode <9:19> 3: int
-              IntConstExprNode <9:26> 1: int
-          IdExprNode <9:31> NEXT: int
-            IntConstExprNode <9:31> 5: int
-        InitExprNode <9:47> int
-          ArrDesNode <9:38> int
-            IdExprNode <9:38> AFTER: int
-              IntConstExprNode <9:38> 6: int
-          IdExprNode <9:47> TWICE: int
-            IntConstExprNode <9:47> 10: int
-  ExternDeclNode <11:1>
-    FuncDeclNode <11:5> main: int () definition
-      CompoundStmtNode <11:12>
-        SwitchStmtNode <12:3>
-          IdExprNode <12:11> NEXT: int
-            IntConstExprNode <12:11> 5: int
-          CompoundStmtNode <12:17>
-            CaseStmtNode <13:5>
-              BinaryExprNode <13:15> int +
-                IdExprNode <13:10> BASE: int
-                  IntConstExprNode <13:10> 3: int
-                IntConstExprNode <13:17> 2: int
-              ReturnStmtNode <14:7>
-                IdExprNode <14:14> AFTER: int
-                  IntConstExprNode <14:14> 6: int
-        ReturnStmtNode <16:3>
-          ArrSubExprNode <16:10> int
-            IdExprNode <16:10> values: int[8]
-            IntConstExprNode <16:17> 4: int
+    FuncDeclNode <9:5> main: int () definition
+      CompoundStmtNode <9:12>
+        SwitchStmtNode <10:3>
+          IdExprNode <10:11> NEXT: int
+            IntConstExprNode <10:11> 5: int
+          CompoundStmtNode <10:17>
+            CaseStmtNode <11:5>
+              BinaryExprNode <11:15> int +
+                IdExprNode <11:10> BASE: int
+                  IntConstExprNode <11:10> 3: int
+                IntConstExprNode <11:17> 2: int
+              ReturnStmtNode <12:7>
+                IdExprNode <12:14> AFTER: int
+                  IntConstExprNode <12:14> 6: int
+        ReturnStmtNode <14:3>
+          IntConstExprNode <14:10> 0: int

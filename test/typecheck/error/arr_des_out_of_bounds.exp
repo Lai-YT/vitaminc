@@ -1,2 +1,0 @@
-arr_des_out_of_bounds.c:2:16: error:   int a[1] = {[1] = 1};
-                                                    ^ array designator index '1' exceeds array bounds '1'

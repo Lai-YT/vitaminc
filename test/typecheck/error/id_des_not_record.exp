@@ -1,2 +1,0 @@
-id_des_not_record.c:2:16: error:   int a[1] = {.a = 1};
-                                                ^ member designator cannot initialize a non-struct, non-union type 'int[1]'

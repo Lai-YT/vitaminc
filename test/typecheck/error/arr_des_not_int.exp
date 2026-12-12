@@ -1,2 +1,0 @@
-arr_des_not_int.c:3:16: error:   int a[1] = {[ptr] = 1};
-                                              ^ index in array designator not of integer type

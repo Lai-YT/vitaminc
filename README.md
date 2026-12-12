@@ -11,7 +11,9 @@ VitaminC 🍋 is an educational C compiler frontend written in C++. As a fronten
 
 The main goal of this project is to demonstrate how a compiler frontend works with [the LLVM compiler infrastructure](https://llvm.org/) and generates LLVM IR. Currently, this compiler can generate [QBE](https://c9x.me/compile/) IR and [LLVM](https://llvm.org/docs/LangRef.html) IR.
 
-We are not aiming to be a fully compliant C compiler, although we strive to be as compliant as possible with C89 and support common C99 features.
+We are not aiming to be a fully compliant C compiler, although we strive to be as compliant as possible with C89 and support common C99 features.[^designator]
+
+[^designator]: Designated initializers are not supported. Although simple cases were previously implemented, supporting nested designators involving structs, unions, and arrays would substantially increase implementation complexity, so we decided to drop the feature.
 
 ## Prerequisites
 

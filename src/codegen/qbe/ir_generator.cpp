@@ -203,25 +203,6 @@ class QbeContext {
     return *return_value_addr_num_;
   }
 
-  /// @brief Clears values collected for the next record designator.
-  void ClearRecordDesignatorValues() {
-    record_des_vals_.clear();
-  }
-
-  std::size_t RecordDesignatorValueCount() const {
-    return record_des_vals_.size();
-  }
-
-  void AddRecordDesignatorValue(std::variant<std::string, int> val) {
-    record_des_vals_.push_back(std::move(val));
-  }
-
-  /// @param i Zero-based index of the designator value.
-  const std::variant<std::string, int>& GetRecordDesignatorValue(
-      std::size_t i) const {
-    return record_des_vals_.at(i);
-  }
-
   void PushSwitchBlock(SwitchBlock switch_block) {
     switch_blocks_.push_back(std::move(switch_block));
   }
@@ -257,10 +238,6 @@ class QbeContext {
   std::vector<JumpTargetContext> jump_target_ctxs_{};
   std::optional<BlockLabel> return_target_;
   std::optional<int> return_value_addr_num_;
-
-  /// @note Designator values that allows struct and union to designate the
-  /// correct member or index for initialization.
-  std::vector<std::variant<std::string, int>> record_des_vals_{};
 
   /// @brief The shared states passed around during the generation of a switch.
   /// @note To allow nested switch statements, the information is stacked.
@@ -313,28 +290,14 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
 void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
   const auto* arr_type = arr_decl.type->As<ArrType>();
   assert(arr_type);
-  auto arr_inits = std::vector<const InitExprNode*>(arr_type->len(), nullptr);
-  auto next_index = std::size_t{0};
-  for (const auto& arr_init : arr_decl.init_list) {
-    auto index = next_index;
-    if (!arr_init->des.empty()) {
-      assert(arr_init->des.size() == 1);
-      const auto* arr_des =
-          dynamic_cast<const ArrDesNode*>(arr_init->des.front().get());
-      assert(arr_des && arr_des->index->int_const_val);
-      index = static_cast<std::size_t>(*arr_des->index->int_const_val);
-    }
-    arr_inits.at(index) = arr_init.get();
-    next_index = index + 1;
-  }
 
   if (arr_decl.is_global) {
     Write_("export data {} = align {} {{ ",
            user_defined::GlobalPointer{arr_decl.id},
            arr_type->element_type().size());
     for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
-      const auto& arr_init = arr_inits.at(i);
-      if (arr_init) {
+      if (i < arr_decl.init_list.size()) {
+        const auto& arr_init = arr_decl.init_list.at(i);
         Write_("{}", FormatQBEConstant(*arr_init));
       } else if (arr_decl.init_list.empty()) {
         Write_("z {}", arr_type->element_type().size());
@@ -346,39 +309,40 @@ void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
       }
     }
     Write_(" }}\n");
-  } else {
-    int base_addr_num = ctx_->NextLocalNum();
-    auto element_size = arr_type->element_type().size();
-    WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr_num}, element_size,
-                arr_decl.type->size());
-    ctx_->SetNumOfDecl(arr_decl, base_addr_num);
+    return;
+  }
 
-    // NOTE: Compiler will not set elements to 0 if `init_len` is 0.
-    // 6.7.9 Initialization
-    // 10. If an object that has automatic storage duration is not initialized
-    // explicitly, its value is indeterminate.
-    for (auto i = std::size_t{0}, e = arr_type->len();
-         i < e && !arr_decl.init_list.empty(); ++i) {
-      if (arr_inits.at(i)) {
-        arr_inits.at(i)->expr->Accept(*this);
-      }
+  int base_addr_num = ctx_->NextLocalNum();
+  auto element_size = arr_type->element_type().size();
+  WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr_num}, element_size,
+              arr_decl.type->size());
+  ctx_->SetNumOfDecl(arr_decl, base_addr_num);
 
-      const int offset = ctx_->NextLocalNum();
-      WriteInstr_("{} =l extsw {}", FuncScopeTemp{offset}, i * element_size);
+  // NOTE: Compiler will not set elements to 0 if `init_len` is 0.
+  // 6.7.9 Initialization
+  // 10. If an object that has automatic storage duration is not initialized
+  // explicitly, its value is indeterminate.
+  for (auto i = std::size_t{0}, e = arr_type->len();
+       i < e && !arr_decl.init_list.empty(); ++i) {
+    if (i < arr_decl.init_list.size()) {
+      arr_decl.init_list.at(i)->expr->Accept(*this);
+    }
 
-      // res_addr = base_addr + offset
-      const int res_addr_num = ctx_->NextLocalNum();
-      WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
-                  FuncScopeTemp{base_addr_num}, FuncScopeTemp{offset});
+    const int offset = ctx_->NextLocalNum();
+    WriteInstr_("{} =l extsw {}", FuncScopeTemp{offset}, i * element_size);
 
-      if (arr_inits.at(i)) {
-        int init_val_num = ctx_->TakePrevExprNum();
-        WriteInstr_("storew {}, {}", FuncScopeTemp{init_val_num},
-                    FuncScopeTemp{res_addr_num});
-      } else {
-        // set remaining elements as 0
-        WriteInstr_("storew 0, {}", FuncScopeTemp{res_addr_num});
-      }
+    // res_addr = base_addr + offset
+    const int res_addr_num = ctx_->NextLocalNum();
+    WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
+                FuncScopeTemp{base_addr_num}, FuncScopeTemp{offset});
+
+    if (i < arr_decl.init_list.size()) {
+      int init_val_num = ctx_->TakePrevExprNum();
+      WriteInstr_("storew {}, {}", FuncScopeTemp{init_val_num},
+                  FuncScopeTemp{res_addr_num});
+    } else {
+      // set remaining elements as 0
+      WriteInstr_("storew 0, {}", FuncScopeTemp{res_addr_num});
     }
   }
 }
@@ -397,31 +361,6 @@ void QbeIrGenerator::Memcpy_(int dst_addr_num, const ExprNode& expr) {
               FuncScopeTemp{dst_addr_num}, expr.type->size());
 }
 
-namespace {
-
-std::size_t GetInitIndex(const RecordType& record_type,
-                         const InitExprNode& init, std::size_t default_index) {
-  if (init.des.empty()) {
-    return default_index;
-  }
-
-  // TODO: Support array index and nested designators.
-  // NOTE: Only identifier designators are supported for now.
-  assert(init.des.size() == 1);
-  const auto* id_des = dynamic_cast<IdDesNode*>(init.des.front().get());
-  assert(id_des);
-
-  const auto& fields = record_type.fields();
-  for (auto i = std::size_t{0}; i < fields.size(); ++i) {
-    if (fields.at(i)->id == id_des->id) {
-      return i;
-    }
-  }
-  assert(0);
-}
-
-}  // namespace
-
 void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   const auto* record_type = record_var_decl.type->As<RecordType>();
   assert(record_type);
@@ -433,10 +372,8 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
     std::vector<ExprNode*> init_values(record_type->SlotCount(), nullptr);
     for (auto i = std::size_t{0};
          i < record_type->SlotCount() && i < inits->size(); ++i) {
-      // TODO: consider the case for union when there are multiple designators.
       const auto& init = inits->at(i);
-      auto init_index = GetInitIndex(*record_type, *init, i);
-      init_values.at(init_index) = init->expr.get();
+      init_values.at(i) = init->expr.get();
     }
     // TODO: alignment
     Write_("export data {} = align 4 {{ ",
@@ -473,16 +410,12 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
       record_var_decl.inits);
 
   if (record_type->Is<UnionType>()) {
-    // Only the selected union member is initialized. All members share
-    // the same starting address, regardless of their member indices.
     if (!inits.empty()) {
       const auto& init = inits.front();
 
       init->Accept(*this);
       const auto init_num = ctx_->TakePrevExprNum();
-
-      const auto init_index = GetInitIndex(*record_type, *init, 0);
-      const auto offset = record_type->OffsetOf(init_index);
+      const auto offset = record_type->OffsetOf(0);
 
       // res_addr = base_addr + offset
       const int res_addr_num = ctx_->NextLocalNum();
@@ -507,9 +440,7 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
 
     init->Accept(*this);
     const auto init_num = ctx_->TakePrevExprNum();
-    const auto init_index = GetInitIndex(*record_type, *init, i);
-
-    const auto offset = record_type->OffsetOf(init_index);
+    const auto offset = record_type->OffsetOf(i);
 
     // res_addr = base_addr + offset
     const int res_addr_num = ctx_->NextLocalNum();
@@ -896,19 +827,7 @@ void QbeIrGenerator::Visit(const ExprStmtNode& expr_stmt) {
 }
 
 void QbeIrGenerator::Visit(const InitExprNode& init_expr) {
-  for (const auto& des : init_expr.des) {
-    des->Accept(*this);
-  }
   init_expr.expr->Accept(*this);
-}
-
-void QbeIrGenerator::Visit(const ArrDesNode& arr_des) {
-  assert(arr_des.index->int_const_val);
-  ctx_->AddRecordDesignatorValue(*arr_des.index->int_const_val);
-}
-
-void QbeIrGenerator::Visit(const IdDesNode& id_des) {
-  ctx_->AddRecordDesignatorValue(id_des.id);
 }
 
 void QbeIrGenerator::Visit(const NullExprNode& null_expr) {

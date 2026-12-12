@@ -703,52 +703,23 @@ Parser::InitResult Parser::Initializer_() {
   }
   const auto loc = Peek_().loc;
   auto expr = AssignExpr_();
-  return std::make_unique<InitExprNode>(
-      loc, std::vector<std::unique_ptr<DesNode>>{}, std::move(expr));
+  return std::make_unique<InitExprNode>(loc, std::move(expr));
 }
 
 // initializer_list =
-//    designation_opt assign_expr ("," designation_opt assign_expr)* ","? "}"
+//    assign_expr ("," assign_expr)* ","? "}"
 std::vector<std::unique_ptr<InitExprNode>> Parser::InitializerList_() {
   auto list = std::vector<std::unique_ptr<InitExprNode>>{};
   while (true) {
-    auto des = DesignationOpt_();
     auto expr = AssignExpr_();
     const auto& loc = expr->loc;
-    list.push_back(
-        std::make_unique<InitExprNode>(loc, std::move(des), std::move(expr)));
+    list.push_back(std::make_unique<InitExprNode>(loc, std::move(expr)));
     if (!Match_(",") || Check_("}")) {
       break;
     }
   }
   Expect_("}");
   return list;
-}
-
-// designation_opt = (designator+ "=")?
-std::vector<std::unique_ptr<DesNode>> Parser::DesignationOpt_() {
-  auto des_list = std::vector<std::unique_ptr<DesNode>>{};
-  if (!Check_("[") && !Check_(".")) {
-    return des_list;
-  }
-  while (Check_("[") || Check_(".")) {
-    des_list.push_back(Designator_());
-  }
-  Expect_("=");
-  return des_list;
-}
-
-// designator = "[" const_expr "]" | "." id
-std::unique_ptr<DesNode> Parser::Designator_() {
-  if (Match_("[")) {
-    auto idx = ConstExpr_();
-    const auto loc = idx->loc;
-    Expect_("]");
-    return std::make_unique<ArrDesNode>(loc, std::move(idx));
-  }
-  Expect_(".");
-  const Token id = ExpectId_();
-  return std::make_unique<IdDesNode>(id.loc, id.lex);
 }
 
 // compound_stmt = (decl | stmt)* "}"

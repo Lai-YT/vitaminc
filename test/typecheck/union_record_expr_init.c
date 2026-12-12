@@ -10,6 +10,6 @@ union ValOrS {
 
 int main() {
   struct S source = {2, 3};
-  union ValOrS value = {.s = source};
+  union ValOrS value = {0, source};
   return value.s.x;
 }

@@ -1,2 +1,0 @@
-arr_des_not_arr.c:2:13: error:   int a = {[0]=1};
-                                           ^ array designator in non-array initializer

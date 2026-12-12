@@ -21,14 +21,12 @@ int main() {
   __builtin_print(s.circle);
   __builtin_print(s.triangle);
 
-  union gender {
-    int male;
-    int female;
-  } girl = {
-    .female = 1,
-  };
+  union birth_place {
+    int tw;
+    int us;
+  } yt = {1};
 
-  __builtin_print(girl.female);
+  __builtin_print(yt.tw);
 
   return 0;
 }

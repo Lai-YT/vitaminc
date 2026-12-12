@@ -100,8 +100,6 @@ class Parser {
 
   InitResult Initializer_();
   std::vector<std::unique_ptr<InitExprNode>> InitializerList_();
-  std::vector<std::unique_ptr<DesNode>> DesignationOpt_();
-  std::unique_ptr<DesNode> Designator_();
 
   /* Statements */
   std::unique_ptr<CompoundStmtNode> CompoundStmt_(Location loc);

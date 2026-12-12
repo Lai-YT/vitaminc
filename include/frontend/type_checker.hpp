@@ -5,7 +5,6 @@
 
 #include <memory>
 #include <string>
-#include <type_traits>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -50,8 +49,6 @@ class TypeChecker : public ModifyingVisitor {
   void Visit(DefaultStmtNode&) override;
   void Visit(ExprStmtNode&) override;
   void Visit(InitExprNode&) override;
-  void Visit(ArrDesNode&) override;
-  void Visit(IdDesNode&) override;
   void Visit(NullExprNode&) override;
   void Visit(IdExprNode&) override;
   void Visit(IntConstExprNode&) override;
@@ -89,10 +86,6 @@ class TypeChecker : public ModifyingVisitor {
   /// @brief Reconstruct a type while resolving named type references using
   /// definitions in the current scope.
   std::unique_ptr<Type> ResolveType_(const Type&);
-  /// @brief Checks an initializer against the type of the object it
-  /// initializes. A designator path selects a nested subobject before the
-  /// expression is checked.
-  void CheckInitializer_(InitExprNode&, const Type&);
 
   template <typename... Args>
   [[noreturn]] void ErrorAt_(const Location& loc,
