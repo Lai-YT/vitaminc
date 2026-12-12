@@ -216,6 +216,12 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
   }
   record_var_decl.type = ResolveType_(*record_var_decl.type);
 
+  const bool is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
+  // 6.7.8 All the expressions in an initializer for an object that has static
+  // storage duration shall be constant expressions or string literals.
+  auto error_init_element_not_constant = [&](const auto& node) {
+    ErrorAt_(node.loc, "initializer element is not a compile-time constant");
+  };
   // Is a copy from another record.
   if (auto* init_expr =
           std::get_if<std::unique_ptr<ExprNode>>(&record_var_decl.inits)) {
@@ -226,6 +232,9 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
           record_var_decl.loc,
           "initializing '{}' with an expression of incompatible type '{}'",
           *record_var_decl.type, *expr.type);
+    }
+    if (is_global && !expr.int_const_val) {
+      error_init_element_not_constant(expr);
     }
   } else {
     const auto* record_type = record_var_decl.type->As<RecordType>();
@@ -246,10 +255,13 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
         init->expr->Accept(*this);
         init->type = init->expr->type->Clone();
       }
+      if (is_global && !init->expr->int_const_val) {
+        error_init_element_not_constant(*init->expr);
+      }
     }
   }
 
-  if (env_.CurrentScopeKind() == ScopeKind::kFile) {
+  if (is_global) {
     record_var_decl.is_global = true;
   }
 

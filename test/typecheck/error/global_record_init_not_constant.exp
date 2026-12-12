@@ -1,0 +1,2 @@
+global_record_init_not_constant.c:5:15: error: struct S s2 = s1;
+                                                             ^ initializer element is not a compile-time constant
