@@ -1,4 +1,4 @@
-TransUnit <4:1>
+TransUnit <invalid loc>
   ExternDecl <4:1>
     FuncDecl <4:5> main: int () definition
       CompoundStmt <4:40>

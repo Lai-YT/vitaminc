@@ -1,4 +1,4 @@
-TransUnit <1:1>
+TransUnit <invalid loc>
   ExternDecl <1:1>
     DeclStmt <1:1>
       EnumDecl <1:5> enum (unnamed)

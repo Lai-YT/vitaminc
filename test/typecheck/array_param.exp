@@ -1,4 +1,4 @@
-TransUnit <2:1>
+TransUnit <invalid loc>
   ExternDecl <2:1>
     FuncDecl <2:5> func: int (int*) definition
       Param <2:14> a: int*
