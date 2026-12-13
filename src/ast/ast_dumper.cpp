@@ -5,7 +5,6 @@
 #include <string>
 #include <type_traits>
 #include <variant>
-#include <vector>
 
 #include "ast/ast.hpp"
 #include "support/operator.hpp"
@@ -124,11 +123,11 @@ void AstDumper::Visit(const ArrDeclNode& arr_decl) {
   std::cout << indenter_.Indent() << "ArrDeclNode <" << arr_decl.loc << "> "
             << arr_decl.id << ": " << arr_decl.type->ToString() << '\n';
 
-  indenter_.IncreaseLevel();
-  for (const auto& arr_init : arr_decl.init_list) {
-    arr_init->Accept(*this);
+  if (arr_decl.init) {
+    indenter_.IncreaseLevel();
+    arr_decl.init->Accept(*this);
+    indenter_.DecreaseLevel();
   }
-  indenter_.DecreaseLevel();
 }
 
 void AstDumper::Visit(const RecordDeclNode& record_decl) {
@@ -151,22 +150,11 @@ void AstDumper::Visit(const RecordVarDeclNode& record_decl) {
             << "> " << record_decl.id << ": " << record_decl.type->ToString()
             << '\n';
 
-  indenter_.IncreaseLevel();
-  std::visit(
-      [this](auto&& inits) {
-        using T = std::decay_t<decltype(inits)>;
-        if constexpr (std::is_same_v<T, std::unique_ptr<ExprNode>>) {
-          inits->Accept(*this);
-        } else if constexpr (std::is_same_v<
-                                 T,
-                                 std::vector<std::unique_ptr<InitExprNode>>>) {
-          for (const auto& init : inits) {
-            init->Accept(*this);
-          }
-        }
-      },
-      record_decl.inits);
-  indenter_.DecreaseLevel();
+  if (record_decl.init) {
+    indenter_.IncreaseLevel();
+    record_decl.init->Accept(*this);
+    indenter_.DecreaseLevel();
+  }
 }
 
 void AstDumper::Visit(const FieldNode& field) {
@@ -366,7 +354,9 @@ void AstDumper::Visit(const InitExprNode& init_expr) {
   std::cout << indenter_.Indent() << "InitExprNode <" << init_expr.loc << "> "
             << init_expr.type->ToString() << "\n";
   indenter_.IncreaseLevel();
-  init_expr.expr->Accept(*this);
+  for (const auto& init : init_expr.inits) {
+    init->Accept(*this);
+  }
   indenter_.DecreaseLevel();
 }
 

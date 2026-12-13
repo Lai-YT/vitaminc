@@ -1,7 +1,5 @@
 #include "frontend/type_checker.hpp"
 
-#include <fmt/core.h>
-
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
@@ -15,6 +13,7 @@
 #include <vector>
 
 #include "ast/ast.hpp"
+#include "support/location.hpp"
 #include "support/operator.hpp"
 #include "support/scope.hpp"
 #include "support/symbol.hpp"
@@ -128,6 +127,16 @@ void TypeChecker::Visit(VarDeclNode& decl) {
 
   if (decl.init) {
     decl.init->Accept(*this);
+
+    if (auto* init_list = dynamic_cast<InitExprNode*>(decl.init.get())) {
+      if (init_list->inits.size() != 1) {
+        ErrorAt_(init_list->inits.at(1)->loc,
+                 "excess elements in scalar initializer");
+      }
+      // Convert the initializer list to a simple expression node.
+      decl.init = std::move(init_list->inits.front());
+    }
+
     if (!decl.init->type->IsConvertibleTo(*decl.type)) {
       ErrorTypeAt_(
           decl.loc,
@@ -151,10 +160,24 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
 
   arr_decl.type = ResolveType_(*arr_decl.type);
 
+  if (!arr_decl.init) {
+    // Append an empty initializer list as normalization.
+    arr_decl.init = std::make_unique<InitExprNode>(
+        Location{}, std::vector<std::unique_ptr<ExprNode>>{});
+  }
+
+  arr_decl.init->Accept(*this);
+  arr_decl.init->type = arr_decl.type->Clone();
+
+  auto* init_list = dynamic_cast<InitExprNode*>(arr_decl.init.get());
+  if (!init_list) {
+    ErrorAt_(arr_decl.init->loc,
+             "array initializer must be an initializer list");
+  }
+
   const auto* arr_type = arr_decl.type->As<ArrType>();
   assert(arr_type);
-  for (auto& init : arr_decl.init_list) {
-    init->Accept(*this);
+  for (auto& init : init_list->inits) {
     // The initializer expression's type must be convertible to the object's
     // type.
     if (!init->type->IsConvertibleTo(arr_type->element_type())) {
@@ -220,35 +243,30 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
   }
   record_var_decl.type = ResolveType_(*record_var_decl.type);
 
+  if (!record_var_decl.init) {
+    // Append an empty initializer list as normalization.
+    record_var_decl.init = std::make_unique<InitExprNode>(
+        Location{}, std::vector<std::unique_ptr<ExprNode>>{});
+  }
+
+  record_var_decl.init->Accept(*this);
+
   const bool is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
   // 6.7.8 All the expressions in an initializer for an object that has static
   // storage duration shall be constant expressions or string literals.
   auto error_init_element_not_constant = [&](const auto& node) {
     ErrorAt_(node.loc, "initializer element is not a compile-time constant");
   };
-  // Is a copy from another record.
-  if (auto* init_expr =
-          std::get_if<std::unique_ptr<ExprNode>>(&record_var_decl.inits)) {
-    auto& expr = **init_expr;
-    expr.Accept(*this);
-    if (!expr.type->IsConvertibleTo(*record_var_decl.type)) {
-      ErrorTypeAt_(
-          record_var_decl.loc,
-          "initializing '{}' with an expression of incompatible type '{}'",
-          *record_var_decl.type, *expr.type);
-    }
-    if (is_global && !expr.int_const_val) {
-      error_init_element_not_constant(expr);
-    }
-  } else {
+
+  if (auto* init_list =
+          dynamic_cast<InitExprNode*>(record_var_decl.init.get())) {
+    record_var_decl.init->type = record_var_decl.type->Clone();
+
     const auto* record_type = record_var_decl.type->As<RecordType>();
     assert(record_type);
-    auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
-        record_var_decl.inits);
 
-    for (auto i = std::size_t{0}; i < inits.size(); ++i) {
-      auto& init = inits.at(i);
-      init->Accept(*this);
+    for (auto i = std::size_t{0}; i < init_list->inits.size(); ++i) {
+      auto& init = init_list->inits.at(i);
       if (i < record_type->SlotCount()) {
         // The initializer expression's type must be convertible to the object's
         // type.
@@ -262,9 +280,20 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
         // Excess positional initializers; no corresponding member type to
         // check with.
       }
-      if (is_global && !init->expr->int_const_val) {
-        error_init_element_not_constant(*init->expr);
+      if (is_global && !init->int_const_val) {
+        error_init_element_not_constant(*init);
       }
+    }
+  } else {
+    // Is a copy from another record.
+    if (!record_var_decl.init->type->IsConvertibleTo(*record_var_decl.type)) {
+      ErrorTypeAt_(
+          record_var_decl.loc,
+          "initializing '{}' with an expression of incompatible type '{}'",
+          *record_var_decl.type, *record_var_decl.init->type);
+    }
+    if (is_global && !record_var_decl.init->int_const_val) {
+      error_init_element_not_constant(*record_var_decl.init);
     }
   }
 
@@ -564,9 +593,9 @@ void TypeChecker::Visit(ExprStmtNode& expr_stmt) {
 }
 
 void TypeChecker::Visit(InitExprNode& init_expr) {
-  init_expr.expr->Accept(*this);
-  init_expr.type = init_expr.expr->type->Clone();
-  init_expr.int_const_val = init_expr.expr->int_const_val;
+  for (auto& inits : init_expr.inits) {
+    inits->Accept(*this);
+  }
 }
 
 void TypeChecker::Visit(NullExprNode&) {

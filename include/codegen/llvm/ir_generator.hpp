@@ -89,7 +89,7 @@ class LLVMIRGenerator : public NonModifyingVisitor {
   /// @brief Generates and returns the address of an lvalue expression.
   llvm::Value* GenerateLValueAddress_(const ExprNode&);
 
-  llvm::Constant* GenerateGlobalInitValue_(const InitExprNode&, const Type&);
+  llvm::Constant* GenerateGlobalInitValue_(const ExprNode&, const Type&);
 };
 
 #endif  // LLVM_IR_GENERATOR_HPP_

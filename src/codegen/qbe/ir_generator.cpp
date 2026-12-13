@@ -290,16 +290,19 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
 void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
   const auto* arr_type = arr_decl.type->As<ArrType>();
   assert(arr_type);
+  const auto* init_list = dynamic_cast<InitExprNode*>(arr_decl.init.get());
+  assert(init_list);
+  const auto& inits = init_list->inits;
 
   if (arr_decl.is_global) {
     Write_("export data {} = align {} {{ ",
            user_defined::GlobalPointer{arr_decl.id},
            arr_type->element_type().size());
     for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
-      if (i < arr_decl.init_list.size()) {
-        const auto& arr_init = arr_decl.init_list.at(i);
+      if (i < inits.size()) {
+        const auto& arr_init = inits.at(i);
         Write_("{}", FormatQBEConstant(*arr_init));
-      } else if (arr_decl.init_list.empty()) {
+      } else if (inits.empty()) {
         Write_("z {}", arr_type->element_type().size());
       } else {
         Write_("w 0");
@@ -322,10 +325,10 @@ void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
   // 6.7.9 Initialization
   // 10. If an object that has automatic storage duration is not initialized
   // explicitly, its value is indeterminate.
-  for (auto i = std::size_t{0}, e = arr_type->len();
-       i < e && !arr_decl.init_list.empty(); ++i) {
-    if (i < arr_decl.init_list.size()) {
-      arr_decl.init_list.at(i)->expr->Accept(*this);
+  for (auto i = std::size_t{0}, e = arr_type->len(); i < e && !inits.empty();
+       ++i) {
+    if (i < inits.size()) {
+      inits.at(i)->Accept(*this);
     }
 
     const int offset = ctx_->NextLocalNum();
@@ -336,7 +339,7 @@ void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
     WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
                 FuncScopeTemp{base_addr_num}, FuncScopeTemp{offset});
 
-    if (i < arr_decl.init_list.size()) {
+    if (i < inits.size()) {
       int init_val_num = ctx_->TakePrevExprNum();
       WriteInstr_("storew {}, {}", FuncScopeTemp{init_val_num},
                   FuncScopeTemp{res_addr_num});
@@ -365,15 +368,15 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   const auto* record_type = record_var_decl.type->As<RecordType>();
   assert(record_type);
   if (record_var_decl.is_global) {
-    const auto* inits = std::get_if<std::vector<std::unique_ptr<InitExprNode>>>(
-        &record_var_decl.inits);
-    assert(inits);
+    const auto* init_list =
+        dynamic_cast<InitExprNode*>(record_var_decl.init.get());
+    assert(init_list);
+    const auto& inits = init_list->inits;
     // TODO: Constant expressions are assumed to be int.
     std::vector<ExprNode*> init_values(record_type->SlotCount(), nullptr);
     for (auto i = std::size_t{0};
-         i < record_type->SlotCount() && i < inits->size(); ++i) {
-      const auto& init = inits->at(i);
-      init_values.at(i) = init->expr.get();
+         i < record_type->SlotCount() && i < inits.size(); ++i) {
+      init_values.at(i) = inits.at(i).get();
     }
     // TODO: alignment
     Write_("export data {} = align 4 {{ ",
@@ -399,63 +402,46 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
               record_var_decl.type->size());
   ctx_->SetNumOfDecl(record_var_decl, base_addr);
 
-  if (const auto* init =
-          std::get_if<std::unique_ptr<ExprNode>>(&record_var_decl.inits)) {
-    // C structs are trivially copyable through memcpy.
-    Memcpy_(base_addr, **init);
-    return;
-  }
-
-  const auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
-      record_var_decl.inits);
-
-  if (record_type->Is<UnionType>()) {
-    if (!inits.empty()) {
-      const auto& init = inits.front();
-
-      init->Accept(*this);
-      const auto init_num = ctx_->TakePrevExprNum();
-      const auto offset = record_type->OffsetOf(0);
-
+  if (const auto* init_list =
+          dynamic_cast<InitExprNode*>(record_var_decl.init.get())) {
+    auto copy_to_offset = [&](int base_addr, std::size_t offset,
+                              const ExprNode& src) {
+      src.Accept(*this);
+      const auto src_num = ctx_->TakePrevExprNum();
       // res_addr = base_addr + offset
       const int res_addr_num = ctx_->NextLocalNum();
       WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
                   FuncScopeTemp{base_addr}, offset);
-      if (init->type->Is<RecordType>()) {
-        Memcpy_(res_addr_num, *init->expr);
-      } else if (init->type->Is<PtrType>()) {
-        WriteInstr_("storel {}, {}", FuncScopeTemp{init_num},
+      if (src.type->Is<RecordType>()) {
+        Memcpy_(res_addr_num, src);
+      } else if (src.type->Is<PtrType>()) {
+        WriteInstr_("storel {}, {}", FuncScopeTemp{src_num},
                     FuncScopeTemp{res_addr_num});
       } else {
-        WriteInstr_("storew {}, {}", FuncScopeTemp{init_num},
+        WriteInstr_("storew {}, {}", FuncScopeTemp{src_num},
                     FuncScopeTemp{res_addr_num});
       }
+    };
+
+    const auto& inits = init_list->inits;
+    if (record_type->Is<UnionType>()) {
+      if (!inits.empty()) {
+        const auto& init = inits.front();
+        copy_to_offset(base_addr, record_type->OffsetOf(0), *init);
+      }
+      return;
+    }
+    // Only initialize members within the record's slot count.
+    for (auto i = std::size_t{0};
+         i < record_type->SlotCount() && i < inits.size(); ++i) {
+      const auto& init = inits.at(i);
+      copy_to_offset(base_addr, record_type->OffsetOf(i), *init);
     }
     return;
   }
-  // Only initialize members within the record's slot count.
-  for (auto i = std::size_t{0};
-       i < record_type->SlotCount() && i < inits.size(); ++i) {
-    const auto& init = inits.at(i);
 
-    init->Accept(*this);
-    const auto init_num = ctx_->TakePrevExprNum();
-    const auto offset = record_type->OffsetOf(i);
-
-    // res_addr = base_addr + offset
-    const int res_addr_num = ctx_->NextLocalNum();
-    WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
-                FuncScopeTemp{base_addr}, offset);
-    if (init->type->Is<RecordType>()) {
-      Memcpy_(res_addr_num, *init->expr);
-    } else if (init->type->Is<PtrType>()) {
-      WriteInstr_("storel {}, {}", FuncScopeTemp{init_num},
-                  FuncScopeTemp{res_addr_num});
-    } else {
-      WriteInstr_("storew {}, {}", FuncScopeTemp{init_num},
-                  FuncScopeTemp{res_addr_num});
-    }
-  }
+  // C structs are trivially copyable through memcpy.
+  Memcpy_(base_addr, *record_var_decl.init);
 }
 
 void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
@@ -827,7 +813,9 @@ void QbeIrGenerator::Visit(const ExprStmtNode& expr_stmt) {
 }
 
 void QbeIrGenerator::Visit(const InitExprNode& init_expr) {
-  init_expr.expr->Accept(*this);
+  for (const auto& init : init_expr.inits) {
+    init->Accept(*this);
+  }
 }
 
 void QbeIrGenerator::Visit(const NullExprNode& null_expr) {

@@ -424,9 +424,9 @@ Parser::InitDeclarator Parser::InitDeclarator_() {
 }
 
 // init_declarator_initializer = ("=" initializer)?
-std::optional<Parser::InitResult> Parser::InitDeclaratorInitializer_() {
+std::unique_ptr<ExprNode> Parser::InitDeclaratorInitializer_() {
   if (!Match_("=")) {
-    return std::nullopt;
+    return nullptr;
   }
   return Initializer_();
 }
@@ -439,7 +439,7 @@ void Parser::PromoteRecordVarDecl_(InitDeclarator& init_declarator) {
 
   init_declarator.decl = std::make_unique<RecordVarDeclNode>(
       var_decl->loc, std::move(var_decl->id), std::move(var_decl->type),
-      std::vector<std::unique_ptr<InitExprNode>>{});
+      nullptr);
 }
 
 void Parser::ApplyInitializer_(InitDeclarator& init_declarator) {
@@ -448,43 +448,15 @@ void Parser::ApplyInitializer_(InitDeclarator& init_declarator) {
   }
 
   auto& decl = init_declarator.decl;
-  auto& initializer = *init_declarator.initializer;
 
-  // Is a single initializer, e.g., 1.
-  if (std::holds_alternative<std::unique_ptr<InitExprNode>>(initializer)) {
-    auto init_expr =
-        std::move(std::get<std::unique_ptr<InitExprNode>>(initializer));
-    if (auto* var_decl = dynamic_cast<VarDeclNode*>(decl.get())) {
-      var_decl->init = std::move(init_expr->expr);
-    } else if (auto* record_decl =
-                   dynamic_cast<RecordVarDeclNode*>(decl.get())) {
-      record_decl->inits = std::move(init_expr->expr);
-    } else if (dynamic_cast<ArrDeclNode*>(decl.get())) {
-      ErrorAt_(init_expr->loc, "array initializer must be an initializer list");
-    } else {
-      ErrorAt_(init_expr->loc, "invalid initializer");
-    }
-    // Is moved.
-    init_declarator.initializer.reset();
-    return;
-  }
-
-  // Is an initializer list, e.g., {1, 2} or {1}.
-  auto init_expr_list = std::move(
-      std::get<std::vector<std::unique_ptr<InitExprNode>>>(initializer));
   if (auto* arr_decl = dynamic_cast<ArrDeclNode*>(decl.get())) {
-    arr_decl->init_list = std::move(init_expr_list);
+    arr_decl->init = std::move(init_declarator.initializer);
   } else if (auto* record_decl = dynamic_cast<RecordVarDeclNode*>(decl.get())) {
-    record_decl->inits = std::move(init_expr_list);
+    record_decl->init = std::move(init_declarator.initializer);
   } else if (auto* var_decl = dynamic_cast<VarDeclNode*>(decl.get())) {
-    if (init_expr_list.size() == 1) {
-      var_decl->init = std::move(init_expr_list.front());
-    } else {
-      ErrorAt_(init_expr_list.at(1)->loc,
-               "excess elements in scalar initializer");
-    }
+    var_decl->init = std::move(init_declarator.initializer);
   } else {
-    ErrorAt_(init_expr_list.front()->loc, "invalid initializer");
+    ErrorAt_(init_declarator.initializer->loc, "invalid initializer");
   }
   // Is moved.
   init_declarator.initializer.reset();
@@ -532,9 +504,8 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
       Expect_("]");
       auto type = std::make_unique<ArrType>(std::move(decl->type), num.num);
       if (!dynamic_cast<ArrDeclNode*>(decl.get())) {
-        decl = std::make_unique<ArrDeclNode>(
-            decl->loc, decl->id, std::move(type),
-            std::vector<std::unique_ptr<InitExprNode>>{});
+        decl = std::make_unique<ArrDeclNode>(decl->loc, decl->id,
+                                             std::move(type), nullptr);
       } else {
         decl->type = std::move(type);
       }
@@ -696,30 +667,25 @@ std::unique_ptr<Type> Parser::DirectAbstractDeclarator_() {
   return type;
 }
 
-// initializer = "{" initializer_list | assign_expr
-Parser::InitResult Parser::Initializer_() {
-  if (Match_("{")) {
-    return InitializerList_();
+// initializer = "{" initializer_list
+//             | assign_expr
+std::unique_ptr<ExprNode> Parser::Initializer_() {
+  if (Check_("{")) {
+    auto lbrace = Consume_();
+    auto list = InitializerList_(lbrace.loc);
+    return list;
   }
-  const auto loc = Peek_().loc;
-  auto expr = AssignExpr_();
-  return std::make_unique<InitExprNode>(loc, std::move(expr));
+  return AssignExpr_();
 }
 
-// initializer_list =
-//    assign_expr ("," assign_expr)* ","? "}"
-std::vector<std::unique_ptr<InitExprNode>> Parser::InitializerList_() {
-  auto list = std::vector<std::unique_ptr<InitExprNode>>{};
-  while (true) {
-    auto expr = AssignExpr_();
-    const auto& loc = expr->loc;
-    list.push_back(std::make_unique<InitExprNode>(loc, std::move(expr)));
-    if (!Match_(",") || Check_("}")) {
-      break;
-    }
-  }
+// initializer_list = initializer ("," initializer)* ","? "}"
+std::unique_ptr<InitExprNode> Parser::InitializerList_(Location lbrace) {
+  auto list = std::vector<std::unique_ptr<ExprNode>>{};
+  do {
+    list.push_back(Initializer_());
+  } while (Match_(",") && !Check_("}"));
   Expect_("}");
-  return list;
+  return std::make_unique<InitExprNode>(lbrace, std::move(list));
 }
 
 // compound_stmt = (decl | stmt)* "}"

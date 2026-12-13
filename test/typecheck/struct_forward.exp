@@ -11,6 +11,7 @@ TransUnitNode <1:1>
       CompoundStmtNode <7:12>
         DeclStmtNode <8:3>
           RecordVarDeclNode <8:12> s: struct S
+            InitExprNode <invalid loc> struct S
         ExprStmtNode <9:3>
           SimpleAssignmentExprNode <9:12> int
             RecordMemExprNode <9:3> .member: int

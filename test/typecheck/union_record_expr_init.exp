@@ -14,15 +14,13 @@ TransUnitNode <1:1>
       CompoundStmtNode <11:12>
         DeclStmtNode <12:3>
           RecordVarDeclNode <12:12> source: struct S
-            InitExprNode <12:22> int
+            InitExprNode <12:21> struct S
               IntConstExprNode <12:22> 2: int
-            InitExprNode <12:25> int
               IntConstExprNode <12:25> 3: int
         DeclStmtNode <13:3>
           RecordVarDeclNode <13:16> value: union ValOrS
-            InitExprNode <13:25> int
+            InitExprNode <13:24> union ValOrS
               IntConstExprNode <13:25> 0: int
-            InitExprNode <13:28> struct S
               IdExprNode <13:28> source: struct S
         ReturnStmtNode <14:3>
           RecordMemExprNode <14:10> .x: int

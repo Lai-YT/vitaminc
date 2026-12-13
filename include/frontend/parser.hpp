@@ -4,7 +4,6 @@
 #include <cstddef>
 #include <deque>
 #include <memory>
-#include <optional>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -28,14 +27,12 @@ class Parser {
 
   using DeclSpecResult =
       std::variant<std::unique_ptr<Type>, std::unique_ptr<DeclNode>>;
-  using InitResult = std::variant<std::unique_ptr<InitExprNode>,
-                                  std::vector<std::unique_ptr<InitExprNode>>>;
 
   /// @brief Keeps a parsed initializer separate until the declarator type is
   /// resolved.
   struct InitDeclarator {
     std::unique_ptr<DeclNode> decl;
-    std::optional<InitResult> initializer;
+    std::unique_ptr<ExprNode> initializer;
   };
 
   // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
@@ -85,7 +82,8 @@ class Parser {
 
   InitDeclarator InitDeclarator_();
   /// @brief Parse the optional `("=" initializer)?` tail.
-  std::optional<InitResult> InitDeclaratorInitializer_();
+  /// @brief `nullptr` if no tail.
+  std::unique_ptr<ExprNode> InitDeclaratorInitializer_();
   std::unique_ptr<DeclNode> Declarator_();
   std::unique_ptr<DeclNode> DirectDeclarator_();
   int PointerOpt_();
@@ -98,8 +96,8 @@ class Parser {
   std::unique_ptr<Type> AbstractDeclarator_();
   std::unique_ptr<Type> DirectAbstractDeclarator_();
 
-  InitResult Initializer_();
-  std::vector<std::unique_ptr<InitExprNode>> InitializerList_();
+  std::unique_ptr<ExprNode> Initializer_();
+  std::unique_ptr<InitExprNode> InitializerList_(Location lbrace);
 
   /* Statements */
   std::unique_ptr<CompoundStmtNode> CompoundStmt_(Location loc);

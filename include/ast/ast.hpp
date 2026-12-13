@@ -119,14 +119,13 @@ struct VarDeclNode : public DeclNode {
 
 struct ArrDeclNode : public DeclNode {
   ArrDeclNode(Location loc, std::string id, std::unique_ptr<Type> type,
-              std::vector<std::unique_ptr<InitExprNode>> init_list)
-      : DeclNode{loc, std::move(id), std::move(type)},
-        init_list{std::move(init_list)} {}
+              std::unique_ptr<ExprNode> init)
+      : DeclNode{loc, std::move(id), std::move(type)}, init{std::move(init)} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
-  std::vector<std::unique_ptr<InitExprNode>> init_list;
+  std::unique_ptr<ExprNode> init;
 };
 
 /// @brief This holds the declaration of struct or union type.
@@ -156,18 +155,13 @@ struct FieldNode : public DeclNode {
 /// @brief This holds the declaration of struct or union variable.
 struct RecordVarDeclNode : public DeclNode {
   RecordVarDeclNode(Location loc, std::string id, std::unique_ptr<Type> type,
-                    std::variant<std::unique_ptr<ExprNode>,
-                                 std::vector<std::unique_ptr<InitExprNode>>>
-                        inits)
-      : DeclNode{loc, std::move(id), std::move(type)},
-        inits{std::move(inits)} {}
+                    std::unique_ptr<ExprNode> init)
+      : DeclNode{loc, std::move(id), std::move(type)}, init{std::move(init)} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
-  std::variant<std::unique_ptr<ExprNode>,
-               std::vector<std::unique_ptr<InitExprNode>>>
-      inits;
+  std::unique_ptr<ExprNode> init;
 };
 
 /// @brief An enumeration constant in an enumeration.
@@ -434,15 +428,15 @@ struct ExprStmtNode : public StmtNode {
   std::unique_ptr<ExprNode> expr;
 };
 
-/// @brief An initializer initializes a member in array, struct or union.
+/// @brief An initializer list initializes members in array, struct or union.
 struct InitExprNode : public ExprNode {
-  InitExprNode(Location loc, std::unique_ptr<ExprNode> expr)
-      : ExprNode{loc}, expr{std::move(expr)} {}
+  InitExprNode(Location loc, std::vector<std::unique_ptr<ExprNode>> inits)
+      : ExprNode{loc}, inits{std::move(inits)} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
-  std::unique_ptr<ExprNode> expr;
+  std::vector<std::unique_ptr<ExprNode>> inits;
 };
 
 /// @note Only appears in for statement's expressions and null statement.

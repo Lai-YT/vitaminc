@@ -2,7 +2,6 @@
 
 #include <llvm/ADT/ArrayRef.h>
 #include <llvm/ADT/STLExtras.h>
-#include <llvm/ADT/StringRef.h>
 #include <llvm/ADT/Twine.h>
 #include <llvm/IR/Argument.h>
 #include <llvm/IR/BasicBlock.h>
@@ -199,8 +198,10 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
   // For global initialization.
   std::vector<llvm::Constant*> arr_elems{};
 
-  for (auto [i, arr_inits] : llvm::enumerate(arr_decl.init_list)) {
-    arr_inits->Accept(*this);
+  auto* init_list = dynamic_cast<InitExprNode*>(arr_decl.init.get());
+  assert(init_list);
+  for (auto [i, init] : llvm::enumerate(init_list->inits)) {
+    init->Accept(*this);
     auto* init_val = val_recorder.ValOfPrevExpr();
     if (arr_decl.is_global) {
       auto* const_val = llvm::dyn_cast<llvm::Constant>(init_val);
@@ -216,12 +217,12 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
   assert(arr_type);
   auto* zero = llvm::Constant::getNullValue(
       builder_helper_.GetOrCreateLLVMType(arr_type->element_type()));
-  for (auto i = arr_decl.init_list.size(); i < arr_type->len(); ++i) {
+  for (auto i = init_list->inits.size(); i < arr_type->len(); ++i) {
     // A global array is always initialized to 0,
     // but a local array remains uninitialized if no values are provided.
     if (arr_decl.is_global) {
       arr_elems.push_back(zero);
-    } else if (!arr_decl.init_list.empty()) {
+    } else if (!init_list->inits.empty()) {
       auto* res_addr = builder_.CreateConstInBoundsGEP2_32(
           type, decl_to_val.at(&arr_decl), 0, i);
       builder_.CreateStore(zero, res_addr);
@@ -245,12 +246,12 @@ void LLVMIRGenerator::Visit(const FieldNode& field) {
 }
 
 llvm::Constant* LLVMIRGenerator::GenerateGlobalInitValue_(
-    const InitExprNode& init, const Type& field_type) {
+    const ExprNode& init, const Type& field_type) {
   // TODO: Support constant expressions of different types.
   assert(field_type.Is<Int32Type>());
-  assert(init.expr->int_const_val);
+  assert(init.int_const_val);
 
-  return builder_.getInt32(*init.expr->int_const_val);
+  return builder_.getInt32(*init.int_const_val);
 }
 
 void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
@@ -260,9 +261,10 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   auto* type = builder_helper_.GetOrCreateLLVMType(*(record_type));
 
   if (record_var_decl.is_global) {
-    const auto* inits = std::get_if<std::vector<std::unique_ptr<InitExprNode>>>(
-        &record_var_decl.inits);
-    assert(inits);
+    const auto* init_list =
+        dynamic_cast<InitExprNode*>(record_var_decl.init.get());
+    assert(init_list);
+    const auto& inits = init_list->inits;
 
     llvm::Constant* initializer = nullptr;
     llvm::Type* initializer_type = type;
@@ -273,8 +275,8 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
       auto* field_type = builder_helper_.GetOrCreateLLVMType(*field->type);
 
       auto* init_val = llvm::Constant::getNullValue(field_type);
-      if (!inits->empty()) {
-        init_val = GenerateGlobalInitValue_(*inits->front(), *field->type);
+      if (!inits.empty()) {
+        init_val = GenerateGlobalInitValue_(*inits.front(), *field->type);
       }
 
       // LLVM requires a global initializer to have exactly the same type
@@ -299,12 +301,12 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
       std::vector<llvm::Constant*> init_values(record_type->SlotCount(),
                                                nullptr);
       for (auto i = std::size_t{0};
-           i < record_type->SlotCount() && i < inits->size(); ++i) {
-        const auto& init = inits->at(i);
+           i < record_type->SlotCount() && i < inits.size(); ++i) {
+        const auto& init = inits.at(i);
         const auto* field = record_type->fields().at(i).get();
         init_values.at(i) = GenerateGlobalInitValue_(*init, *field->type);
       }
-      for (auto i = inits->size(); i < init_values.size(); ++i) {
+      for (auto i = inits.size(); i < init_values.size(); ++i) {
         const auto* field = record_type->fields().at(i).get();
         auto* field_type = builder_helper_.GetOrCreateLLVMType(*field->type);
         init_values.at(i) = llvm::Constant::getNullValue(field_type);
@@ -323,45 +325,43 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   auto* base_addr = builder_.CreateAlloca(type);
   decl_to_val[&record_var_decl] = base_addr;
 
-  // Is initialized as a copy of another record.
-  if (const auto* init =
-          std::get_if<std::unique_ptr<ExprNode>>(&record_var_decl.inits)) {
-    // C structs are trivially copyable through memcpy.
-    auto* init_val = GenerateLValueAddress_(**init);
-    // TODO: alignment
-    builder_.CreateMemCpy(base_addr, llvm::MaybeAlign{}, init_val,
-                          llvm::MaybeAlign{}, record_var_decl.type->size());
-    return;
-  }
+  if (const auto* init_list =
+          dynamic_cast<InitExprNode*>(record_var_decl.init.get())) {
+    const auto& inits = init_list->inits;
+    if (record_type->Is<UnionType>()) {
+      if (!inits.empty()) {
+        const auto& init = inits.front();
 
-  const auto& inits = std::get<std::vector<std::unique_ptr<InitExprNode>>>(
-      record_var_decl.inits);
+        init->Accept(*this);
+        auto* init_val = val_recorder.ValOfPrevExpr();
 
-  if (record_type->Is<UnionType>()) {
-    if (!inits.empty()) {
-      const auto& init = inits.front();
+        auto* res_addr = builder_.CreateStructGEP(
+            type, base_addr,
+            record_type->MemberIndex(record_type->fields().front()->id));
+        builder_.CreateStore(init_val, res_addr);
+      }
+      return;
+    }
+    // Only initialize members within the record's slot count.
+    for (auto i = std::size_t{0};
+         i < record_type->SlotCount() && i < inits.size(); ++i) {
+      const auto& init = inits.at(i);
 
       init->Accept(*this);
       auto* init_val = val_recorder.ValOfPrevExpr();
 
-      auto* res_addr = builder_.CreateStructGEP(
-          type, base_addr,
-          record_type->MemberIndex(record_type->fields().front()->id));
+      auto* res_addr = builder_.CreateStructGEP(type, base_addr, i);
       builder_.CreateStore(init_val, res_addr);
     }
     return;
   }
-  // Only initialize members within the record's slot count.
-  for (auto i = std::size_t{0};
-       i < record_type->SlotCount() && i < inits.size(); ++i) {
-    const auto& init = inits.at(i);
 
-    init->Accept(*this);
-    auto* init_val = val_recorder.ValOfPrevExpr();
-
-    auto* res_addr = builder_.CreateStructGEP(type, base_addr, i);
-    builder_.CreateStore(init_val, res_addr);
-  }
+  // Is initialized as a copy of another record.
+  // C structs are trivially copyable through memcpy.
+  auto* init_val = GenerateLValueAddress_(*record_var_decl.init);
+  // TODO: alignment
+  builder_.CreateMemCpy(base_addr, llvm::MaybeAlign{}, init_val,
+                        llvm::MaybeAlign{}, record_var_decl.type->size());
 }
 
 void LLVMIRGenerator::Visit(const FuncDeclNode& func_decl) {
@@ -640,7 +640,9 @@ void LLVMIRGenerator::Visit(const ExprStmtNode& expr_stmt) {
 }
 
 void LLVMIRGenerator::Visit(const InitExprNode& init_expr) {
-  init_expr.expr->Accept(*this);
+  for (const auto& init : init_expr.inits) {
+    init->Accept(*this);
+  }
 }
 
 void LLVMIRGenerator::Visit(const NullExprNode& null_expr) {
