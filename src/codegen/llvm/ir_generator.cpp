@@ -165,7 +165,11 @@ void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
     auto* global_var = llvm::dyn_cast<llvm::GlobalVariable>(global);
     llvm::Constant* const_val = nullptr;
     if (decl.init) {
-      decl.init->Accept(*this);
+      const auto* init = decl.init.get();
+      if (const auto* init_list = dynamic_cast<const InitListExprNode*>(init)) {
+        init = init_list->inits.front().get();
+      }
+      init->Accept(*this);
       auto* val = val_recorder.ValOfPrevExpr();
       const_val = llvm::dyn_cast<llvm::Constant>(val);
       assert(const_val);
@@ -177,7 +181,11 @@ void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
   } else {
     auto* addr = builder_.CreateAlloca(var_type);
     if (decl.init) {
-      decl.init->Accept(*this);
+      const auto* init = decl.init.get();
+      if (const auto* init_list = dynamic_cast<const InitListExprNode*>(init)) {
+        init = init_list->inits.front().get();
+      }
+      init->Accept(*this);
       auto* val = val_recorder.ValOfPrevExpr();
       builder_.CreateStore(val, addr);
     }
@@ -640,9 +648,9 @@ void LLVMIRGenerator::Visit(const ExprStmtNode& expr_stmt) {
 }
 
 void LLVMIRGenerator::Visit(const InitListExprNode& init_expr) {
-  for (const auto& init : init_expr.inits) {
-    init->Accept(*this);
-  }
+  // The initializer list itself has no value. Only its individual initializers
+  // are relevant, so they should be visited directly.
+  assert(false);
 }
 
 void LLVMIRGenerator::Visit(const NullExprNode& null_expr) {

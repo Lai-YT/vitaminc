@@ -133,8 +133,7 @@ void TypeChecker::Visit(VarDeclNode& decl) {
         ErrorAt_(init_list->inits.at(1)->loc,
                  "excess elements in scalar initializer");
       }
-      // Convert the initializer list to a simple expression node.
-      decl.init = std::move(init_list->inits.front());
+      init_list->type = decl.type->Clone();
     }
 
     if (!decl.init->type->IsConvertibleTo(*decl.type)) {

@@ -259,9 +259,13 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
   if (decl.is_global) {
     // TODO: support different data types.
     if (decl.init) {
+      const auto* init = decl.init.get();
+      if (const auto* init_list = dynamic_cast<const InitListExprNode*>(init)) {
+        init = init_list->inits.front().get();
+      }
       Write_("export data {} = align {} {{ {} }}\n",
              user_defined::GlobalPointer{decl.id}, decl.type->size(),
-             FormatQBEConstant(*decl.init));
+             FormatQBEConstant(*init));
     } else {
       // `z` in QBE stands for allocating n bytes of memory space.
       Write_("export data {0} = align {1} {{ z {1} }}\n",
@@ -272,7 +276,11 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
     WriteInstr_("{0} =l alloc{1} {1}", FuncScopeTemp{id_num},
                 decl.type->size());
     if (decl.init) {
-      decl.init->Accept(*this);
+      const auto* init = decl.init.get();
+      if (const auto* init_list = dynamic_cast<const InitListExprNode*>(init)) {
+        init = init_list->inits.front().get();
+      }
+      init->Accept(*this);
       int init_num = ctx_->TakePrevExprNum();
       if (decl.init->type->Is<PtrType, FuncType>()) {
         WriteInstr_("storel {}, {}", FuncScopeTemp{init_num},
@@ -813,9 +821,9 @@ void QbeIrGenerator::Visit(const ExprStmtNode& expr_stmt) {
 }
 
 void QbeIrGenerator::Visit(const InitListExprNode& init_expr) {
-  for (const auto& init : init_expr.inits) {
-    init->Accept(*this);
-  }
+  // The initializer list itself has no value. Only its individual initializers
+  // are relevant, so they should be visited directly.
+  assert(false);
 }
 
 void QbeIrGenerator::Visit(const NullExprNode& null_expr) {

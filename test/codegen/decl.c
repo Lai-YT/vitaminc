@@ -7,7 +7,8 @@ int main() {
   int i;
   int j = 2;
   __builtin_print(j);
-  int a = 3, b;
+  int a = 3, b = {1};
   __builtin_print(a);
+  __builtin_print(b);
   return 0;
 }
