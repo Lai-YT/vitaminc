@@ -37,7 +37,7 @@ struct IdLabeledStmtNode;
 struct CaseStmtNode;
 struct DefaultStmtNode;
 struct ExprStmtNode;
-struct InitExprNode;
+struct InitListExprNode;
 struct NullExprNode;
 struct IdExprNode;
 struct ConstExprNode;
@@ -100,7 +100,7 @@ class Visitor {
   virtual void Visit(CondMut<CaseStmtNode>&) {}
   virtual void Visit(CondMut<DefaultStmtNode>&) {}
   virtual void Visit(CondMut<ExprStmtNode>&) {}
-  virtual void Visit(CondMut<InitExprNode>&) {}
+  virtual void Visit(CondMut<InitListExprNode>&) {}
   virtual void Visit(CondMut<NullExprNode>&) {}
   virtual void Visit(CondMut<IdExprNode>&) {}
   virtual void Visit(CondMut<ConstExprNode>&) {}

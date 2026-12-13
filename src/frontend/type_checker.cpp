@@ -128,7 +128,7 @@ void TypeChecker::Visit(VarDeclNode& decl) {
   if (decl.init) {
     decl.init->Accept(*this);
 
-    if (auto* init_list = dynamic_cast<InitExprNode*>(decl.init.get())) {
+    if (auto* init_list = dynamic_cast<InitListExprNode*>(decl.init.get())) {
       if (init_list->inits.size() != 1) {
         ErrorAt_(init_list->inits.at(1)->loc,
                  "excess elements in scalar initializer");
@@ -162,14 +162,14 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
 
   if (!arr_decl.init) {
     // Append an empty initializer list as normalization.
-    arr_decl.init = std::make_unique<InitExprNode>(
+    arr_decl.init = std::make_unique<InitListExprNode>(
         Location{}, std::vector<std::unique_ptr<ExprNode>>{});
   }
 
   arr_decl.init->Accept(*this);
   arr_decl.init->type = arr_decl.type->Clone();
 
-  auto* init_list = dynamic_cast<InitExprNode*>(arr_decl.init.get());
+  auto* init_list = dynamic_cast<InitListExprNode*>(arr_decl.init.get());
   if (!init_list) {
     ErrorAt_(arr_decl.init->loc,
              "array initializer must be an initializer list");
@@ -245,7 +245,7 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
 
   if (!record_var_decl.init) {
     // Append an empty initializer list as normalization.
-    record_var_decl.init = std::make_unique<InitExprNode>(
+    record_var_decl.init = std::make_unique<InitListExprNode>(
         Location{}, std::vector<std::unique_ptr<ExprNode>>{});
   }
 
@@ -259,7 +259,7 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
   };
 
   if (auto* init_list =
-          dynamic_cast<InitExprNode*>(record_var_decl.init.get())) {
+          dynamic_cast<InitListExprNode*>(record_var_decl.init.get())) {
     record_var_decl.init->type = record_var_decl.type->Clone();
 
     const auto* record_type = record_var_decl.type->As<RecordType>();
@@ -592,7 +592,7 @@ void TypeChecker::Visit(ExprStmtNode& expr_stmt) {
   expr_stmt.expr->Accept(*this);
 }
 
-void TypeChecker::Visit(InitExprNode& init_expr) {
+void TypeChecker::Visit(InitListExprNode& init_expr) {
   for (auto& inits : init_expr.inits) {
     inits->Accept(*this);
   }

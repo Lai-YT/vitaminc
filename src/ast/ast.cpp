@@ -260,11 +260,11 @@ void ExprStmtNode::Accept(ModifyingVisitor& v) {
   v.Visit(*this);
 }
 
-void InitExprNode::Accept(NonModifyingVisitor& v) const {
+void InitListExprNode::Accept(NonModifyingVisitor& v) const {
   v.Visit(*this);
 }
 
-void InitExprNode::Accept(ModifyingVisitor& v) {
+void InitListExprNode::Accept(ModifyingVisitor& v) {
   v.Visit(*this);
 }
 

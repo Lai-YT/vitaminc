@@ -679,13 +679,13 @@ std::unique_ptr<ExprNode> Parser::Initializer_() {
 }
 
 // initializer_list = initializer ("," initializer)* ","? "}"
-std::unique_ptr<InitExprNode> Parser::InitializerList_(Location lbrace) {
+std::unique_ptr<InitListExprNode> Parser::InitializerList_(Location lbrace) {
   auto list = std::vector<std::unique_ptr<ExprNode>>{};
   do {
     list.push_back(Initializer_());
   } while (Match_(",") && !Check_("}"));
   Expect_("}");
-  return std::make_unique<InitExprNode>(lbrace, std::move(list));
+  return std::make_unique<InitListExprNode>(lbrace, std::move(list));
 }
 
 // compound_stmt = (decl | stmt)* "}"

@@ -10,7 +10,7 @@ TransUnitNode <2:1>
       CompoundStmtNode <7:12>
         DeclStmtNode <8:3>
           ArrDeclNode <8:7> a: int[3]
-            InitExprNode <8:14> int[3]
+            InitListExprNode <8:14> int[3]
               IntConstExprNode <8:15> 1: int
               IntConstExprNode <8:18> 2: int
               IntConstExprNode <8:21> 3: int

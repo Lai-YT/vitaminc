@@ -4,7 +4,7 @@ TransUnitNode <1:1>
       CompoundStmtNode <1:12>
         DeclStmtNode <2:3>
           ArrDeclNode <2:7> a: int[3]
-            InitExprNode <invalid loc> int[3]
+            InitListExprNode <invalid loc> int[3]
         ExprStmtNode <4:3>
           SimpleAssignmentExprNode <4:8> int
             ArrSubExprNode <4:3> int
@@ -31,7 +31,7 @@ TransUnitNode <1:1>
           VarDeclNode <8:7> b: int
             IntConstExprNode <8:11> 0: int
           ArrDeclNode <8:14> c: int[4]
-            InitExprNode <8:21> int[4]
+            InitListExprNode <8:21> int[4]
               IntConstExprNode <8:22> 1: int
               SimpleAssignmentExprNode <8:27> int
                 IdExprNode <8:25> b: int

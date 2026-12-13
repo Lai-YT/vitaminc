@@ -5,7 +5,7 @@ TransUnitNode <1:1>
   ExternDeclNode <2:1>
     DeclStmtNode <2:1>
       ArrDeclNode <2:5> a: int[3]
-        InitExprNode <2:12> int[3]
+        InitListExprNode <2:12> int[3]
           IntConstExprNode <2:13> 1: int
           IntConstExprNode <2:16> 2: int
           IntConstExprNode <2:19> 3: int
@@ -27,7 +27,7 @@ TransUnitNode <1:1>
             IntConstExprNode <11:10> 2: int
         DeclStmtNode <12:3>
           RecordVarDeclNode <12:17> cat: struct animal
-            InitExprNode <12:23> struct animal
+            InitListExprNode <12:23> struct animal
               IntConstExprNode <12:24> 1: int
               IntConstExprNode <12:27> 1: int
         ReturnStmtNode <13:3>

@@ -290,7 +290,7 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
 void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
   const auto* arr_type = arr_decl.type->As<ArrType>();
   assert(arr_type);
-  const auto* init_list = dynamic_cast<InitExprNode*>(arr_decl.init.get());
+  const auto* init_list = dynamic_cast<InitListExprNode*>(arr_decl.init.get());
   assert(init_list);
   const auto& inits = init_list->inits;
 
@@ -369,7 +369,7 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   assert(record_type);
   if (record_var_decl.is_global) {
     const auto* init_list =
-        dynamic_cast<InitExprNode*>(record_var_decl.init.get());
+        dynamic_cast<InitListExprNode*>(record_var_decl.init.get());
     assert(init_list);
     const auto& inits = init_list->inits;
     // TODO: Constant expressions are assumed to be int.
@@ -403,7 +403,7 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   ctx_->SetNumOfDecl(record_var_decl, base_addr);
 
   if (const auto* init_list =
-          dynamic_cast<InitExprNode*>(record_var_decl.init.get())) {
+          dynamic_cast<InitListExprNode*>(record_var_decl.init.get())) {
     auto copy_to_offset = [&](int base_addr, std::size_t offset,
                               const ExprNode& src) {
       src.Accept(*this);
@@ -812,7 +812,7 @@ void QbeIrGenerator::Visit(const ExprStmtNode& expr_stmt) {
   expr_stmt.expr->Accept(*this);
 }
 
-void QbeIrGenerator::Visit(const InitExprNode& init_expr) {
+void QbeIrGenerator::Visit(const InitListExprNode& init_expr) {
   for (const auto& init : init_expr.inits) {
     init->Accept(*this);
   }

@@ -198,7 +198,7 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
   // For global initialization.
   std::vector<llvm::Constant*> arr_elems{};
 
-  auto* init_list = dynamic_cast<InitExprNode*>(arr_decl.init.get());
+  auto* init_list = dynamic_cast<InitListExprNode*>(arr_decl.init.get());
   assert(init_list);
   for (auto [i, init] : llvm::enumerate(init_list->inits)) {
     init->Accept(*this);
@@ -262,7 +262,7 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
 
   if (record_var_decl.is_global) {
     const auto* init_list =
-        dynamic_cast<InitExprNode*>(record_var_decl.init.get());
+        dynamic_cast<InitListExprNode*>(record_var_decl.init.get());
     assert(init_list);
     const auto& inits = init_list->inits;
 
@@ -326,7 +326,7 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   decl_to_val[&record_var_decl] = base_addr;
 
   if (const auto* init_list =
-          dynamic_cast<InitExprNode*>(record_var_decl.init.get())) {
+          dynamic_cast<InitListExprNode*>(record_var_decl.init.get())) {
     const auto& inits = init_list->inits;
     if (record_type->Is<UnionType>()) {
       if (!inits.empty()) {
@@ -639,7 +639,7 @@ void LLVMIRGenerator::Visit(const ExprStmtNode& expr_stmt) {
   expr_stmt.expr->Accept(*this);
 }
 
-void LLVMIRGenerator::Visit(const InitExprNode& init_expr) {
+void LLVMIRGenerator::Visit(const InitListExprNode& init_expr) {
   for (const auto& init : init_expr.inits) {
     init->Accept(*this);
   }

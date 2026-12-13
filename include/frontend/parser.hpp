@@ -97,7 +97,7 @@ class Parser {
   std::unique_ptr<Type> DirectAbstractDeclarator_();
 
   std::unique_ptr<ExprNode> Initializer_();
-  std::unique_ptr<InitExprNode> InitializerList_(Location lbrace);
+  std::unique_ptr<InitListExprNode> InitializerList_(Location lbrace);
 
   /* Statements */
   std::unique_ptr<CompoundStmtNode> CompoundStmt_(Location loc);

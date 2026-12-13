@@ -16,16 +16,16 @@ TransUnitNode <1:1>
             FieldNode <13:9> penny: int
         DeclStmtNode <16:3>
           RecordVarDeclNode <16:16> bd: struct birth
-            InitExprNode <16:21> struct birth
+            InitListExprNode <16:21> struct birth
               IntConstExprNode <16:22> 1: int
               IntConstExprNode <16:25> 1: int
               IntConstExprNode <16:28> 1995: int
         DeclStmtNode <18:3>
           RecordVarDeclNode <18:16> a: struct birth
-            InitExprNode <invalid loc> struct birth
+            InitListExprNode <invalid loc> struct birth
           VarDeclNode <18:20> b: struct birth*
           ArrDeclNode <18:23> c: struct birth[3]
-            InitExprNode <invalid loc> struct birth[3]
+            InitListExprNode <invalid loc> struct birth[3]
         ExprStmtNode <20:3>
           RecordMemExprNode <20:3> .date: int
             IdExprNode <20:3> bd: struct birth
@@ -35,14 +35,14 @@ TransUnitNode <1:1>
             FieldNode <24:9> tiger: int
             FieldNode <25:9> giraffe: int
           RecordVarDeclNode <26:5> zoo: struct animal
-            InitExprNode <invalid loc> struct animal
+            InitListExprNode <invalid loc> struct animal
         DeclStmtNode <28:3>
           RecordDeclNode <28:10> struct book definition
             FieldNode <29:9> fiction: int
             FieldNode <30:9> sci_fi: int
             FieldNode <31:9> history: int
           RecordVarDeclNode <32:5> library: struct book
-            InitExprNode <32:15> struct book
+            InitListExprNode <32:15> struct book
               IntConstExprNode <32:16> 100: int
               IntConstExprNode <32:21> 50: int
               IntConstExprNode <32:25> 500: int
@@ -51,7 +51,7 @@ TransUnitNode <1:1>
             FieldNode <35:9> x: int
             FieldNode <36:9> y: int
           RecordVarDeclNode <37:5> p1: struct (unnamed)
-            InitExprNode <invalid loc> struct (unnamed)
+            InitListExprNode <invalid loc> struct (unnamed)
         ExprStmtNode <38:3>
           SimpleAssignmentExprNode <38:8> int
             RecordMemExprNode <38:3> .x: int
@@ -67,7 +67,7 @@ TransUnitNode <1:1>
             FieldNode <42:9> x: int
             FieldNode <42:12> y: int
           RecordVarDeclNode <43:5> p2: struct (unnamed)
-            InitExprNode <43:10> struct (unnamed)
+            InitListExprNode <43:10> struct (unnamed)
               IntConstExprNode <43:11> 2: int
               IntConstExprNode <43:14> 2: int
         ReturnStmtNode <45:3>

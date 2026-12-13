@@ -350,9 +350,9 @@ void AstDumper::Visit(const ExprStmtNode& expr_stmt) {
   indenter_.DecreaseLevel();
 }
 
-void AstDumper::Visit(const InitExprNode& init_expr) {
-  std::cout << indenter_.Indent() << "InitExprNode <" << init_expr.loc << "> "
-            << init_expr.type->ToString() << "\n";
+void AstDumper::Visit(const InitListExprNode& init_expr) {
+  std::cout << indenter_.Indent() << "InitListExprNode <" << init_expr.loc
+            << "> " << init_expr.type->ToString() << "\n";
   indenter_.IncreaseLevel();
   for (const auto& init : init_expr.inits) {
     init->Accept(*this);

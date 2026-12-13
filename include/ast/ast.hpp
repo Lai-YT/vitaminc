@@ -429,8 +429,8 @@ struct ExprStmtNode : public StmtNode {
 };
 
 /// @brief An initializer list initializes members in array, struct or union.
-struct InitExprNode : public ExprNode {
-  InitExprNode(Location loc, std::vector<std::unique_ptr<ExprNode>> inits)
+struct InitListExprNode : public ExprNode {
+  InitListExprNode(Location loc, std::vector<std::unique_ptr<ExprNode>> inits)
       : ExprNode{loc}, inits{std::move(inits)} {}
 
   void Accept(NonModifyingVisitor&) const override;

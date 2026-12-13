@@ -18,20 +18,20 @@ TransUnitNode <1:1>
             FieldNode <15:9> e: int
         DeclStmtNode <20:3>
           RecordVarDeclNode <20:15> s: union shape
-            InitExprNode <20:19> union shape
+            InitListExprNode <20:19> union shape
               IntConstExprNode <20:20> 3: int
               IntConstExprNode <20:23> 4: int
               IntConstExprNode <20:26> 5: int
         DeclStmtNode <22:3>
           RecordVarDeclNode <22:15> circle: union shape
-            InitExprNode <22:24> union shape
+            InitListExprNode <22:24> union shape
               IntConstExprNode <22:25> 1: int
         DeclStmtNode <24:3>
           RecordVarDeclNode <24:15> a: union shape
-            InitExprNode <invalid loc> union shape
+            InitListExprNode <invalid loc> union shape
           VarDeclNode <24:19> b: union shape*
           ArrDeclNode <24:22> c: union shape[3]
-            InitExprNode <invalid loc> union shape[3]
+            InitListExprNode <invalid loc> union shape[3]
         ExprStmtNode <26:3>
           RecordMemExprNode <26:3> .circle: int
             IdExprNode <26:3> s: union shape
@@ -40,7 +40,7 @@ TransUnitNode <1:1>
             FieldNode <29:9> tw: int
             FieldNode <30:9> us: int
           RecordVarDeclNode <31:5> yt: union birth_place
-            InitExprNode <31:10> union birth_place
+            InitListExprNode <31:10> union birth_place
               IntConstExprNode <31:11> 1: int
         ReturnStmtNode <33:3>
           IntConstExprNode <33:10> 0: int
