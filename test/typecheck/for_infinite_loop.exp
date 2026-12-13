@@ -1,13 +1,13 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> main: int () definition
-      CompoundStmtNode <1:12>
-        ForStmtNode <2:3>
-          LoopInitNode <2:8>
-            NullStmtNode <2:8>
-          NullStmtNode <2:9>
-          NullStmtNode <2:10>
-          ExprStmtNode <3:5>
-            NullStmtNode <3:5>
-        ReturnStmtNode <5:3>
-          IntConstExprNode <5:10> 0: int
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> main: int () definition
+      CompoundStmt <1:12>
+        ForStmt <2:3>
+          LoopInit <2:8>
+            NullStmt <2:8>
+          NullStmt <2:9>
+          NullStmt <2:10>
+          ExprStmt <3:5>
+            NullStmt <3:5>
+        ReturnStmt <5:3>
+          IntConstExpr <5:10> 0: int

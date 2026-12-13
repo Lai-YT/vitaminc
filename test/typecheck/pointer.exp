@@ -1,31 +1,31 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> main: int () definition
-      CompoundStmtNode <1:12>
-        DeclStmtNode <2:3>
-          VarDeclNode <2:7> a: int
-            IntConstExprNode <2:11> 10: int
-        DeclStmtNode <3:3>
-          VarDeclNode <3:8> b: int*
-        DeclStmtNode <4:3>
-          VarDeclNode <4:8> c: int*
-            UnaryExprNode <4:12> int* &
-              IdExprNode <4:13> a: int
-        ExprStmtNode <5:3>
-          SimpleAssignmentExprNode <5:5> int*
-            IdExprNode <5:3> b: int*
-            IdExprNode <5:7> c: int*
-        ExprStmtNode <6:3>
-          SimpleAssignmentExprNode <6:6> int
-            UnaryExprNode <6:3> int *
-              IdExprNode <6:4> c: int*
-            IntConstExprNode <6:8> 5: int
-        DeclStmtNode <8:3>
-          VarDeclNode <8:8> x: int*
-          VarDeclNode <8:11> y: int
-          VarDeclNode <8:16> z: int**
-            UnaryExprNode <8:20> int** &
-              IdExprNode <8:21> c: int*
-        ReturnStmtNode <10:3>
-          UnaryExprNode <10:10> int *
-            IdExprNode <10:11> c: int*
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> main: int () definition
+      CompoundStmt <1:12>
+        DeclStmt <2:3>
+          VarDecl <2:7> a: int
+            IntConstExpr <2:11> 10: int
+        DeclStmt <3:3>
+          VarDecl <3:8> b: int*
+        DeclStmt <4:3>
+          VarDecl <4:8> c: int*
+            UnaryExpr <4:12> int* &
+              IdExpr <4:13> a: int
+        ExprStmt <5:3>
+          SimpleAssignmentExpr <5:5> int*
+            IdExpr <5:3> b: int*
+            IdExpr <5:7> c: int*
+        ExprStmt <6:3>
+          SimpleAssignmentExpr <6:6> int
+            UnaryExpr <6:3> int *
+              IdExpr <6:4> c: int*
+            IntConstExpr <6:8> 5: int
+        DeclStmt <8:3>
+          VarDecl <8:8> x: int*
+          VarDecl <8:11> y: int
+          VarDecl <8:16> z: int**
+            UnaryExpr <8:20> int** &
+              IdExpr <8:21> c: int*
+        ReturnStmt <10:3>
+          UnaryExpr <10:10> int *
+            IdExpr <10:11> c: int*

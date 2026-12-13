@@ -1,18 +1,18 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    DeclStmtNode <1:1>
-      RecordDeclNode <1:8> struct S definition
-        FieldNode <2:7> member: int
-  ExternDeclNode <5:1>
-    FuncDeclNode <5:5> main: int () definition
-      CompoundStmtNode <5:12>
-        DeclStmtNode <6:3>
-          RecordVarDeclNode <6:12> source: struct S
-            InitListExprNode <6:21> struct S
-              IntConstExprNode <6:22> 42: int
-        DeclStmtNode <7:3>
-          RecordVarDeclNode <7:12> copy1: struct S
-            IdExprNode <7:20> source: struct S
-        ReturnStmtNode <8:3>
-          RecordMemExprNode <8:10> .member: int
-            IdExprNode <8:10> copy1: struct S
+TransUnit <1:1>
+  ExternDecl <1:1>
+    DeclStmt <1:1>
+      RecordDecl <1:8> struct S definition
+        Field <2:7> member: int
+  ExternDecl <5:1>
+    FuncDecl <5:5> main: int () definition
+      CompoundStmt <5:12>
+        DeclStmt <6:3>
+          RecordVarDecl <6:12> source: struct S
+            InitListExpr <6:21> struct S
+              IntConstExpr <6:22> 42: int
+        DeclStmt <7:3>
+          RecordVarDecl <7:12> copy1: struct S
+            IdExpr <7:20> source: struct S
+        ReturnStmt <8:3>
+          RecordMemExpr <8:10> .member: int
+            IdExpr <8:10> copy1: struct S

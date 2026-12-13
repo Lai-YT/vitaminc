@@ -1,57 +1,57 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> main: int () definition
-      CompoundStmtNode <1:12>
-        DeclStmtNode <2:3>
-          ArrDeclNode <2:7> arr: int[3]
-            InitListExprNode <2:16> int[3]
-              IntConstExprNode <2:17> 1: int
-              IntConstExprNode <2:20> 2: int
-              IntConstExprNode <2:23> 3: int
-        DeclStmtNode <3:3>
-          VarDeclNode <3:8> ptr: int*
-            UnaryExprNode <3:14> int* &
-              ArrSubExprNode <3:15> int
-                IdExprNode <3:15> arr: int[3]
-                IntConstExprNode <3:19> 0: int
-        ExprStmtNode <5:3>
-          SimpleAssignmentExprNode <5:14> int
-            UnaryExprNode <5:3> int *
-              BinaryExprNode <5:9> int* +
-                IdExprNode <5:5> ptr: int*
-                IntConstExprNode <5:11> 2: int
-            IntConstExprNode <5:16> 4: int
-        ExprStmtNode <6:3>
-          SimpleAssignmentExprNode <6:12> int
-            UnaryExprNode <6:3> int *
-              UnaryExprNode <6:5> int* ++
-                IdExprNode <6:7> ptr: int*
-            IntConstExprNode <6:14> 3: int
-        DeclStmtNode <7:3>
-          VarDeclNode <7:7> a: int
-            UnaryExprNode <7:11> int *
-              PostfixArithExprNode <7:13> int* ++
-                IdExprNode <7:13> ptr: int*
-        DeclStmtNode <8:3>
-          VarDeclNode <8:7> b: int
-            UnaryExprNode <8:11> int *
-              IdExprNode <8:12> ptr: int*
-        DeclStmtNode <9:3>
-          VarDeclNode <9:7> c: int
-            UnaryExprNode <9:11> int *
-              BinaryExprNode <9:17> int* -
-                IdExprNode <9:13> ptr: int*
-                IntConstExprNode <9:19> 2: int
-        DeclStmtNode <10:3>
-          VarDeclNode <10:7> d: int
-            BinaryExprNode <10:19> int -
-              UnaryExprNode <10:11> int* &
-                ArrSubExprNode <10:12> int
-                  IdExprNode <10:12> arr: int[3]
-                  IntConstExprNode <10:16> 2: int
-              UnaryExprNode <10:21> int* &
-                ArrSubExprNode <10:22> int
-                  IdExprNode <10:22> arr: int[3]
-                  IntConstExprNode <10:26> 1: int
-        ReturnStmtNode <12:3>
-          IntConstExprNode <12:10> 0: int
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> main: int () definition
+      CompoundStmt <1:12>
+        DeclStmt <2:3>
+          ArrDecl <2:7> arr: int[3]
+            InitListExpr <2:16> int[3]
+              IntConstExpr <2:17> 1: int
+              IntConstExpr <2:20> 2: int
+              IntConstExpr <2:23> 3: int
+        DeclStmt <3:3>
+          VarDecl <3:8> ptr: int*
+            UnaryExpr <3:14> int* &
+              ArrSubExpr <3:15> int
+                IdExpr <3:15> arr: int[3]
+                IntConstExpr <3:19> 0: int
+        ExprStmt <5:3>
+          SimpleAssignmentExpr <5:14> int
+            UnaryExpr <5:3> int *
+              BinaryExpr <5:9> int* +
+                IdExpr <5:5> ptr: int*
+                IntConstExpr <5:11> 2: int
+            IntConstExpr <5:16> 4: int
+        ExprStmt <6:3>
+          SimpleAssignmentExpr <6:12> int
+            UnaryExpr <6:3> int *
+              UnaryExpr <6:5> int* ++
+                IdExpr <6:7> ptr: int*
+            IntConstExpr <6:14> 3: int
+        DeclStmt <7:3>
+          VarDecl <7:7> a: int
+            UnaryExpr <7:11> int *
+              PostfixArithExpr <7:13> int* ++
+                IdExpr <7:13> ptr: int*
+        DeclStmt <8:3>
+          VarDecl <8:7> b: int
+            UnaryExpr <8:11> int *
+              IdExpr <8:12> ptr: int*
+        DeclStmt <9:3>
+          VarDecl <9:7> c: int
+            UnaryExpr <9:11> int *
+              BinaryExpr <9:17> int* -
+                IdExpr <9:13> ptr: int*
+                IntConstExpr <9:19> 2: int
+        DeclStmt <10:3>
+          VarDecl <10:7> d: int
+            BinaryExpr <10:19> int -
+              UnaryExpr <10:11> int* &
+                ArrSubExpr <10:12> int
+                  IdExpr <10:12> arr: int[3]
+                  IntConstExpr <10:16> 2: int
+              UnaryExpr <10:21> int* &
+                ArrSubExpr <10:22> int
+                  IdExpr <10:22> arr: int[3]
+                  IntConstExpr <10:26> 1: int
+        ReturnStmt <12:3>
+          IntConstExpr <12:10> 0: int

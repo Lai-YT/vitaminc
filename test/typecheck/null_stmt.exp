@@ -1,6 +1,6 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> main: int () definition
-      CompoundStmtNode <1:12>
-        ExprStmtNode <2:3>
-          NullStmtNode <2:3>
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> main: int () definition
+      CompoundStmt <1:12>
+        ExprStmt <2:3>
+          NullStmt <2:3>

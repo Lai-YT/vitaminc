@@ -1,40 +1,40 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> add: int (int**, int**) definition
-      ParamNode <1:15> x: int**
-      ParamNode <1:24> y: int**
-      CompoundStmtNode <1:27>
-        ReturnStmtNode <2:3>
-          BinaryExprNode <2:14> int +
-            UnaryExprNode <2:10> int *
-              UnaryExprNode <2:11> int* *
-                IdExprNode <2:12> x: int**
-            UnaryExprNode <2:16> int *
-              UnaryExprNode <2:17> int* *
-                IdExprNode <2:18> y: int**
-  ExternDeclNode <5:1>
-    FuncDeclNode <5:5> main: int () definition
-      CompoundStmtNode <5:12>
-        DeclStmtNode <6:3>
-          VarDeclNode <6:7> a: int
-            IntConstExprNode <6:11> 3: int
-        DeclStmtNode <7:3>
-          VarDeclNode <7:7> b: int
-            IntConstExprNode <7:11> 5: int
-        DeclStmtNode <8:3>
-          VarDeclNode <8:8> c: int*
-            UnaryExprNode <8:12> int* &
-              IdExprNode <8:13> a: int
-        DeclStmtNode <9:3>
-          VarDeclNode <9:8> d: int*
-            UnaryExprNode <9:12> int* &
-              IdExprNode <9:13> b: int
-        ReturnStmtNode <10:3>
-          FuncCallExprNode <10:10> int
-            IdExprNode <10:10> add: int (int**, int**)
-            ArgExprNode <10:14> int**
-              UnaryExprNode <10:14> int** &
-                IdExprNode <10:15> c: int*
-            ArgExprNode <10:18> int**
-              UnaryExprNode <10:18> int** &
-                IdExprNode <10:19> d: int*
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> add: int (int**, int**) definition
+      Param <1:15> x: int**
+      Param <1:24> y: int**
+      CompoundStmt <1:27>
+        ReturnStmt <2:3>
+          BinaryExpr <2:14> int +
+            UnaryExpr <2:10> int *
+              UnaryExpr <2:11> int* *
+                IdExpr <2:12> x: int**
+            UnaryExpr <2:16> int *
+              UnaryExpr <2:17> int* *
+                IdExpr <2:18> y: int**
+  ExternDecl <5:1>
+    FuncDecl <5:5> main: int () definition
+      CompoundStmt <5:12>
+        DeclStmt <6:3>
+          VarDecl <6:7> a: int
+            IntConstExpr <6:11> 3: int
+        DeclStmt <7:3>
+          VarDecl <7:7> b: int
+            IntConstExpr <7:11> 5: int
+        DeclStmt <8:3>
+          VarDecl <8:8> c: int*
+            UnaryExpr <8:12> int* &
+              IdExpr <8:13> a: int
+        DeclStmt <9:3>
+          VarDecl <9:8> d: int*
+            UnaryExpr <9:12> int* &
+              IdExpr <9:13> b: int
+        ReturnStmt <10:3>
+          FuncCallExpr <10:10> int
+            IdExpr <10:10> add: int (int**, int**)
+            ArgExpr <10:14> int**
+              UnaryExpr <10:14> int** &
+                IdExpr <10:15> c: int*
+            ArgExpr <10:18> int**
+              UnaryExpr <10:18> int** &
+                IdExpr <10:19> d: int*

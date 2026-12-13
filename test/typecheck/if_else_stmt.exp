@@ -1,27 +1,27 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> main: int () definition
-      CompoundStmtNode <1:12>
-        DeclStmtNode <2:3>
-          VarDeclNode <2:7> i: int
-            IntConstExprNode <2:11> 2: int
-        IfStmtNode <3:3>
-          BinaryExprNode <3:9> int <
-            IdExprNode <3:7> i: int
-            IntConstExprNode <3:11> 0: int
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> main: int () definition
+      CompoundStmt <1:12>
+        DeclStmt <2:3>
+          VarDecl <2:7> i: int
+            IntConstExpr <2:11> 2: int
+        IfStmt <3:3>
+          BinaryExpr <3:9> int <
+            IdExpr <3:7> i: int
+            IntConstExpr <3:11> 0: int
           // Then
-          CompoundStmtNode <3:14>
-            ExprStmtNode <4:5>
-              SimpleAssignmentExprNode <4:7> int
-                IdExprNode <4:5> i: int
-                IntConstExprNode <4:9> 0: int
+          CompoundStmt <3:14>
+            ExprStmt <4:5>
+              SimpleAssignmentExpr <4:7> int
+                IdExpr <4:5> i: int
+                IntConstExpr <4:9> 0: int
           // Else
-          CompoundStmtNode <5:10>
-            ExprStmtNode <6:5>
-              SimpleAssignmentExprNode <6:7> int
-                IdExprNode <6:5> i: int
-                BinaryExprNode <6:11> int +
-                  IdExprNode <6:9> i: int
-                  IntConstExprNode <6:13> 1: int
-        ReturnStmtNode <9:3>
-          IdExprNode <9:10> i: int
+          CompoundStmt <5:10>
+            ExprStmt <6:5>
+              SimpleAssignmentExpr <6:7> int
+                IdExpr <6:5> i: int
+                BinaryExpr <6:11> int +
+                  IdExpr <6:9> i: int
+                  IntConstExpr <6:13> 1: int
+        ReturnStmt <9:3>
+          IdExpr <9:10> i: int

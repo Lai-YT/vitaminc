@@ -1,22 +1,22 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> main: int () definition
-      CompoundStmtNode <1:12>
-        DeclStmtNode <2:3>
-          VarDeclNode <2:7> _: int
-        DeclStmtNode <3:3>
-          VarDeclNode <3:7> __: int
-        DeclStmtNode <4:3>
-          VarDeclNode <4:7> i: int
-        DeclStmtNode <5:3>
-          VarDeclNode <5:7> _1: int
-        DeclStmtNode <6:3>
-          VarDeclNode <6:7> _i: int
-        DeclStmtNode <7:3>
-          VarDeclNode <7:7> _i1: int
-        DeclStmtNode <8:3>
-          VarDeclNode <8:7> _i1_: int
-        DeclStmtNode <9:3>
-          VarDeclNode <9:7> _I: int
-        DeclStmtNode <10:3>
-          VarDeclNode <10:7> _I1: int
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> main: int () definition
+      CompoundStmt <1:12>
+        DeclStmt <2:3>
+          VarDecl <2:7> _: int
+        DeclStmt <3:3>
+          VarDecl <3:7> __: int
+        DeclStmt <4:3>
+          VarDecl <4:7> i: int
+        DeclStmt <5:3>
+          VarDecl <5:7> _1: int
+        DeclStmt <6:3>
+          VarDecl <6:7> _i: int
+        DeclStmt <7:3>
+          VarDecl <7:7> _i1: int
+        DeclStmt <8:3>
+          VarDecl <8:7> _i1_: int
+        DeclStmt <9:3>
+          VarDecl <9:7> _I: int
+        DeclStmt <10:3>
+          VarDecl <10:7> _I1: int

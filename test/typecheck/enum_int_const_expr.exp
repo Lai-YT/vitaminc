@@ -1,40 +1,40 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    DeclStmtNode <1:1>
-      EnumDeclNode <1:6> enum E
-        EnumConstDeclNode <2:3> BASE: int
-          IntConstExprNode <2:10> 3: int
-        EnumConstDeclNode <3:3> NEXT: int
-          BinaryExprNode <3:15> int +
-            IdExprNode <3:10> BASE: int
-              IntConstExprNode <3:10> 3: int
-            IntConstExprNode <3:17> 2: int
-        EnumConstDeclNode <4:3> AFTER: int
-        EnumConstDeclNode <5:3> TWICE: int
-          BinaryExprNode <5:16> int <<
-            IdExprNode <5:11> NEXT: int
-              IntConstExprNode <5:11> 5: int
-            IntConstExprNode <5:19> 1: int
-        EnumConstDeclNode <6:3> CHOICE: int
-          CondExprNode <6:14> int
-            IntConstExprNode <6:12> 1: int
-            IdExprNode <6:16> TWICE: int
-              IntConstExprNode <6:16> 10: int
-            IntConstExprNode <6:24> 0: int
-  ExternDeclNode <9:1>
-    FuncDeclNode <9:5> main: int () definition
-      CompoundStmtNode <9:12>
-        SwitchStmtNode <10:3>
-          IdExprNode <10:11> NEXT: int
-            IntConstExprNode <10:11> 5: int
-          CompoundStmtNode <10:17>
-            CaseStmtNode <11:5>
-              BinaryExprNode <11:15> int +
-                IdExprNode <11:10> BASE: int
-                  IntConstExprNode <11:10> 3: int
-                IntConstExprNode <11:17> 2: int
-              ReturnStmtNode <12:7>
-                IdExprNode <12:14> AFTER: int
-                  IntConstExprNode <12:14> 6: int
-        ReturnStmtNode <14:3>
-          IntConstExprNode <14:10> 0: int
+TransUnit <1:1>
+  ExternDecl <1:1>
+    DeclStmt <1:1>
+      EnumDecl <1:6> enum E
+        EnumConstDecl <2:3> BASE: int
+          IntConstExpr <2:10> 3: int
+        EnumConstDecl <3:3> NEXT: int
+          BinaryExpr <3:15> int +
+            IdExpr <3:10> BASE: int
+              IntConstExpr <3:10> 3: int
+            IntConstExpr <3:17> 2: int
+        EnumConstDecl <4:3> AFTER: int
+        EnumConstDecl <5:3> TWICE: int
+          BinaryExpr <5:16> int <<
+            IdExpr <5:11> NEXT: int
+              IntConstExpr <5:11> 5: int
+            IntConstExpr <5:19> 1: int
+        EnumConstDecl <6:3> CHOICE: int
+          CondExpr <6:14> int
+            IntConstExpr <6:12> 1: int
+            IdExpr <6:16> TWICE: int
+              IntConstExpr <6:16> 10: int
+            IntConstExpr <6:24> 0: int
+  ExternDecl <9:1>
+    FuncDecl <9:5> main: int () definition
+      CompoundStmt <9:12>
+        SwitchStmt <10:3>
+          IdExpr <10:11> NEXT: int
+            IntConstExpr <10:11> 5: int
+          CompoundStmt <10:17>
+            CaseStmt <11:5>
+              BinaryExpr <11:15> int +
+                IdExpr <11:10> BASE: int
+                  IntConstExpr <11:10> 3: int
+                IntConstExpr <11:17> 2: int
+              ReturnStmt <12:7>
+                IdExpr <12:14> AFTER: int
+                  IntConstExpr <12:14> 6: int
+        ReturnStmt <14:3>
+          IntConstExpr <14:10> 0: int

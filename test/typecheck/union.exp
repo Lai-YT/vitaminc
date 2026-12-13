@@ -1,46 +1,46 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> main: int () definition
-      CompoundStmtNode <1:12>
-        DeclStmtNode <2:3>
-          RecordDeclNode <2:9> union u
-        DeclStmtNode <4:3>
-          RecordDeclNode <4:9> union shape definition
-            FieldNode <5:9> square: int
-            FieldNode <6:9> circle: int
-            FieldNode <7:9> triangle: int
-        DeclStmtNode <10:3>
-          RecordDeclNode <10:8> union (unnamed) definition
-            FieldNode <11:9> a: int
-            FieldNode <12:9> b: int
-            FieldNode <13:9> c: int
-            FieldNode <14:9> d: int
-            FieldNode <15:9> e: int
-        DeclStmtNode <20:3>
-          RecordVarDeclNode <20:15> s: union shape
-            InitListExprNode <20:19> union shape
-              IntConstExprNode <20:20> 3: int
-              IntConstExprNode <20:23> 4: int
-              IntConstExprNode <20:26> 5: int
-        DeclStmtNode <22:3>
-          RecordVarDeclNode <22:15> circle: union shape
-            InitListExprNode <22:24> union shape
-              IntConstExprNode <22:25> 1: int
-        DeclStmtNode <24:3>
-          RecordVarDeclNode <24:15> a: union shape
-            InitListExprNode <invalid loc> union shape
-          VarDeclNode <24:19> b: union shape*
-          ArrDeclNode <24:22> c: union shape[3]
-            InitListExprNode <invalid loc> union shape[3]
-        ExprStmtNode <26:3>
-          RecordMemExprNode <26:3> .circle: int
-            IdExprNode <26:3> s: union shape
-        DeclStmtNode <28:3>
-          RecordDeclNode <28:9> union birth_place definition
-            FieldNode <29:9> tw: int
-            FieldNode <30:9> us: int
-          RecordVarDeclNode <31:5> yt: union birth_place
-            InitListExprNode <31:10> union birth_place
-              IntConstExprNode <31:11> 1: int
-        ReturnStmtNode <33:3>
-          IntConstExprNode <33:10> 0: int
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> main: int () definition
+      CompoundStmt <1:12>
+        DeclStmt <2:3>
+          RecordDecl <2:9> union u
+        DeclStmt <4:3>
+          RecordDecl <4:9> union shape definition
+            Field <5:9> square: int
+            Field <6:9> circle: int
+            Field <7:9> triangle: int
+        DeclStmt <10:3>
+          RecordDecl <10:8> union (unnamed) definition
+            Field <11:9> a: int
+            Field <12:9> b: int
+            Field <13:9> c: int
+            Field <14:9> d: int
+            Field <15:9> e: int
+        DeclStmt <20:3>
+          RecordVarDecl <20:15> s: union shape
+            InitListExpr <20:19> union shape
+              IntConstExpr <20:20> 3: int
+              IntConstExpr <20:23> 4: int
+              IntConstExpr <20:26> 5: int
+        DeclStmt <22:3>
+          RecordVarDecl <22:15> circle: union shape
+            InitListExpr <22:24> union shape
+              IntConstExpr <22:25> 1: int
+        DeclStmt <24:3>
+          RecordVarDecl <24:15> a: union shape
+            InitListExpr <invalid loc> union shape
+          VarDecl <24:19> b: union shape*
+          ArrDecl <24:22> c: union shape[3]
+            InitListExpr <invalid loc> union shape[3]
+        ExprStmt <26:3>
+          RecordMemExpr <26:3> .circle: int
+            IdExpr <26:3> s: union shape
+        DeclStmt <28:3>
+          RecordDecl <28:9> union birth_place definition
+            Field <29:9> tw: int
+            Field <30:9> us: int
+          RecordVarDecl <31:5> yt: union birth_place
+            InitListExpr <31:10> union birth_place
+              IntConstExpr <31:11> 1: int
+        ReturnStmt <33:3>
+          IntConstExpr <33:10> 0: int

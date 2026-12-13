@@ -1,21 +1,21 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> main: int () definition
-      CompoundStmtNode <1:12>
-        DeclStmtNode <2:3>
-          VarDeclNode <2:7> i: int
-            IntConstExprNode <2:11> 5: int
-        WhileStmtNode <3:3>
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> main: int () definition
+      CompoundStmt <1:12>
+        DeclStmt <2:3>
+          VarDecl <2:7> i: int
+            IntConstExpr <2:11> 5: int
+        WhileStmt <3:3>
           // Do
-          ExprStmtNode <4:5>
-            SimpleAssignmentExprNode <4:7> int
-              IdExprNode <4:5> i: int
-              BinaryExprNode <4:11> int -
-                IdExprNode <4:9> i: int
-                IntConstExprNode <4:13> 1: int
+          ExprStmt <4:5>
+            SimpleAssignmentExpr <4:7> int
+              IdExpr <4:5> i: int
+              BinaryExpr <4:11> int -
+                IdExpr <4:9> i: int
+                IntConstExpr <4:13> 1: int
           // While
-          BinaryExprNode <5:12> int >
-            IdExprNode <5:10> i: int
-            IntConstExprNode <5:14> 0: int
-        ReturnStmtNode <7:3>
-          IdExprNode <7:10> i: int
+          BinaryExpr <5:12> int >
+            IdExpr <5:10> i: int
+            IntConstExpr <5:14> 0: int
+        ReturnStmt <7:3>
+          IdExpr <7:10> i: int

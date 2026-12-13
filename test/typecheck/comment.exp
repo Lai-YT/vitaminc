@@ -1,6 +1,6 @@
-TransUnitNode <4:1>
-  ExternDeclNode <4:1>
-    FuncDeclNode <4:5> main: int () definition
-      CompoundStmtNode <4:40>
-        ReturnStmtNode <15:3>
-          IntConstExprNode <15:10> 0: int
+TransUnit <4:1>
+  ExternDecl <4:1>
+    FuncDecl <4:5> main: int () definition
+      CompoundStmt <4:40>
+        ReturnStmt <15:3>
+          IntConstExpr <15:10> 0: int

@@ -1,28 +1,28 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> main: int () definition
-      CompoundStmtNode <1:12>
-        ExprStmtNode <2:3>
-          BinaryExprNode <2:5> int >
-            IntConstExprNode <2:3> 1: int
-            IntConstExprNode <2:7> 2: int
-        ExprStmtNode <3:3>
-          BinaryExprNode <3:5> int <
-            IntConstExprNode <3:3> 1: int
-            IntConstExprNode <3:7> 2: int
-        ExprStmtNode <4:3>
-          BinaryExprNode <4:5> int >=
-            IntConstExprNode <4:3> 1: int
-            IntConstExprNode <4:8> 2: int
-        ExprStmtNode <5:3>
-          BinaryExprNode <5:5> int <=
-            IntConstExprNode <5:3> 1: int
-            IntConstExprNode <5:8> 2: int
-        ExprStmtNode <6:3>
-          BinaryExprNode <6:5> int ==
-            IntConstExprNode <6:3> 1: int
-            IntConstExprNode <6:8> 2: int
-        ExprStmtNode <7:3>
-          BinaryExprNode <7:5> int !=
-            IntConstExprNode <7:3> 1: int
-            IntConstExprNode <7:8> 2: int
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> main: int () definition
+      CompoundStmt <1:12>
+        ExprStmt <2:3>
+          BinaryExpr <2:5> int >
+            IntConstExpr <2:3> 1: int
+            IntConstExpr <2:7> 2: int
+        ExprStmt <3:3>
+          BinaryExpr <3:5> int <
+            IntConstExpr <3:3> 1: int
+            IntConstExpr <3:7> 2: int
+        ExprStmt <4:3>
+          BinaryExpr <4:5> int >=
+            IntConstExpr <4:3> 1: int
+            IntConstExpr <4:8> 2: int
+        ExprStmt <5:3>
+          BinaryExpr <5:5> int <=
+            IntConstExpr <5:3> 1: int
+            IntConstExpr <5:8> 2: int
+        ExprStmt <6:3>
+          BinaryExpr <6:5> int ==
+            IntConstExpr <6:3> 1: int
+            IntConstExpr <6:8> 2: int
+        ExprStmt <7:3>
+          BinaryExpr <7:5> int !=
+            IntConstExpr <7:3> 1: int
+            IntConstExpr <7:8> 2: int

@@ -1,12 +1,12 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> five: int () definition
-      CompoundStmtNode <1:12>
-        ReturnStmtNode <2:3>
-          IntConstExprNode <2:10> 5: int
-  ExternDeclNode <5:1>
-    FuncDeclNode <5:5> main: int () definition
-      CompoundStmtNode <5:12>
-        ReturnStmtNode <6:3>
-          FuncCallExprNode <6:10> int
-            IdExprNode <6:10> five: int ()
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> five: int () definition
+      CompoundStmt <1:12>
+        ReturnStmt <2:3>
+          IntConstExpr <2:10> 5: int
+  ExternDecl <5:1>
+    FuncDecl <5:5> main: int () definition
+      CompoundStmt <5:12>
+        ReturnStmt <6:3>
+          FuncCallExpr <6:10> int
+            IdExpr <6:10> five: int ()

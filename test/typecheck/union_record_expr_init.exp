@@ -1,28 +1,28 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    DeclStmtNode <1:1>
-      RecordDeclNode <1:8> struct S definition
-        FieldNode <2:7> x: int
-        FieldNode <3:7> y: int
-  ExternDeclNode <6:1>
-    DeclStmtNode <6:1>
-      RecordDeclNode <6:7> union ValOrS definition
-        FieldNode <7:7> val: int
-        FieldNode <8:12> s: struct S
-  ExternDeclNode <11:1>
-    FuncDeclNode <11:5> main: int () definition
-      CompoundStmtNode <11:12>
-        DeclStmtNode <12:3>
-          RecordVarDeclNode <12:12> source: struct S
-            InitListExprNode <12:21> struct S
-              IntConstExprNode <12:22> 2: int
-              IntConstExprNode <12:25> 3: int
-        DeclStmtNode <13:3>
-          RecordVarDeclNode <13:16> value: union ValOrS
-            InitListExprNode <13:24> union ValOrS
-              IntConstExprNode <13:25> 0: int
-              IdExprNode <13:28> source: struct S
-        ReturnStmtNode <14:3>
-          RecordMemExprNode <14:10> .x: int
-            RecordMemExprNode <14:10> .s: struct S
-              IdExprNode <14:10> value: union ValOrS
+TransUnit <1:1>
+  ExternDecl <1:1>
+    DeclStmt <1:1>
+      RecordDecl <1:8> struct S definition
+        Field <2:7> x: int
+        Field <3:7> y: int
+  ExternDecl <6:1>
+    DeclStmt <6:1>
+      RecordDecl <6:7> union ValOrS definition
+        Field <7:7> val: int
+        Field <8:12> s: struct S
+  ExternDecl <11:1>
+    FuncDecl <11:5> main: int () definition
+      CompoundStmt <11:12>
+        DeclStmt <12:3>
+          RecordVarDecl <12:12> source: struct S
+            InitListExpr <12:21> struct S
+              IntConstExpr <12:22> 2: int
+              IntConstExpr <12:25> 3: int
+        DeclStmt <13:3>
+          RecordVarDecl <13:16> value: union ValOrS
+            InitListExpr <13:24> union ValOrS
+              IntConstExpr <13:25> 0: int
+              IdExpr <13:28> source: struct S
+        ReturnStmt <14:3>
+          RecordMemExpr <14:10> .x: int
+            RecordMemExpr <14:10> .s: struct S
+              IdExpr <14:10> value: union ValOrS

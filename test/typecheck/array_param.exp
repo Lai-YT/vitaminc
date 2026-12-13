@@ -1,23 +1,23 @@
-TransUnitNode <2:1>
-  ExternDeclNode <2:1>
-    FuncDeclNode <2:5> func: int (int*) definition
-      ParamNode <2:14> a: int*
-      CompoundStmtNode <2:20>
-        ReturnStmtNode <4:3>
-          IntConstExprNode <4:10> 0: int
-  ExternDeclNode <7:1>
-    FuncDeclNode <7:5> main: int () definition
-      CompoundStmtNode <7:12>
-        DeclStmtNode <8:3>
-          ArrDeclNode <8:7> a: int[3]
-            InitListExprNode <8:14> int[3]
-              IntConstExprNode <8:15> 1: int
-              IntConstExprNode <8:18> 2: int
-              IntConstExprNode <8:21> 3: int
-        ExprStmtNode <9:3>
-          FuncCallExprNode <9:3> int
-            IdExprNode <9:3> func: int (int*)
-            ArgExprNode <9:8> int[3]
-              IdExprNode <9:8> a: int[3]
-        ReturnStmtNode <10:3>
-          IntConstExprNode <10:10> 0: int
+TransUnit <2:1>
+  ExternDecl <2:1>
+    FuncDecl <2:5> func: int (int*) definition
+      Param <2:14> a: int*
+      CompoundStmt <2:20>
+        ReturnStmt <4:3>
+          IntConstExpr <4:10> 0: int
+  ExternDecl <7:1>
+    FuncDecl <7:5> main: int () definition
+      CompoundStmt <7:12>
+        DeclStmt <8:3>
+          ArrDecl <8:7> a: int[3]
+            InitListExpr <8:14> int[3]
+              IntConstExpr <8:15> 1: int
+              IntConstExpr <8:18> 2: int
+              IntConstExpr <8:21> 3: int
+        ExprStmt <9:3>
+          FuncCallExpr <9:3> int
+            IdExpr <9:3> func: int (int*)
+            ArgExpr <9:8> int[3]
+              IdExpr <9:8> a: int[3]
+        ReturnStmt <10:3>
+          IntConstExpr <10:10> 0: int

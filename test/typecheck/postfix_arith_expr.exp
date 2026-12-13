@@ -1,25 +1,25 @@
-TransUnitNode <1:1>
-  ExternDeclNode <1:1>
-    FuncDeclNode <1:5> main: int () definition
-      CompoundStmtNode <1:12>
-        DeclStmtNode <2:3>
-          VarDeclNode <2:7> a: int
-            IntConstExprNode <2:11> 0: int
-        ExprStmtNode <3:3>
-          PostfixArithExprNode <3:3> int ++
-            IdExprNode <3:3> a: int
-        ExprStmtNode <4:3>
-          PostfixArithExprNode <4:3> int --
-            IdExprNode <4:3> a: int
-        DeclStmtNode <6:3>
-          VarDeclNode <6:8> b: int*
-            UnaryExprNode <6:12> int* &
-              IdExprNode <6:13> a: int
-        ExprStmtNode <7:3>
-          PostfixArithExprNode <7:3> int* ++
-            IdExprNode <7:3> b: int*
-        ExprStmtNode <9:3>
-          PostfixArithExprNode <9:3> int* --
-            IdExprNode <9:3> b: int*
-        ReturnStmtNode <12:3>
-          IdExprNode <12:10> a: int
+TransUnit <1:1>
+  ExternDecl <1:1>
+    FuncDecl <1:5> main: int () definition
+      CompoundStmt <1:12>
+        DeclStmt <2:3>
+          VarDecl <2:7> a: int
+            IntConstExpr <2:11> 0: int
+        ExprStmt <3:3>
+          PostfixArithExpr <3:3> int ++
+            IdExpr <3:3> a: int
+        ExprStmt <4:3>
+          PostfixArithExpr <4:3> int --
+            IdExpr <4:3> a: int
+        DeclStmt <6:3>
+          VarDecl <6:8> b: int*
+            UnaryExpr <6:12> int* &
+              IdExpr <6:13> a: int
+        ExprStmt <7:3>
+          PostfixArithExpr <7:3> int* ++
+            IdExpr <7:3> b: int*
+        ExprStmt <9:3>
+          PostfixArithExpr <9:3> int* --
+            IdExpr <9:3> b: int*
+        ReturnStmt <12:3>
+          IdExpr <12:10> a: int
