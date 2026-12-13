@@ -4,17 +4,33 @@
 #include <ostream>
 
 struct Location {
-  int line = 0;
-  int column = 0;
-};
+  int line;
+  int column;
 
-/// @brief Outputs the location in the format "line:column", or "invalid loc" if
-/// it does not correspond to an actual language construct.
-inline std::ostream& operator<<(std::ostream& os, const Location& loc) {
-  if (loc.line == 0 && loc.column == 0) {
-    return os << "invalid loc";
+  /// @brief Constructs a source location.
+  constexpr Location(int line, int column) : line{line}, column{column} {}
+
+  /// @brief Creates an invalid location that does not correspond to an actual
+  /// language construct.
+  /// @return An invalid location represented by (0, 0).
+  static constexpr Location Invalid() {
+    return Location{0, 0};
   }
-  return os << loc.line << ":" << loc.column;
-}
+
+  /// @brief Checks whether the location is valid.
+  /// @return True if the location is valid; false otherwise.
+  constexpr bool IsValid() const {
+    return line != 0 || column != 0;
+  }
+
+  /// @brief Outputs the location in the format "line:column", or "invalid loc"
+  /// if the location is invalid.
+  friend std::ostream& operator<<(std::ostream& os, const Location& loc) {
+    if (!loc.IsValid()) {
+      return os << "invalid loc";
+    }
+    return os << loc.line << ":" << loc.column;
+  }
+};
 
 #endif /* LOCATION_HPP_ */

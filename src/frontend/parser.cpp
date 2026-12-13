@@ -135,7 +135,7 @@ Token Parser::ExpectNum_() {
 // trans_unit = external_decl*
 std::unique_ptr<TransUnitNode> Parser::TranslationUnit_() {
   const auto tu_loc =
-      Peek_().kind != TokenKind::kEOF ? Peek_().loc : Location{};
+      Peek_().kind != TokenKind::kEOF ? Peek_().loc : Location::Invalid();
   auto extern_decls = std::vector<std::unique_ptr<ExternDeclNode>>{};
   while (Peek_().kind != TokenKind::kEOF) {
     extern_decls.push_back(ExternalDecl_());

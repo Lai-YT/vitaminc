@@ -163,7 +163,7 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
   if (!arr_decl.init) {
     // Append an empty initializer list as normalization.
     arr_decl.init = std::make_unique<InitListExprNode>(
-        Location{}, std::vector<std::unique_ptr<ExprNode>>{});
+        Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
   }
 
   arr_decl.init->Accept(*this);
@@ -246,7 +246,7 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
   if (!record_var_decl.init) {
     // Append an empty initializer list as normalization.
     record_var_decl.init = std::make_unique<InitListExprNode>(
-        Location{}, std::vector<std::unique_ptr<ExprNode>>{});
+        Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
   }
 
   record_var_decl.init->Accept(*this);
