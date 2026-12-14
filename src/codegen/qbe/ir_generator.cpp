@@ -5,6 +5,7 @@
 
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <iosfwd>
 #include <map>
@@ -29,7 +30,7 @@ namespace user_defined = qbe::user_defined;
 
 namespace {
 
-std::string GetBinaryOperator(BinaryOperator op) {
+std::string GetBinaryOperator(BinaryOperator op, bool is_unsigned = false) {
   switch (op) {
     case BinaryOperator::kAdd:
       return "add";
@@ -38,18 +39,18 @@ std::string GetBinaryOperator(BinaryOperator op) {
     case BinaryOperator::kMul:
       return "mul";
     case BinaryOperator::kDiv:
-      return "div";
+      return is_unsigned ? "udiv" : "div";
     case BinaryOperator::kMod:
-      return "rem";
+      return is_unsigned ? "urem" : "rem";
     // TODO: update comparison instructions with no data type, such as "gt".
     case BinaryOperator::kGt:
-      return "csgtw";
+      return is_unsigned ? "cugtw" : "csgtw";
     case BinaryOperator::kGte:
-      return "csgew";
+      return is_unsigned ? "cugew" : "csgew";
     case BinaryOperator::kLt:
-      return "csltw";
+      return is_unsigned ? "cultw" : "csltw";
     case BinaryOperator::kLte:
-      return "cslew";
+      return is_unsigned ? "culew" : "cslew";
     case BinaryOperator::kEq:
       return "ceqw";
     case BinaryOperator::kNeq:
@@ -66,10 +67,34 @@ std::string GetBinaryOperator(BinaryOperator op) {
     // for non-negative numbers. For negatives, it's implementation-defined, so
     // we opt for arithmetic shifting.
     case BinaryOperator::kShr:
-      return "sar";
+      return is_unsigned ? "shr" : "sar";
     default:
       return "Unknown";
   }
+}
+
+std::string GetStoreOp(const Type& type) {
+  if (type.Is<PtrType>()) {
+    return "storel";
+  }
+  if (type.Is<CharType>()) {
+    return "storeb";
+  }
+  return "storew";
+}
+
+std::string GetLoadOp(const Type& type) {
+  if (type.Is<PtrType>()) {
+    return "loadl";
+  }
+  if (type.Is<CharType>()) {
+    return "loadsb";
+  }
+  return "loadw";
+}
+
+std::string GetRegType(const Type& type) {
+  return type.Is<PtrType>() ? "l" : "w";
 }
 
 /// @brief Every expression generates a temporary. The local number of such
@@ -97,8 +122,10 @@ class PrevExprNumRecorder {
 /// @brief Format a constant expression as a QBE typed value.
 /// @return Formatted QBE value, e.g. "w 4" (word with value 4).
 std::string FormatQBEConstant(const ExprNode& init) {
-  // TODO: support other types, such as float, long, short
-  if (init.type->Is<Int32Type>()) {
+  if (init.type->Is<CharType>()) {
+    return "b " + std::to_string(*init.int_const_val);
+  }
+  if (init.type->Is<Int32Type, UInt32Type, EnumType>()) {
     return "w " + std::to_string(*init.int_const_val);
   }
   assert(false);
@@ -106,7 +133,7 @@ std::string FormatQBEConstant(const ExprNode& init) {
 
 /// @brief Associates a case value expression with its entry label.
 struct CaseBlock {
-  int value;
+  std::int64_t value;
   BlockLabel label;
 };
 
@@ -364,7 +391,8 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
         } else {
           // Zero-initialize omitted elements.
           const int elem_addr = get_addr(elem_offset);
-          WriteInstr_("storew 0, {}", FuncScopeTemp{elem_addr});
+          WriteInstr_("{} 0, {}", GetStoreOp(arr_type->element_type()),
+                      FuncScopeTemp{elem_addr});
         }
       }
 
@@ -403,11 +431,8 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
         } else {
           // Zero-initialize omitted fields.
           const int field_addr = get_addr(field_offset);
-          if (field->type->Is<PtrType, FuncType>()) {
-            WriteInstr_("storel 0, {}", FuncScopeTemp{field_addr});
-          } else {
-            WriteInstr_("storew 0, {}", FuncScopeTemp{field_addr});
-          }
+          WriteInstr_("{} 0, {}", GetStoreOp(*field->type),
+                      FuncScopeTemp{field_addr});
         }
       }
 
@@ -432,13 +457,8 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
     init.Accept(*this);
     const int init_num = ctx_->TakePrevExprNum();
 
-    if (type.Is<PtrType, FuncType>()) {
-      WriteInstr_("storel {}, {}", FuncScopeTemp{init_num},
-                  FuncScopeTemp{dest_addr});
-    } else {
-      WriteInstr_("storew {}, {}", FuncScopeTemp{init_num},
-                  FuncScopeTemp{dest_addr});
-    }
+    WriteInstr_("{} {}, {}", GetStoreOp(type), FuncScopeTemp{init_num},
+                FuncScopeTemp{dest_addr});
   }
 }
 
@@ -461,7 +481,7 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
     Write_(" }}\n");
   } else {
     const int base_addr = ctx_->NextLocalNum();
-    WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr}, decl.type->size(),
+    WriteInstr_("{0} =l alloc{1} {1}", FuncScopeTemp{base_addr},
                 decl.type->size());
     if (decl.init) {
       GenerateLocalInitializers_(*decl.type, *decl.init, base_addr, 0);
@@ -594,13 +614,8 @@ void QbeIrGenerator::AllocMemForParams_(
     int reg_num = ctx_->NextLocalNum();
     WriteInstr_("{0} =l alloc{1} {1}", FuncScopeTemp{reg_num},
                 parameter->type->size());
-    if (parameter->type->Is<PtrType>()) {
-      WriteInstr_("storel {}, {}", FuncScopeTemp{id_num},
-                  FuncScopeTemp{reg_num});
-    } else {
-      WriteInstr_("storew {}, {}", FuncScopeTemp{id_num},
-                  FuncScopeTemp{reg_num});
-    }
+    WriteInstr_("{} {}, {}", GetStoreOp(*parameter->type),
+                FuncScopeTemp{id_num}, FuncScopeTemp{reg_num});
     // Update to store the new number.
     ctx_->SetNumOfDecl(*parameter, reg_num);
   }
@@ -926,26 +941,18 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
 
   if (IsGlobalObject(id_expr.id_ref)) {
     int reg_num = ctx_->NextLocalNum();
-    if (id_expr.type->Is<PtrType>()) {
-      WriteInstr_("{} =l loadl {}", FuncScopeTemp{reg_num},
-                  user_defined::GlobalPointer{id_expr.id});
-    } else {
-      WriteInstr_("{} =w loadw {}", FuncScopeTemp{reg_num},
-                  user_defined::GlobalPointer{id_expr.id});
-    }
+    WriteInstr_("{} ={} {} {}", FuncScopeTemp{reg_num},
+                GetRegType(*id_expr.type), GetLoadOp(*id_expr.type),
+                user_defined::GlobalPointer{id_expr.id});
     ctx_->RecordPrevExprNum(reg_num);
   } else {
     /// @brief Plays the role of a "pointer". Its value has to be loaded to
     /// the register before use.
     int id_num = ctx_->GetNumOfId(id_expr.id_ref);
     int reg_num = ctx_->NextLocalNum();
-    if (id_expr.type->Is<PtrType>()) {
-      WriteInstr_("{} =l loadl {}", FuncScopeTemp{reg_num},
-                  FuncScopeTemp{id_num});
-    } else {
-      WriteInstr_("{} =w loadw {}", FuncScopeTemp{reg_num},
-                  FuncScopeTemp{id_num});
-    }
+    WriteInstr_("{} ={} {} {}", FuncScopeTemp{reg_num},
+                GetRegType(*id_expr.type), GetLoadOp(*id_expr.type),
+                FuncScopeTemp{id_num});
     ctx_->RecordPrevExprNum(reg_num);
   }
 }
@@ -969,8 +976,8 @@ void QbeIrGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
     WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
                 FuncScopeTemp{res_addr_num});
   } else {
-    WriteInstr_("{} =w loadw {}", FuncScopeTemp{res_num},
-                FuncScopeTemp{res_addr_num});
+    WriteInstr_("{} =w {} {}", FuncScopeTemp{res_num},
+                GetLoadOp(*arr_sub_expr.type), FuncScopeTemp{res_addr_num});
   }
   ctx_->RecordPrevExprNum(res_num);
 }
@@ -1062,7 +1069,7 @@ void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   const int expr_num = ctx_->TakePrevExprNum();
   ctx_->RecordPrevExprNum(expr_num);
 
-  const int res_num = ctx_->NextLocalNum();
+  int res_num = ctx_->NextLocalNum();
   const auto arith_op = postfix_expr.op == PostfixOperator::kIncr
                             ? BinaryOperator::kAdd
                             : BinaryOperator::kSub;
@@ -1073,8 +1080,17 @@ void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   } else {
     WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
                 GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
+    if (postfix_expr.operand->type->Is<CharType>()) {
+      // QBE performs word arithmetic without preserving the 8-bit width of
+      // char. Sign-extend the result to normalize its representation.
+      const int trunc_num = ctx_->NextLocalNum();
+      WriteInstr_("{} =w extsb {}", FuncScopeTemp{trunc_num},
+                  FuncScopeTemp{res_num});
+      res_num = trunc_num;
+    }
   }
-  WriteInstr_("storew {}, {}", FuncScopeTemp{res_num},
+  WriteInstr_("{} {}, {}", GetStoreOp(*postfix_expr.operand->type),
+              FuncScopeTemp{res_num},
               FuncScopeTemp{GenerateLValueAddress_(*postfix_expr.operand)});
 }
 
@@ -1086,8 +1102,8 @@ void QbeIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
     WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
                 FuncScopeTemp{res_addr_num});
   } else {
-    WriteInstr_("{} =w loadw {}", FuncScopeTemp{res_num},
-                FuncScopeTemp{res_addr_num});
+    WriteInstr_("{} =w {} {}", FuncScopeTemp{res_num},
+                GetLoadOp(*mem_expr.type), FuncScopeTemp{res_addr_num});
   }
   ctx_->RecordPrevExprNum(res_num);
 }
@@ -1104,7 +1120,7 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
     case UnaryOperator::kDecr: {
       // Equivalent to i += 1 or i -= 1.
       const int expr_num = ctx_->TakePrevExprNum();
-      const int res_num = ctx_->NextLocalNum();
+      int res_num = ctx_->NextLocalNum();
       const auto arith_op = unary_expr.op == UnaryOperator::kIncr
                                 ? BinaryOperator::kAdd
                                 : BinaryOperator::kSub;
@@ -1117,8 +1133,15 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       } else {
         WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
                     GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
+        if (operand.type->Is<CharType>()) {
+          const int trunc_num = ctx_->NextLocalNum();
+          WriteInstr_("{} =w extsb {}", FuncScopeTemp{trunc_num},
+                      FuncScopeTemp{res_num});
+          res_num = trunc_num;
+        }
       }
-      WriteInstr_("storew {}, {}", FuncScopeTemp{res_num},
+      WriteInstr_("{} {}, {}", GetStoreOp(*operand.type),
+                  FuncScopeTemp{res_num},
                   FuncScopeTemp{GenerateLValueAddress_(operand)});
       ctx_->RecordPrevExprNum(res_num);
     } break;
@@ -1173,13 +1196,9 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       const int res_num = ctx_->NextLocalNum();
       // The result might yet be another pointer if the operand is a pointer to
       // a pointer.
-      if (unary_expr.type->Is<PtrType>()) {
-        WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
-                    FuncScopeTemp{reg_num});
-      } else {
-        WriteInstr_("{} =w loadw {}", FuncScopeTemp{res_num},
-                    FuncScopeTemp{reg_num});
-      }
+      WriteInstr_("{} ={} {} {}", FuncScopeTemp{res_num},
+                  GetRegType(*unary_expr.type), GetLoadOp(*unary_expr.type),
+                  FuncScopeTemp{reg_num});
       ctx_->RecordPrevExprNum(res_num);
     } break;
     case UnaryOperator::kSizeof: {
@@ -1203,6 +1222,22 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
   }
 }
 
+void QbeIrGenerator::Visit(const CastExprNode& cast_expr) {
+  cast_expr.expr->Accept(*this);
+  const int val_num = ctx_->TakePrevExprNum();
+  if (cast_expr.type->Is<CharType>()) {
+    const int res_num = ctx_->NextLocalNum();
+    WriteInstr_("{} =w extsb {}", FuncScopeTemp{res_num},
+                FuncScopeTemp{val_num});
+    ctx_->RecordPrevExprNum(res_num);
+    return;
+  }
+  // Most conversions require no explicit instruction because QBE uses a small
+  // set of primitive types, and conversions that preserve the underlying
+  // representation can reuse the original value.
+  ctx_->RecordPrevExprNum(val_num);
+}
+
 void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
   auto lhs_op_rhs = [&]() {
     const int num = ctx_->NextLocalNum();
@@ -1210,13 +1245,11 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
     const int left_num = ctx_->TakePrevExprNum();
     bin_expr.rhs->Accept(*this);
     const int right_num = ctx_->TakePrevExprNum();
-    // TODO: use the correct instruction for specific data type:
-    // 1. signed or unsigned: currently only supports signed integers.
-    // 2. QBE base data type 'w' | 'l' | 's' | 'd': currently only supports
-    // 'w'.
+    const bool is_unsigned =
+        bin_expr.lhs->type->IsUnsigned() || bin_expr.type->IsUnsigned();
     WriteInstr_("{} =w {} {}, {}", FuncScopeTemp{num},
-                GetBinaryOperator(bin_expr.op), FuncScopeTemp{left_num},
-                FuncScopeTemp{right_num});
+                GetBinaryOperator(bin_expr.op, is_unsigned),
+                FuncScopeTemp{left_num}, FuncScopeTemp{right_num});
     ctx_->RecordPrevExprNum(num);
   };
   switch (bin_expr.op) {
@@ -1366,13 +1399,8 @@ void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
   } else {
     assign_expr.rhs->Accept(*this);
     const int rhs_num = ctx_->TakePrevExprNum();
-    if (assign_expr.lhs->type->Is<PtrType>()) {
-      WriteInstr_("storel {}, {}", FuncScopeTemp{rhs_num},
-                  FuncScopeTemp{lhs_addr_num});
-    } else {
-      WriteInstr_("storew {}, {}", FuncScopeTemp{rhs_num},
-                  FuncScopeTemp{lhs_addr_num});
-    }
+    WriteInstr_("{} {}, {}", GetStoreOp(*assign_expr.lhs->type),
+                FuncScopeTemp{rhs_num}, FuncScopeTemp{lhs_addr_num});
     ctx_->RecordPrevExprNum(rhs_num);
   }
 }

@@ -54,6 +54,7 @@ class LLVMIRGenerator : public NonModifyingVisitor {
   void Visit(const RecordMemExprNode&) override;
   void Visit(const PostfixArithExprNode&) override;
   void Visit(const UnaryExprNode&) override;
+  void Visit(const CastExprNode&) override;
   void Visit(const BinaryExprNode&) override;
   void Visit(const SimpleAssignmentExprNode&) override;
 
@@ -89,7 +90,7 @@ class LLVMIRGenerator : public NonModifyingVisitor {
   /// @brief Generates and returns the address of an lvalue expression.
   llvm::Value* GenerateLValueAddress_(const ExprNode&);
 
-  llvm::Constant* GenerateGlobalInitValue_(const ExprNode&, const Type&);
+  llvm::Constant* GenerateGlobalInitValue_(const Type&, const ExprNode&);
 
   /// @brief Generates initializers recursively.
   /// @param addr If is `nullptr`, the initializer is for a global variable.

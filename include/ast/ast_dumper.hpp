@@ -44,6 +44,7 @@ class AstDumper : public NonModifyingVisitor {
   void Visit(const PostfixArithExprNode&) override;
   void Visit(const RecordMemExprNode&) override;
   void Visit(const UnaryExprNode&) override;
+  void Visit(const CastExprNode&) override;
   void Visit(const BinaryExprNode&) override;
   void Visit(const SimpleAssignmentExprNode&) override;
 

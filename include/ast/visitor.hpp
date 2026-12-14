@@ -49,6 +49,7 @@ struct FuncCallExprNode;
 struct PostfixArithExprNode;
 struct RecordMemExprNode;
 struct UnaryExprNode;
+struct CastExprNode;
 struct BinaryExprNode;
 struct AssignmentExprNode;
 struct SimpleAssignmentExprNode;
@@ -112,6 +113,7 @@ class Visitor {
   virtual void Visit(CondMut<PostfixArithExprNode>&) {}
   virtual void Visit(CondMut<RecordMemExprNode>&) {}
   virtual void Visit(CondMut<UnaryExprNode>&) {}
+  virtual void Visit(CondMut<CastExprNode>&) {}
   virtual void Visit(CondMut<BinaryExprNode>&) {}
   virtual void Visit(CondMut<AssignmentExprNode>&) {}
   virtual void Visit(CondMut<SimpleAssignmentExprNode>&) {}

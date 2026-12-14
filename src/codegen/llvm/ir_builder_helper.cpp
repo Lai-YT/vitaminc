@@ -54,8 +54,10 @@ llvm::Function* LLVMIRBuilderHelper::CurrFunc() {
 // FIXME: Unnamed struct/union are alreadys recognized as the same because of
 // the name-based lookup.
 llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
-  if (type.Is<Int32Type, EnumType>()) {
+  if (type.Is<Int32Type, UInt32Type, EnumType>()) {
     return builder_.getInt32Ty();
+  } else if (type.Is<CharType>()) {
+    return builder_.getInt8Ty();
   } else if (type.Is<PtrType>()) {
     return builder_.getPtrTy();
   } else if (const auto* arr_type = type.As<ArrType>()) {

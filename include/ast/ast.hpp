@@ -92,7 +92,7 @@ struct ExprNode  // NOLINT(cppcoreguidelines-special-member-functions)
   std::unique_ptr<Type> type = std::make_unique<UnknownType>();
 
   /// @brief The value if the expression is a integer constant expression.
-  std::optional<int> int_const_val{};
+  std::optional<std::int64_t> int_const_val{};
 };
 
 /// @brief A declaration statement may declare multiple identifiers.
@@ -491,12 +491,13 @@ struct IdExprNode : public ExprNode {
 };
 
 struct IntConstExprNode : public ConstExprNode {
-  IntConstExprNode(Location loc, int val) : ConstExprNode{loc}, val{val} {}
+  IntConstExprNode(Location loc, std::int64_t val)
+      : ConstExprNode{loc}, val{val} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
-  int val;
+  std::int64_t val;
 };
 
 struct ArgExprNode : public ExprNode {
@@ -596,6 +597,19 @@ struct UnaryExprNode : public ExprNode {
 
   UnaryOperator op;
   std::variant<std::unique_ptr<ExprNode>, std::unique_ptr<Type>> operand;
+};
+
+struct CastExprNode : public ExprNode {
+  CastExprNode(Location loc, std::unique_ptr<Type> target_type,
+               std::unique_ptr<ExprNode> expr)
+      : ExprNode{loc}, expr{std::move(expr)} {
+    type = std::move(target_type);
+  }
+
+  void Accept(NonModifyingVisitor&) const override;
+  void Accept(ModifyingVisitor&) override;
+
+  std::unique_ptr<ExprNode> expr;
 };
 
 struct BinaryExprNode : public ExprNode {

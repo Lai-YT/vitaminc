@@ -21,25 +21,6 @@
 
 namespace {
 
-/// @brief Some statements can only appear in body of certain constructs, namely
-/// the return, break, and continue statements.
-enum class BodyType : std::uint8_t {
-  /// @brief No special semantics.
-  kNone = 0,
-  kLoop,
-  kSwitch,
-};
-
-/// @note Constructs that enters a body (compound statement) should add their
-/// body type to this list.
-auto body_types  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
-    = std::vector<BodyType>{};
-
-bool IsInBodyOf(BodyType type) {
-  return std::any_of(body_types.cbegin(), body_types.cend(),
-                     [type](auto&& t) { return t == type; });
-}
-
 template <class R, class T>
 constexpr bool IsInRange(T n) noexcept {
   return n >= std::numeric_limits<R>::min() &&
@@ -69,6 +50,11 @@ bool IsModifiableLValue(const ExprNode& expr) {
 }
 
 }  // namespace
+
+bool TypeChecker::IsInBodyOf_(BodyType type) const {
+  return std::find(body_types_.begin(), body_types_.end(), type) !=
+         body_types_.end();
+}
 
 std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
   if (type.IsArithmetic()) {
@@ -118,13 +104,106 @@ void TypeChecker::Visit(DeclStmtNode& decl_stmt) {
   }
 }
 
-void TypeChecker::CheckInitializer_(const Type& object_type, ExprNode& init,
+std::optional<std::int64_t> TypeChecker::FoldCastConst_(
+    const Type& target_type, const ExprNode& expr) const {
+  if (!expr.int_const_val) {
+    return std::nullopt;
+  }
+  const std::int64_t val = *expr.int_const_val;
+  if (target_type.Is<CharType>()) {
+    // Plain char is signed; convert through signed char to apply its
+    // representation and preserve the resulting value in int_const_val.
+    return static_cast<std::int64_t>(static_cast<signed char>(val));
+  }
+  if (target_type.Is<UInt32Type>()) {
+    return static_cast<std::int64_t>(static_cast<std::uint32_t>(val));
+  }
+  if (target_type.Is<Int32Type, EnumType>()) {
+    return static_cast<std::int64_t>(static_cast<std::int32_t>(val));
+  }
+  assert(false);
+}
+
+void TypeChecker::ConvertIfNeeded_(const Type& target_type,
+                                   std::unique_ptr<ExprNode>& expr) {
+  if (!expr->type->IsArithmetic() || !target_type.IsArithmetic()) {
+    return;
+  }
+  if (expr->type->IsEqual(target_type)) {
+    return;
+  }
+  // Treat `enum` and `int` as representationally identical.
+  if (expr->type->Is<Int32Type, EnumType>() &&
+      target_type.Is<Int32Type, EnumType>()) {
+    return;
+  }
+  auto const_val = FoldCastConst_(target_type, *expr);
+  const auto loc = expr->loc;
+  expr =
+      std::make_unique<CastExprNode>(loc, target_type.Clone(), std::move(expr));
+  expr->int_const_val = const_val;
+}
+
+void TypeChecker::PromoteIfNeeded_(std::unique_ptr<ExprNode>& expr) {
+  // 6.3.1.1
+  // If an int can represent all values of the original type, the value is
+  // converted to an int; otherwise, it is converted to an unsigned int. These
+  // are called the integer promotions. All other types are unchanged by the
+  // integer promotions.
+  //
+  // The integer promotions preserve value including sign. As discussed earlier,
+  // whether a "plain" char is treated as signed is implementation-defined.
+  if (expr->type->Is<CharType>()) {
+    ConvertIfNeeded_(Int32Type{}, expr);
+  }
+}
+
+std::unique_ptr<Type> TypeChecker::UsualArithmeticConvert_(
+    std::unique_ptr<ExprNode>& lhs, std::unique_ptr<ExprNode>& rhs) {
+  assert(lhs->type->IsArithmetic() && rhs->type->IsArithmetic());
+  // 6.3.1.8
+  // The integer promotions are performed on both operands.
+  // Then the following rules are applied to the promoted operands:
+  //
+  // * If both operands have the same type, then no further conversion is
+  // needed.
+  //
+  // * Otherwise, if both operands have signed integer types or both have
+  // unsigned integer types, the operand with the type of lesser integer
+  // conversion rank is converted to the type of the operand with greater
+  // rank.
+  //
+  // * Otherwise, if the operand that has unsigned integer type has rank greater
+  // or equal to the rank of the type of the other operand, then the operand
+  // with signed integer type is converted to the type of the operand with
+  // unsigned integer type.
+  //
+  // * Otherwise, if the type of the operand with signed integer type can
+  // represent all of the values of the type of the operand with unsigned
+  // integer type, then the operand with unsigned integer type is converted to
+  // the type of the operand with signed integer type.
+  //
+  // * Otherwise, both operands are converted to the unsigned integer type
+  // corresponding to the type of the operand with signed integer type.
+  PromoteIfNeeded_(lhs);
+  PromoteIfNeeded_(rhs);
+  if (lhs->type->Is<UInt32Type>() || rhs->type->Is<UInt32Type>()) {
+    ConvertIfNeeded_(UInt32Type{}, lhs);
+    ConvertIfNeeded_(UInt32Type{}, rhs);
+    return std::make_unique<UInt32Type>();
+  }
+  return std::make_unique<Int32Type>();
+}
+
+void TypeChecker::CheckInitializer_(const Type& object_type,
+                                    std::unique_ptr<ExprNode>& init,
                                     bool is_global) {
-  init.Accept(*this);
-  if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
+  assert(init);
+  init->Accept(*this);
+  if (auto* init_list = dynamic_cast<InitListExprNode*>(init.get())) {
     if (const auto* arr_type = object_type.As<ArrType>()) {
-      for (auto& init : init_list->inits) {
-        CheckInitializer_(arr_type->element_type(), *init, is_global);
+      for (auto& elem : init_list->inits) {
+        CheckInitializer_(arr_type->element_type(), elem, is_global);
       }
     } else if (const auto* record_type = object_type.As<RecordType>()) {
       // Excess positional initializers has no corresponding member type to
@@ -133,36 +212,37 @@ void TypeChecker::CheckInitializer_(const Type& object_type, ExprNode& init,
                 e = std::min(init_list->inits.size(), record_type->SlotCount());
            i < e; ++i) {
         CheckInitializer_(*record_type->fields().at(i)->type,
-                          *init_list->inits.at(i), is_global);
+                          init_list->inits.at(i), is_global);
       }
     } else {
       if (init_list->inits.size() != 1) {
         ErrorAt_(init_list->inits.at(1)->loc,
                  "excess elements in scalar initializer");
       }
-      CheckInitializer_(object_type, *init_list->inits.front(), is_global);
+      CheckInitializer_(object_type, init_list->inits.front(), is_global);
     }
     // The initializer list cannot resolves its type on its own; its type is the
     // object type it corresponds to.
-    init.type = object_type.Clone();
+    init->type = object_type.Clone();
     return;
   }
   if (object_type.Is<ArrType>()) {
-    ErrorAt_(init.loc, "array initializer must be an initializer list");
+    ErrorAt_(init->loc, "array initializer must be an initializer list");
   }
   // The initializer expression's type must be convertible to the object's
   // type.
-  if (!init.type->IsConvertibleTo(object_type)) {
+  if (!init->type->IsConvertibleTo(object_type)) {
     ErrorTypeAt_(
-        init.loc,
+        init->loc,
         "initializing '{}' with an expression of incompatible type '{}'",
-        object_type, *init.type);
+        object_type, *init->type);
   }
   // 6.7.8 All the expressions in an initializer for an object that has static
   // storage duration shall be constant expressions or string literals.
-  if (is_global && !init.int_const_val) {
-    ErrorAt_(init.loc, "initializer element is not a compile-time constant");
+  if (is_global && !init->int_const_val) {
+    ErrorAt_(init->loc, "initializer element is not a compile-time constant");
   }
+  ConvertIfNeeded_(object_type, init);
 }
 
 void TypeChecker::Visit(VarDeclNode& decl) {
@@ -174,7 +254,7 @@ void TypeChecker::Visit(VarDeclNode& decl) {
   decl.is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
 
   if (decl.init) {
-    CheckInitializer_(*decl.type, *decl.init, decl.is_global);
+    CheckInitializer_(*decl.type, decl.init, decl.is_global);
   }
 
   auto symbol = std::make_unique<SymbolEntry>(decl);
@@ -195,7 +275,7 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
         Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
   }
 
-  CheckInitializer_(*arr_decl.type, *arr_decl.init, arr_decl.is_global);
+  CheckInitializer_(*arr_decl.type, arr_decl.init, arr_decl.is_global);
 
   auto symbol = std::make_unique<SymbolEntry>(arr_decl);
   env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
@@ -256,7 +336,7 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
         Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
   }
 
-  CheckInitializer_(*record_var_decl.type, *record_var_decl.init,
+  CheckInitializer_(*record_var_decl.type, record_var_decl.init,
                     record_var_decl.is_global);
 
   auto symbol = std::make_unique<SymbolEntry>(record_var_decl);
@@ -366,7 +446,9 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
   if (func_decl.is_definition) {
     defined_labels_.clear();
     pending_gotos_.clear();
+    current_func_return_type_ = &func_decl.type->As<FuncType>()->return_type();
     func_decl.body->Accept(*this);
+    current_func_return_type_ = nullptr;
     for (const auto* goto_stmt : pending_gotos_) {
       if (!defined_labels_.count(goto_stmt->label)) {
         ErrorAt_(goto_stmt->loc, "label '{}' used but not defined",
@@ -444,9 +526,9 @@ void TypeChecker::Visit(IfStmtNode& if_stmt) {
 
 void TypeChecker::Visit(WhileStmtNode& while_stmt) {
   while_stmt.predicate->Accept(*this);
-  body_types.push_back(BodyType::kLoop);
+  body_types_.push_back(BodyType::kLoop);
   while_stmt.loop_body->Accept(*this);
-  body_types.pop_back();
+  body_types_.pop_back();
 }
 
 void TypeChecker::Visit(ForStmtNode& for_stmt) {
@@ -454,17 +536,26 @@ void TypeChecker::Visit(ForStmtNode& for_stmt) {
   for_stmt.loop_init->Accept(*this);
   for_stmt.predicate->Accept(*this);
   for_stmt.step->Accept(*this);
-  body_types.push_back(BodyType::kLoop);
+  body_types_.push_back(BodyType::kLoop);
   for_stmt.loop_body->Accept(*this);
-  body_types.pop_back();
+  body_types_.pop_back();
   env_.PopScope();
 }
 
 void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
   ret_stmt.expr->Accept(*this);
-  if (!ret_stmt.expr->type->Is<Int32Type>()) {
-    // TODO: return value type does not match the function type
+  assert(current_func_return_type_);
+  if (!ret_stmt.expr->type->IsConvertibleTo(*current_func_return_type_)) {
+    ErrorTypeAt_(
+        ret_stmt.expr->loc,
+        "returning '{}' from a function with incompatible result type '{}'",
+        *ret_stmt.expr->type, *current_func_return_type_);
   }
+  // 6.8.6.4
+  // If the expression has a type different from the return type of the function
+  // in which it appears, the value is converted as if by assignment to an
+  // object having the return type of the function.
+  ConvertIfNeeded_(*current_func_return_type_, ret_stmt.expr);
 }
 
 void TypeChecker::Visit(GotoStmtNode& goto_stmt) {
@@ -476,14 +567,14 @@ void TypeChecker::Visit(GotoStmtNode& goto_stmt) {
 }
 
 void TypeChecker::Visit(BreakStmtNode& break_stmt) {
-  if (!IsInBodyOf(BodyType::kLoop) && !IsInBodyOf(BodyType::kSwitch)) {
+  if (!IsInBodyOf_(BodyType::kLoop) && !IsInBodyOf_(BodyType::kSwitch)) {
     ErrorAt_(break_stmt.loc,
              "'break' statement not in loop or switch statement");
   }
 }
 
 void TypeChecker::Visit(ContinueStmtNode& continue_stmt) {
-  if (!IsInBodyOf(BodyType::kLoop)) {
+  if (!IsInBodyOf_(BodyType::kLoop)) {
     ErrorAt_(continue_stmt.loc, "'continue' statement not in loop statement");
   }
 }
@@ -495,13 +586,17 @@ void TypeChecker::Visit(SwitchStmtNode& switch_stmt) {
                  "statement requires expression of integer type, not '{}'",
                  *switch_stmt.ctrl->type);
   }
-  body_types.push_back(BodyType::kSwitch);
+  // 6.8.4.2 The integer promotions are performed on the controlling expression.
+  PromoteIfNeeded_(switch_stmt.ctrl);
+  body_types_.push_back(BodyType::kSwitch);
+  switch_control_type_.push_back(switch_stmt.ctrl->type.get());
   switch_already_has_default_.push_back(false);
   switch_case_values_.emplace_back();
   switch_stmt.stmt->Accept(*this);
   switch_case_values_.pop_back();
   switch_already_has_default_.pop_back();
-  body_types.pop_back();
+  switch_control_type_.pop_back();
+  body_types_.pop_back();
 }
 
 void TypeChecker::Visit(IdLabeledStmtNode& id_labeled_stmt) {
@@ -514,7 +609,7 @@ void TypeChecker::Visit(IdLabeledStmtNode& id_labeled_stmt) {
 }
 
 void TypeChecker::Visit(CaseStmtNode& case_stmt) {
-  if (!IsInBodyOf(BodyType::kSwitch)) {
+  if (!IsInBodyOf_(BodyType::kSwitch)) {
     ErrorAt_(case_stmt.loc, "'case' statement not in switch statement");
   }
   case_stmt.expr->Accept(*this);
@@ -527,6 +622,9 @@ void TypeChecker::Visit(CaseStmtNode& case_stmt) {
     ErrorAt_(case_stmt.expr->loc,
              "expression is not an integer constant expression");
   }
+  // 6.8.4.2 The constant expression in each case label is converted to the
+  // promoted type of the controlling expression.
+  ConvertIfNeeded_(*switch_control_type_.back(), case_stmt.expr);
   const auto value = *case_stmt.expr->int_const_val;
   if (!switch_case_values_.back().insert(value).second) {
     ErrorAt_(case_stmt.expr->loc, "duplicate case value '{}'", value);
@@ -535,7 +633,7 @@ void TypeChecker::Visit(CaseStmtNode& case_stmt) {
 }
 
 void TypeChecker::Visit(DefaultStmtNode& default_stmt) {
-  if (!IsInBodyOf(BodyType::kSwitch)) {
+  if (!IsInBodyOf_(BodyType::kSwitch)) {
     ErrorAt_(default_stmt.loc, "'default' label not within a switch statement");
   }
   assert(!switch_already_has_default_.empty());
@@ -579,7 +677,13 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
 }
 
 void TypeChecker::Visit(IntConstExprNode& int_expr) {
-  int_expr.type = std::make_unique<Int32Type>();
+  if (IsInRange<std::int32_t>(int_expr.val)) {
+    int_expr.type = std::make_unique<Int32Type>();
+  } else if (IsInRange<std::uint32_t>(int_expr.val)) {
+    int_expr.type = std::make_unique<UInt32Type>();
+  } else {
+    ErrorAt_(int_expr.loc, "integer literal out of range");
+  }
   int_expr.int_const_val = int_expr.val;
 }
 
@@ -634,10 +738,13 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
   // they applied to those two operands, is the type of the result. If both
   // the operands have structure or union type, the result has that type. If
   // both operands have void type, the result has void type.
-  cond_expr.type = then->type->Clone();
+  if (then->type->IsArithmetic() && or_else->type->IsArithmetic()) {
+    cond_expr.type = UsualArithmeticConvert_(then, or_else);
+  } else {
+    cond_expr.type = then->type->Clone();
+  }
 
-  if (cond_expr.type->Is<Int32Type>() && pred->int_const_val &&
-      then->int_const_val && or_else->int_const_val) {
+  if (pred->int_const_val && then->int_const_val && or_else->int_const_val) {
     cond_expr.int_const_val =
         *pred->int_const_val ? *then->int_const_val : *or_else->int_const_val;
   }
@@ -683,12 +790,31 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
   }
 
   for (auto i = std::size_t{0}; i < args.size(); ++i) {
-    args.at(i)->Accept(*this);
-    if (i < param_types.size() &&
-        !args.at(i)->type->Decay()->IsConvertibleTo(*param_types.at(i))) {
-      ErrorAt_(args.at(i)->loc,
-               "incompatible type for argument {}, expected '{}' but got '{}'",
-               i, param_types.at(i)->ToString(), args.at(i)->type->ToString());
+    auto& arg = args.at(i);
+    arg->Accept(*this);
+    if (i < param_types.size()) {
+      const auto& param_type = param_types.at(i);
+      if (!arg->type->Decay()->IsConvertibleTo(*param_type)) {
+        ErrorAt_(
+            arg->loc,
+            "incompatible type for argument {}, expected '{}' but got '{}'", i,
+            param_type->ToString(), arg->type->ToString());
+      }
+      // 6.5.2.2 If the expression that denotes the called function has a type
+      // that does include a prototype, the arguments are implicitly converted,
+      // as if by assignment, to the types of the corresponding parameters,
+      // taking the type of each parameter to be the unqualified version of its
+      // declared type.
+      if (arg->arg->type->IsArithmetic() && param_type->IsArithmetic()) {
+        ConvertIfNeeded_(*param_type, arg->arg);
+        arg->type = arg->arg->type->Clone();
+      }
+    } else if (arg->arg->type->IsArithmetic()) {
+      // The ellipsis notation in a function prototype declarator causes
+      // argument type conversion to stop after the last declared parameter. The
+      // default argument promotions are performed on trailing arguments.
+      PromoteIfNeeded_(arg->arg);
+      arg->type = arg->arg->type->Clone();
     }
   }
 }
@@ -754,14 +880,15 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       }
       unary_expr.type = (*operand)->type->Clone();
       break;
-    case UnaryOperator::kDeref:
-      if (const auto* ptr_type = (*operand)->type->As<PtrType>()) {
-        unary_expr.type = ptr_type->base_type().Clone();
-        break;
+    case UnaryOperator::kDeref: {
+      const auto* ptr_type = (*operand)->type->As<PtrType>();
+      if (!ptr_type) {
+        ErrorTypeAt_((*operand)->loc,
+                     "dereferencing requires pointer operand (have '{}')",
+                     *(*operand)->type);
       }
-      ErrorTypeAt_((*operand)->loc,
-                   "dereferencing requires pointer operand (have '{}')",
-                   *(*operand)->type);
+      unary_expr.type = ptr_type->base_type().Clone();
+    } break;
     case UnaryOperator::kSizeof:
       // 6.5.3.4 The sizeof operator shall not be applied to an expression that
       // has function type or an incomplete type, to the parenthesized name of
@@ -775,10 +902,9 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
               std::get_if<std::unique_ptr<Type>>(&unary_expr.operand)) {
         *type = ResolveType_(**type);
       }
-      // TODO:
       // The value of the result is implementation-defined, and its type (an
       // unsigned integer type) is `size_t`, ...
-      unary_expr.type = std::make_unique<Int32Type>();
+      unary_expr.type = std::make_unique<UInt32Type>();
       break;
     case UnaryOperator::kPos:
     case UnaryOperator::kNeg:
@@ -788,6 +914,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       if (!(*operand)->type->IsArithmetic()) {
         error_invalid_argument();
       }
+      PromoteIfNeeded_(*operand);
       unary_expr.type = (*operand)->type->Clone();
       break;
     case UnaryOperator::kBitComp:
@@ -799,6 +926,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       if (!(*operand)->type->IsInteger()) {
         error_invalid_argument();
       }
+      PromoteIfNeeded_(*operand);
       unary_expr.type = (*operand)->type->Clone();
       break;
     case UnaryOperator::kNot:
@@ -822,18 +950,24 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
     } else {
       size = (*operand)->type->size();
     }
-    if (size <= static_cast<std::size_t>(std::numeric_limits<int>::max())) {
-      unary_expr.int_const_val = static_cast<int>(size);
+    if (size <=
+        static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
+      unary_expr.int_const_val = static_cast<std::int64_t>(size);
     }
-  } else if (unary_expr.type->Is<Int32Type>() && operand &&
+  } else if (unary_expr.type->Is<Int32Type, UInt32Type>() && operand &&
              (*operand)->int_const_val) {
-    const auto value = *(*operand)->int_const_val;
+    const std::int64_t value = *(*operand)->int_const_val;
+
     switch (unary_expr.op) {
       case UnaryOperator::kPos:
         unary_expr.int_const_val = value;
         break;
       case UnaryOperator::kNeg:
-        if (value != std::numeric_limits<int>::min()) {
+        if (unary_expr.type->IsUnsigned()) {
+          // Unsigned negation is performed modulo 2^32.
+          unary_expr.int_const_val = -static_cast<std::uint32_t>(value);
+        } else if (value != std::numeric_limits<std::int32_t>::min()) {
+          // Negating INT32_MIN would cause signed integer overflow.
           unary_expr.int_const_val = -value;
         }
         break;
@@ -846,7 +980,20 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       default:
         break;
     }
+    unary_expr.int_const_val = FoldCastConst_(*unary_expr.type, unary_expr);
   }
+}
+
+void TypeChecker::Visit(CastExprNode& cast_expr) {
+  cast_expr.expr->Accept(*this);
+  cast_expr.type = ResolveType_(*cast_expr.type);
+  if (!cast_expr.expr->type->IsConvertibleTo(*cast_expr.type) &&
+      !(cast_expr.expr->type->IsScalar() && cast_expr.type->IsScalar())) {
+    ErrorTypeAt_(cast_expr.loc,
+                 "operand of type '{}' where scalar type is required",
+                 *cast_expr.expr->type);
+  }
+  cast_expr.int_const_val = FoldCastConst_(*cast_expr.type, *cast_expr.expr);
 }
 
 void TypeChecker::Visit(BinaryExprNode& bin_expr) {
@@ -870,13 +1017,13 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
     case BinaryOperator::kMul:
     case BinaryOperator::kDiv:
       if (lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) {
-        bin_expr.type = lhs_type.Clone();
+        bin_expr.type = UsualArithmeticConvert_(bin_expr.lhs, bin_expr.rhs);
         break;
       }
       error_invalid_operand();
     case BinaryOperator::kMod:
       if (lhs_type.IsInteger() && rhs_type.IsInteger()) {
-        bin_expr.type = lhs_type.Clone();
+        bin_expr.type = UsualArithmeticConvert_(bin_expr.lhs, bin_expr.rhs);
         break;
       }
       error_invalid_operand();
@@ -886,16 +1033,18 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       // have integer type.
 
       if (lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) {
-        bin_expr.type = lhs_type.Clone();
+        bin_expr.type = UsualArithmeticConvert_(bin_expr.lhs, bin_expr.rhs);
         break;
       }
 
       // Is pointer arithmetic.
       if (is_ptr_to_obj(lhs_type) && rhs_type.IsInteger()) {
+        PromoteIfNeeded_(bin_expr.rhs);
         bin_expr.type = lhs_type.Clone();
         break;
       }
       if (is_ptr_to_obj(rhs_type) && lhs_type.IsInteger()) {
+        PromoteIfNeeded_(bin_expr.lhs);
         bin_expr.type = rhs_type.Clone();
         break;
       }
@@ -910,7 +1059,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       //   has integer type.
 
       if (lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) {
-        bin_expr.type = lhs_type.Clone();
+        bin_expr.type = UsualArithmeticConvert_(bin_expr.lhs, bin_expr.rhs);
         break;
       }
 
@@ -921,6 +1070,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
         break;
       }
       if (is_ptr_to_obj(lhs_type) && rhs_type.IsInteger()) {
+        PromoteIfNeeded_(bin_expr.rhs);
         bin_expr.type = lhs_type.Clone();
         break;
       }
@@ -933,7 +1083,9 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       // of the right operand is negative or is greater than or equal to the
       // width of the promoted left operand, the behavior is undefined.
       if (lhs_type.IsInteger() && rhs_type.IsInteger()) {
-        bin_expr.type = lhs_type.Clone();
+        PromoteIfNeeded_(bin_expr.lhs);
+        PromoteIfNeeded_(bin_expr.rhs);
+        bin_expr.type = bin_expr.lhs->type->Clone();
         break;
       }
       error_invalid_operand();
@@ -947,8 +1099,12 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       //   compatible object types; or
       // * both operands are pointers to qualified or unqualified versions of
       //   compatible incomplete types.
-      if ((lhs_type.IsReal() && rhs_type.IsReal()) ||
-          (is_ptr_to_obj(lhs_type) && lhs_type.IsEqual(rhs_type))) {
+      if (lhs_type.IsReal() && rhs_type.IsReal()) {
+        UsualArithmeticConvert_(bin_expr.lhs, bin_expr.rhs);
+        bin_expr.type = std::make_unique<Int32Type>();
+        break;
+      }
+      if (is_ptr_to_obj(lhs_type) && lhs_type.IsEqual(rhs_type)) {
         bin_expr.type = std::make_unique<Int32Type>();
         break;
       }
@@ -962,8 +1118,12 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       // * one operand is a pointer to an object or incomplete type and the
       //   other is a pointer to a qualified or unqualified version of void; or
       // * one operand is a pointer and the other is a null pointer constant.
-      if ((lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) ||
-          (lhs_type.Is<PtrType>() && lhs_type.IsEqual(rhs_type))) {
+      if (lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) {
+        UsualArithmeticConvert_(bin_expr.lhs, bin_expr.rhs);
+        bin_expr.type = std::make_unique<Int32Type>();
+        break;
+      }
+      if (lhs_type.Is<PtrType>() && lhs_type.IsEqual(rhs_type)) {
         bin_expr.type = std::make_unique<Int32Type>();
         break;
       }
@@ -972,7 +1132,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
     case BinaryOperator::kXor:
     case BinaryOperator::kOr:
       if (lhs_type.IsInteger() && rhs_type.IsInteger()) {
-        bin_expr.type = lhs_type.Clone();
+        bin_expr.type = UsualArithmeticConvert_(bin_expr.lhs, bin_expr.rhs);
         break;
       }
       error_invalid_operand();
@@ -991,55 +1151,78 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       break;
   };
 
-  if (!bin_expr.type->Is<Int32Type>() || !bin_expr.lhs->int_const_val ||
-      !bin_expr.rhs->int_const_val) {
+  if (!bin_expr.type->Is<Int32Type, UInt32Type>() ||
+      !bin_expr.lhs->int_const_val || !bin_expr.rhs->int_const_val) {
     return;
   }
 
   // 6.6 Each constant expression shall evaluate to a constant that is in the
   // range of representable values for its type.
-  const int lhs = *bin_expr.lhs->int_const_val;
-  const int rhs = *bin_expr.rhs->int_const_val;
-  const auto wide_lhs = static_cast<std::int64_t>(lhs);
-  const auto wide_rhs = static_cast<std::int64_t>(rhs);
+
+  // Lhs and rhs are already promoted. They are not necessarily the same type,
+  // e.g., for shift operators.
+  const std::int64_t lhs = *FoldCastConst_(*bin_expr.lhs->type, *bin_expr.lhs);
+  const std::int64_t rhs = *FoldCastConst_(*bin_expr.rhs->type, *bin_expr.rhs);
+  const bool is_unsigned = bin_expr.type->IsUnsigned();
   const int int_width = std::numeric_limits<unsigned int>::digits;
+  // Overflowing a signed integer is undefined behavior, thus not a constant
+  // expression.
   const auto checked = [](std::int64_t value) {
-    return IsInRange<int>(value) ? std::optional{static_cast<int>(value)}
-                                 : std::nullopt;
+    return IsInRange<std::int32_t>(value) ? std::optional{value} : std::nullopt;
   };
   switch (bin_expr.op) {
     case BinaryOperator::kAdd:
-      bin_expr.int_const_val = checked(wide_lhs + wide_rhs);
+      bin_expr.int_const_val =
+          is_unsigned ? std::optional{static_cast<std::int64_t>(lhs + rhs)}
+                      : checked(lhs + rhs);
       break;
     case BinaryOperator::kSub:
-      bin_expr.int_const_val = checked(wide_lhs - wide_rhs);
+      bin_expr.int_const_val =
+          is_unsigned ? std::optional{lhs - rhs} : checked(lhs - rhs);
       break;
     case BinaryOperator::kMul:
-      bin_expr.int_const_val = checked(wide_lhs * wide_rhs);
+      bin_expr.int_const_val =
+          is_unsigned ? std::optional{lhs * rhs} : checked(lhs * rhs);
       break;
     case BinaryOperator::kDiv: {
-      bool would_overflow =
-          (lhs == std::numeric_limits<int>::min() && rhs == -1);
-      if (rhs != 0 && !would_overflow) {
-        bin_expr.int_const_val = checked(wide_lhs / wide_rhs);
+      if (is_unsigned) {
+        if (rhs != 0) {
+          bin_expr.int_const_val = lhs / rhs;
+        }
+      } else {
+        bool would_overflow =
+            (lhs == std::numeric_limits<std::int32_t>::min() && rhs == -1);
+        if (rhs != 0 && !would_overflow) {
+          bin_expr.int_const_val = checked(lhs / rhs);
+        }
       }
     } break;
     case BinaryOperator::kMod: {
-      bool would_overflow =
-          (lhs == std::numeric_limits<int>::min() && rhs == -1);
-      if (rhs != 0 && !would_overflow) {
-        bin_expr.int_const_val = checked(wide_lhs % wide_rhs);
+      if (is_unsigned) {
+        if (rhs != 0) {
+          bin_expr.int_const_val = lhs % rhs;
+        }
+      } else {
+        bool would_overflow =
+            (lhs == std::numeric_limits<std::int32_t>::min() && rhs == -1);
+        if (rhs != 0 && !would_overflow) {
+          bin_expr.int_const_val = checked(lhs % rhs);
+        }
       }
     } break;
     case BinaryOperator::kShl:
-      if (rhs >= 0 && rhs < int_width && lhs >= 0 &&
-          lhs <= (std::numeric_limits<int>::max() >> rhs)) {
-        bin_expr.int_const_val = checked(wide_lhs << rhs);
+      if (is_unsigned) {
+        if (rhs >= 0 && rhs < int_width) {
+          bin_expr.int_const_val = lhs << rhs;
+        }
+      } else if (rhs >= 0 && rhs < int_width && lhs >= 0 &&
+                 lhs <= (std::numeric_limits<std::int32_t>::max() >> rhs)) {
+        bin_expr.int_const_val = checked(lhs << rhs);
       }
       break;
     case BinaryOperator::kShr:
       if (rhs >= 0 && rhs < int_width) {
-        bin_expr.int_const_val = checked(lhs >> rhs);
+        bin_expr.int_const_val = is_unsigned ? lhs >> rhs : checked(lhs >> rhs);
       }
       break;
     case BinaryOperator::kGt:
@@ -1080,6 +1263,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       // decrement, function-call, or comma operators.
       break;
   }
+  bin_expr.int_const_val = FoldCastConst_(*bin_expr.type, bin_expr);
 }
 
 void TypeChecker::Visit(SimpleAssignmentExprNode& assign_expr) {
@@ -1092,8 +1276,8 @@ void TypeChecker::Visit(SimpleAssignmentExprNode& assign_expr) {
     ErrorTypeAt_(assign_expr.loc,
                  "assigning to '{}' from incompatible type '{}'",
                  *assign_expr.lhs->type, *assign_expr.rhs->type);
-  } else {
-    // The type of the assignment is the type of the left-hand side.
-    assign_expr.type = assign_expr.lhs->type->Clone();
   }
+  ConvertIfNeeded_(*assign_expr.lhs->type, assign_expr.rhs);
+  // The type of the assignment is the type of the left-hand side.
+  assign_expr.type = assign_expr.lhs->type->Clone();
 }

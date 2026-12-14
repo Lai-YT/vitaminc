@@ -39,6 +39,9 @@ class Type {
   // types.
   bool IsScalar() const noexcept;
 
+  bool IsSigned() const noexcept;
+  bool IsUnsigned() const noexcept;
+
   virtual bool IsEqual(const Type& that) const noexcept = 0;
 
   /// @note `that` is not necessarily convertible to `this`.
@@ -88,7 +91,32 @@ class UnknownType : public Type {
   std::size_t size() const override;
 };
 
+/// @brief A signed 32-bit integer type.
 class Int32Type : public Type {
+ public:
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  std::unique_ptr<Type> Clone() const override;
+
+ private:
+  bool ConvertibleHook_(const Type& that) const noexcept override;
+};
+
+/// @brief An unsigned 32-bit integer type.
+class UInt32Type : public Type {
+ public:
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  std::unique_ptr<Type> Clone() const override;
+
+ private:
+  bool ConvertibleHook_(const Type& that) const noexcept override;
+};
+
+/// @brief A plain char type implemented as signed.
+class CharType : public Type {
  public:
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;

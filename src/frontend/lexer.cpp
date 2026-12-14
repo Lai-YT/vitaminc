@@ -6,6 +6,7 @@
 #include <cctype>
 #include <charconv>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 #include <iterator>
 #include <string>
@@ -34,8 +35,8 @@ Token Lexer::NextToken() {
 
   // Keyword.
   static auto keywords = std::array{
-      "break", "continue", "switch", "case", "default", "else",
-      "for",   "do",       "if",     "int",  "return",  "while",
+      "break", "continue", "switch", "case", "default",  "else",   "for",
+      "do",    "if",       "int",    "char", "unsigned", "return", "while",
       "goto",  "struct",   "union",  "enum", "sizeof",
   };
   for (auto& kw : keywords) {
@@ -91,7 +92,7 @@ Token Lexer::NextToken() {
       ++len;
     }
 
-    int num = 0;
+    std::int64_t num = 0;
     auto [ptr, ec] = std::from_chars(
         std::next(content_.data(), static_cast<long>(cursor_)),
         std::next(content_.data(), static_cast<long>(cursor_) + len), num);
@@ -154,7 +155,7 @@ void Lexer::SkipWhitespaceAndComments_() {
   }
 }
 
-Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len, int num) {
+Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len, std::int64_t num) {
   return Token{kind, loc_, content_.substr(cursor_, lex_len), num};
 }
 

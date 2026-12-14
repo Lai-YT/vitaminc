@@ -40,7 +40,8 @@
 namespace {
 
 /// @throw `std::runtime_error` if there's unrecognized binary operator.
-llvm::Instruction::BinaryOps GetBinaryOperator(BinaryOperator op) {
+llvm::Instruction::BinaryOps GetBinaryOperator(BinaryOperator op,
+                                               bool is_unsigned) {
   switch (op) {
     case BinaryOperator::kAdd:
       return llvm::BinaryOperator::Add;
@@ -49,9 +50,11 @@ llvm::Instruction::BinaryOps GetBinaryOperator(BinaryOperator op) {
     case BinaryOperator::kMul:
       return llvm::BinaryOperator::Mul;
     case BinaryOperator::kDiv:
-      return llvm::BinaryOperator::SDiv;
+      return is_unsigned ? llvm::BinaryOperator::UDiv
+                         : llvm::BinaryOperator::SDiv;
     case BinaryOperator::kMod:
-      return llvm::BinaryOperator::SRem;
+      return is_unsigned ? llvm::BinaryOperator::URem
+                         : llvm::BinaryOperator::SRem;
     case BinaryOperator::kAnd:
       return llvm::BinaryOperator::And;
     case BinaryOperator::kXor:
@@ -64,7 +67,8 @@ llvm::Instruction::BinaryOps GetBinaryOperator(BinaryOperator op) {
     // for non-negative numbers. For negatives, it's implementation-defined, so
     // we opt for arithmetic shifting.
     case BinaryOperator::kShr:
-      return llvm::BinaryOperator::AShr;
+      return is_unsigned ? llvm::BinaryOperator::LShr
+                         : llvm::BinaryOperator::AShr;
     default:
       throw std::runtime_error{"unrecognized binary operator!"};
   }
@@ -73,16 +77,20 @@ llvm::Instruction::BinaryOps GetBinaryOperator(BinaryOperator op) {
 /// @note Comparison operators are not categorized as operator in LLVM. Thus, we
 /// have this helper function to get the predicate of our comparison operator.
 /// @throw `std::runtime_error` if there's unrecognized comparison operator.
-llvm::CmpInst::Predicate GetCmpPredicate(BinaryOperator op) {
+llvm::CmpInst::Predicate GetCmpPredicate(BinaryOperator op, bool is_unsigned) {
   switch (op) {
     case BinaryOperator::kGt:
-      return llvm::CmpInst::Predicate::ICMP_SGT;
+      return is_unsigned ? llvm::CmpInst::Predicate::ICMP_UGT
+                         : llvm::CmpInst::Predicate::ICMP_SGT;
     case BinaryOperator::kGte:
-      return llvm::CmpInst::Predicate::ICMP_SGE;
+      return is_unsigned ? llvm::CmpInst::Predicate::ICMP_UGE
+                         : llvm::CmpInst::Predicate::ICMP_SGE;
     case BinaryOperator::kLt:
-      return llvm::CmpInst::Predicate::ICMP_SLT;
+      return is_unsigned ? llvm::CmpInst::Predicate::ICMP_ULT
+                         : llvm::CmpInst::Predicate::ICMP_SLT;
     case BinaryOperator::kLte:
-      return llvm::CmpInst::Predicate::ICMP_SLE;
+      return is_unsigned ? llvm::CmpInst::Predicate::ICMP_ULE
+                         : llvm::CmpInst::Predicate::ICMP_SLE;
     case BinaryOperator::kEq:
       return llvm::CmpInst::Predicate::ICMP_EQ;
     case BinaryOperator::kNeq:
@@ -223,7 +231,7 @@ llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
         if (is_global) {
           auto* init_val = llvm::Constant::getNullValue(field_type);
           if (!inits.empty()) {
-            init_val = GenerateGlobalInitValue_(*inits.front(), *field->type);
+            init_val = GenerateGlobalInitValue_(*field->type, *inits.front());
           }
 
           // LLVM requires a global initializer to have exactly the same type
@@ -379,11 +387,12 @@ void LLVMIRGenerator::Visit(const FieldNode& field) {
 }
 
 llvm::Constant* LLVMIRGenerator::GenerateGlobalInitValue_(
-    const ExprNode& init, const Type& field_type) {
-  // TODO: Support constant expressions of different types.
-  assert(field_type.Is<Int32Type>());
+    const Type& field_type, const ExprNode& init) {
   assert(init.int_const_val);
-
+  if (field_type.Is<CharType>()) {
+    return builder_.getInt8(*init.int_const_val);
+  }
+  assert(field_type.IsInteger());
   return builder_.getInt32(*init.int_const_val);
 }
 
@@ -459,7 +468,8 @@ void LLVMIRGenerator::Visit(const ExternDeclNode& extern_decl) {
 
 void LLVMIRGenerator::Visit(const TransUnitNode& trans_unit) {
   // Generate builtin print function.
-  auto arg = llvm::ArrayRef<llvm::Type*>{builder_.getInt32Ty()};
+  auto arg = llvm::ArrayRef<llvm::Type*>{
+      builder_helper_.GetOrCreateLLVMType(Int32Type{})};
   auto* builtin_print =
       llvm::FunctionType::get(builder_.getInt32Ty(), arg, false);
   llvm::Function::Create(builtin_print, llvm::Function::ExternalLinkage,
@@ -769,7 +779,8 @@ void LLVMIRGenerator::Visit(const CondExprNode& cond_expr) {
   builder_.SetInsertPoint(end_bb);
   // NOTE: Since we do not know which operand will be executed in runtime, we
   // create a Phi node to merge both values.
-  auto* phi_res = builder_.CreatePHI(builder_.getInt32Ty(), 2);
+  auto* phi_res = builder_.CreatePHI(
+      builder_helper_.GetOrCreateLLVMType(*cond_expr.type), 2);
   phi_res->addIncoming(second_val, second_bb);
   phi_res->addIncoming(third_val, third_bb);
   val_recorder.Record(phi_res);
@@ -840,8 +851,10 @@ void LLVMIRGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
     auto arith_op = postfix_expr.op == PostfixOperator::kIncr
                         ? BinaryOperator::kAdd
                         : BinaryOperator::kSub;
-    res = builder_.CreateBinOp(GetBinaryOperator(arith_op), operand,
-                               builder_.getInt32(1));
+    auto* one = llvm::ConstantInt::get(operand->getType(), 1);
+    res = builder_.CreateBinOp(
+        GetBinaryOperator(arith_op, postfix_expr.type->IsUnsigned()), operand,
+        one);
   }
   builder_.CreateStore(res, GenerateLValueAddress_(*postfix_expr.operand));
   val_recorder.Record(operand);
@@ -877,8 +890,9 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
         auto arith_op = unary_expr.op == UnaryOperator::kIncr
                             ? BinaryOperator::kAdd
                             : BinaryOperator::kSub;
-        res = builder_.CreateBinOp(GetBinaryOperator(arith_op), val,
-                                   builder_.getInt32(1));
+        auto* one = llvm::ConstantInt::get(val->getType(), 1);
+        res = builder_.CreateBinOp(
+            GetBinaryOperator(arith_op, operand.type->IsUnsigned()), val, one);
       }
       builder_.CreateStore(res, GenerateLValueAddress_(operand));
       val_recorder.Record(res);
@@ -947,14 +961,54 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
   }
 }
 
+void LLVMIRGenerator::Visit(const CastExprNode& cast_expr) {
+  cast_expr.expr->Accept(*this);
+  auto* val = val_recorder.ValOfPrevExpr();
+  auto* src = val->getType();
+  auto* dst = builder_helper_.GetOrCreateLLVMType(*cast_expr.type);
+
+  if (src == dst) {
+    val_recorder.Record(val);
+    return;
+  }
+
+  if (src->isIntegerTy() && dst->isIntegerTy()) {
+    const auto src_bits = src->getIntegerBitWidth();
+    const auto dst_bits = dst->getIntegerBitWidth();
+    if (src_bits < dst_bits) {
+      val = cast_expr.expr->type->IsUnsigned() ? builder_.CreateZExt(val, dst)
+                                               : builder_.CreateSExt(val, dst);
+    } else if (src_bits > dst_bits) {
+      val = builder_.CreateTrunc(val, dst);
+    }
+    val_recorder.Record(val);
+    return;
+  }
+
+  if (src->isPointerTy() && dst->isIntegerTy()) {
+    val_recorder.Record(builder_.CreatePtrToInt(val, dst));
+    return;
+  }
+  if (src->isIntegerTy() && dst->isPointerTy()) {
+    val_recorder.Record(builder_.CreateIntToPtr(val, dst));
+    return;
+  }
+  if (src->isPointerTy() && dst->isPointerTy()) {
+    val_recorder.Record(val);
+    return;
+  }
+  assert(false);
+}
+
 void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
   auto lhs_binop_rhs = [&]() {
     bin_expr.lhs->Accept(*this);
     auto* lhs_val = val_recorder.ValOfPrevExpr();
     bin_expr.rhs->Accept(*this);
     auto* rhs_val = val_recorder.ValOfPrevExpr();
-    auto* res =
-        builder_.CreateBinOp(GetBinaryOperator(bin_expr.op), lhs_val, rhs_val);
+    auto* res = builder_.CreateBinOp(
+        GetBinaryOperator(bin_expr.op, bin_expr.type->IsUnsigned()), lhs_val,
+        rhs_val);
     val_recorder.Record(res);
   };
   switch (bin_expr.op) {
@@ -1000,7 +1054,8 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
       auto* phi_res = builder_.CreatePHI(builder_.getInt1Ty(), 2);
       phi_res->addIncoming(rhs_res, rhs_bb);
       phi_res->addIncoming(short_circuit_res, short_circuit_bb);
-      val_recorder.Record(phi_res);
+      val_recorder.Record(builder_.CreateZExt(
+          phi_res, builder_helper_.GetOrCreateLLVMType(*bin_expr.type)));
     } break;
     case BinaryOperator::kGt:
     case BinaryOperator::kGte:
@@ -1012,9 +1067,11 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
       auto* lhs_val = val_recorder.ValOfPrevExpr();
       bin_expr.rhs->Accept(*this);
       auto* rhs_val = val_recorder.ValOfPrevExpr();
-      auto* res =
-          builder_.CreateCmp(GetCmpPredicate(bin_expr.op), lhs_val, rhs_val);
-      val_recorder.Record(res);
+      auto* cmp = builder_.CreateCmp(
+          GetCmpPredicate(bin_expr.op, bin_expr.lhs->type->IsUnsigned()),
+          lhs_val, rhs_val);
+      val_recorder.Record(builder_.CreateZExt(
+          cmp, builder_helper_.GetOrCreateLLVMType(*bin_expr.type)));
     } break;
     case BinaryOperator::kAdd: {
       const auto* lhs = bin_expr.lhs.get();
@@ -1074,7 +1131,7 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
           // size.
           auto* res64 =
               builder_.CreateExactSDiv(addr_diff, builder_.getInt64(base_size));
-          auto* res = builder_.CreateTruncOrBitCast(
+          auto* res = builder_.CreateTrunc(
               res64, builder_helper_.GetOrCreateLLVMType(*bin_expr.type));
           val_recorder.Record(res);
           break;

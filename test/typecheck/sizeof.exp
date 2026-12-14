@@ -6,31 +6,31 @@ TransUnit <invalid loc>
           VarDecl <3:7> x: int
             IntConstExpr <3:11> 1: int
         ExprStmt <4:3>
-          UnaryExpr <4:3> int sizeof
+          UnaryExpr <4:3> unsigned int sizeof
             IdExpr <4:10> x: int
         ExprStmt <5:3>
-          UnaryExpr <5:3> int sizeof
+          UnaryExpr <5:3> unsigned int sizeof
             UnaryExpr <5:10> int* &
               IdExpr <5:11> x: int
         DeclStmt <6:3>
           ArrDecl <6:7> a: int[3]
             InitListExpr <invalid loc> int[3]
         ExprStmt <7:3>
-          UnaryExpr <7:3> int sizeof
+          UnaryExpr <7:3> unsigned int sizeof
             IdExpr <7:10> a: int[3]
         ExprStmt <8:3>
-          UnaryExpr <8:3> int sizeof
+          UnaryExpr <8:3> unsigned int sizeof
             BinaryExpr <8:12> int +
               IntConstExpr <8:10> 1: int
               IntConstExpr <8:14> 1: int
         ExprStmt <11:3>
-          UnaryExpr <11:3> int sizeof
+          UnaryExpr <11:3> unsigned int sizeof
             int
         ExprStmt <12:3>
-          UnaryExpr <12:3> int sizeof
+          UnaryExpr <12:3> unsigned int sizeof
             int*
         ExprStmt <13:3>
-          UnaryExpr <13:3> int sizeof
+          UnaryExpr <13:3> unsigned int sizeof
             int[3]
         ReturnStmt <14:3>
           IntConstExpr <14:10> 0: int

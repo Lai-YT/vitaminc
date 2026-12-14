@@ -447,6 +447,14 @@ void AstDumper::Visit(const UnaryExprNode& unary_expr) {
   indenter_.DecreaseLevel();
 }
 
+void AstDumper::Visit(const CastExprNode& cast_expr) {
+  std::cout << indenter_.Indent() << "CastExpr <" << cast_expr.loc << "> "
+            << cast_expr.type->ToString() << '\n';
+  indenter_.IncreaseLevel();
+  cast_expr.expr->Accept(*this);
+  indenter_.DecreaseLevel();
+}
+
 void AstDumper::Visit(const BinaryExprNode& bin_expr) {
   std::cout << indenter_.Indent() << "BinaryExpr <" << bin_expr.loc << "> "
             << bin_expr.type->ToString() << " "

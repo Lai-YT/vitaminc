@@ -26,7 +26,7 @@ struct Token {
   std::string lex;
 
   /// @note Only meaningful when token is of numbers.
-  int num = 0;
+  std::int64_t num = 0;
 };
 
 class Lexer {
@@ -53,7 +53,7 @@ class Lexer {
 
   bool StartsWith_(std::string_view prefix) const;
 
-  Token MakeToken_(TokenKind, std::size_t lex_len, int num = 0);
+  Token MakeToken_(TokenKind, std::size_t lex_len, std::int64_t num = 0);
 
   std::string filename_;
   std::string content_;

@@ -358,6 +358,14 @@ void UnaryExprNode::Accept(ModifyingVisitor& v) {
   v.Visit(*this);
 }
 
+void CastExprNode::Accept(NonModifyingVisitor& v) const {
+  v.Visit(*this);
+}
+
+void CastExprNode::Accept(ModifyingVisitor& v) {
+  v.Visit(*this);
+}
+
 void BinaryExprNode::Accept(NonModifyingVisitor& v) const {
   v.Visit(*this);
 }

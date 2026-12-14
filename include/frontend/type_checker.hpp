@@ -3,7 +3,9 @@
 
 #include <fmt/core.h>
 
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -59,6 +61,7 @@ class TypeChecker : public ModifyingVisitor {
   void Visit(PostfixArithExprNode&) override;
   void Visit(RecordMemExprNode&) override;
   void Visit(UnaryExprNode&) override;
+  void Visit(CastExprNode&) override;
   void Visit(BinaryExprNode&) override;
   void Visit(SimpleAssignmentExprNode&) override;
 
@@ -67,6 +70,20 @@ class TypeChecker : public ModifyingVisitor {
   std::string content_;
 
   ScopeStack env_{};
+
+  /// @brief Some statements can only appear in body of certain constructs,
+  /// namely the return, break, and continue astatements.
+  enum class BodyType : std::uint8_t {
+    /// @brief No special semantics.
+    kNone = 0,
+    kLoop,
+    kSwitch,
+  };
+
+  /// @note Constructs that enters a body (compound statement) should add their
+  /// body type to this list.
+  std::vector<BodyType> body_types_{};
+  bool IsInBodyOf_(BodyType type) const;
 
   /// @brief Labels defined in the current function body.
   std::unordered_set<std::string> defined_labels_{};
@@ -78,7 +95,11 @@ class TypeChecker : public ModifyingVisitor {
   /// switch statement.
   /// @note To allow nested switch statements, the state is stacked.
   std::vector<bool> switch_already_has_default_{};
-  std::vector<std::unordered_set<int>> switch_case_values_{};
+  /// @brief For the case expressions to perform conversions.
+  std::vector<const Type*> switch_control_type_{};
+  std::vector<std::unordered_set<std::int64_t>> switch_case_values_{};
+
+  const Type* current_func_return_type_{nullptr};
 
   /// @brief Installs built-in symbols into the current scope.
   void InstallBuiltins_();
@@ -87,8 +108,25 @@ class TypeChecker : public ModifyingVisitor {
   /// definitions in the current scope.
   std::unique_ptr<Type> ResolveType_(const Type&);
 
-  void CheckInitializer_(const Type& object_type, ExprNode& init,
+  /// @brief Checks whether `init` can be used to initialize `object` and wraps
+  /// necessary casts around `init`.
+  void CheckInitializer_(const Type& object_type,
+                         std::unique_ptr<ExprNode>& init,
                          bool is_global = false);
+
+  /// @brief Wraps `expr` in a `CastExprNode` if its type differs from
+  /// `target_type`.
+  void ConvertIfNeeded_(const Type& target_type,
+                        std::unique_ptr<ExprNode>& expr);
+  /// @brief Performs integer promotions on `expr` (e.g. `char` -> `int`).
+  void PromoteIfNeeded_(std::unique_ptr<ExprNode>& expr);
+  /// @brief Performs usual arithmetic conversions on `lhs` and `rhs`, returning
+  /// the common type.
+  std::unique_ptr<Type> UsualArithmeticConvert_(std::unique_ptr<ExprNode>& lhs,
+                                                std::unique_ptr<ExprNode>& rhs);
+  /// @brief Computes `int_const_val` for a cast from `expr` to `target_type`.
+  std::optional<std::int64_t> FoldCastConst_(const Type& target_type,
+                                             const ExprNode& expr) const;
 
   template <typename... Args>
   [[noreturn]] void ErrorAt_(const Location& loc,

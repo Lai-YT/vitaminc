@@ -66,8 +66,8 @@ std::vector<std::unique_ptr<Type>> CloneParamTypes(
 
 bool IsTypeSpecifierStart(const Token& tok) {
   return tok.kind == TokenKind::kKeyword &&
-         (tok.lex == "int" || tok.lex == "struct" || tok.lex == "union" ||
-          tok.lex == "enum");
+         (tok.lex == "int" || tok.lex == "char" || tok.lex == "unsigned" ||
+          tok.lex == "struct" || tok.lex == "union" || tok.lex == "enum");
 }
 
 bool IsAbstractDeclaratorStart(const Token& tok) {
@@ -278,10 +278,21 @@ Parser::DeclSpecResult Parser::DeclarationSpecifiers_() {
   return TypeSpecifier_();
 }
 
-// type_specifier = "int" | struct_or_union_specifier | enum_specifier
+// type_specifier = "char" | "int" "unsigned"? | "unsigned" "int"? |
+//                  struct_or_union_specifier | enum_specifier
 Parser::DeclSpecResult Parser::TypeSpecifier_() {
+  if (Match_("char")) {
+    return std::make_unique<CharType>();
+  }
   if (Match_("int")) {
+    if (Match_("unsigned")) {
+      return std::make_unique<UInt32Type>();
+    }
     return std::make_unique<Int32Type>();
+  }
+  if (Match_("unsigned")) {
+    Match_("int");
+    return std::make_unique<UInt32Type>();
   }
   if (Check_("struct") || Check_("union")) {
     return StructOrUnionSpecifier_();
@@ -1045,8 +1056,16 @@ std::unique_ptr<ExprNode> Parser::MulExpr_() {
       });
 }
 
-// cast_expr = unary_expr
+// cast_expr = "(" type_name ")" cast_expr
+//           | unary_expr
 std::unique_ptr<ExprNode> Parser::CastExpr_() {
+  if (Check_("(") && IsTypeSpecifierStart(Peek_(1))) {
+    const Token lparen = Consume_();
+    auto type = TypeName_();
+    Expect_(")");
+    return std::make_unique<CastExprNode>(lparen.loc, std::move(type),
+                                          CastExpr_());
+  }
   return UnaryExpr_();
 }
 

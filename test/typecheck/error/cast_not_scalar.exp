@@ -1,0 +1,2 @@
+cast_not_scalar.c:7:11: error:   int a = (int)s;
+                                         ^ operand of type 'struct S' where scalar type is required
