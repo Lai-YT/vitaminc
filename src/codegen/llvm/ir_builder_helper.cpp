@@ -72,7 +72,8 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
     for (const auto& field : struct_type->fields()) {
       field_types.push_back(GetOrCreateLLVMType(*(field->type)));
     }
-    return llvm::StructType::create(builder_.getContext(), field_types, name);
+    return llvm::StructType::create(builder_.getContext(), field_types, name,
+                                    /*isPacked=*/true);
   } else if (const auto* union_type = type.As<UnionType>()) {
     // A prefix is needed to distinguish struct and union with the same name.
     const auto name = "union_" + union_type->id();
@@ -93,7 +94,8 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
     if (largest_field != fields.end()) {
       field_types.push_back(GetOrCreateLLVMType(*(*largest_field)->type));
     }
-    return llvm::StructType::create(builder_.getContext(), field_types, name);
+    return llvm::StructType::create(builder_.getContext(), field_types, name,
+                                    /*isPacked=*/true);
   } else if (const auto* func_type = type.As<FuncType>()) {
     auto* return_type = GetOrCreateLLVMType(func_type->return_type());
     std::vector<llvm::Type*> param_types;

@@ -239,8 +239,8 @@ llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
               llvm::ArrayType::get(builder_.getInt8Ty(), padding_size);
           auto* padding = llvm::UndefValue::get(padding_type);
 
-          auto* union_type =
-              llvm::StructType::get(context_, {field_type, padding_type});
+          auto* union_type = llvm::StructType::get(
+              context_, {field_type, padding_type}, /*isPacked=*/true);
 
           return llvm::ConstantStruct::get(union_type, {init_val, padding});
         }
@@ -277,7 +277,8 @@ llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
         // Derive the struct type from the initializer types to accommodate
         // unions whose initializer types use temporary storage types.
         return llvm::ConstantStruct::get(
-            llvm::StructType::get(context_, init_val_types), init_vals);
+            llvm::StructType::get(context_, init_val_types, /*isPacked=*/true),
+            init_vals);
       }
       // Only initialize members within the record's slot count.
       for (auto i = std::size_t{0};
