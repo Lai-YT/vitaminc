@@ -753,6 +753,11 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
         ErrorAt_((*operand)->loc,
                  "invalid application of 'sizeof' to a function type");
       }
+
+      if (auto* type =
+              std::get_if<std::unique_ptr<Type>>(&unary_expr.operand)) {
+        *type = ResolveType_(**type);
+      }
       // TODO:
       // The value of the result is implementation-defined, and its type (an
       // unsigned integer type) is `size_t`, ...

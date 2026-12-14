@@ -276,6 +276,7 @@ bool StructType::IsEqual(const Type& that) const noexcept {
 std::size_t StructType::size() const {
   // TODO: There may be unnamed padding at the end of a structure or union.
   auto size = std::size_t{0};
+  assert(!fields_.empty());
   for (const auto& field : fields_) {
     size += field->type->size();
   }
