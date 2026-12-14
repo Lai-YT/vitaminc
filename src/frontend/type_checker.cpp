@@ -118,38 +118,67 @@ void TypeChecker::Visit(DeclStmtNode& decl_stmt) {
   }
 }
 
+void TypeChecker::CheckInitializer_(const Type& object_type, ExprNode& init,
+                                    bool is_global) {
+  init.Accept(*this);
+  if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
+    if (const auto* arr_type = object_type.As<ArrType>()) {
+      for (auto& init : init_list->inits) {
+        CheckInitializer_(arr_type->element_type(), *init, is_global);
+      }
+    } else if (const auto* record_type = object_type.As<RecordType>()) {
+      // Excess positional initializers has no corresponding member type to
+      // check with.
+      for (auto i = std::size_t{0},
+                e = std::min(init_list->inits.size(), record_type->SlotCount());
+           i < e; ++i) {
+        CheckInitializer_(*record_type->fields().at(i)->type,
+                          *init_list->inits.at(i), is_global);
+      }
+    } else {
+      if (init_list->inits.size() != 1) {
+        ErrorAt_(init_list->inits.at(1)->loc,
+                 "excess elements in scalar initializer");
+      }
+      CheckInitializer_(object_type, *init_list->inits.front(), is_global);
+    }
+    // The initializer list cannot resolves its type on its own; its type is the
+    // object type it corresponds to.
+    init.type = object_type.Clone();
+    return;
+  }
+  if (object_type.Is<ArrType>()) {
+    ErrorAt_(init.loc, "array initializer must be an initializer list");
+  }
+  // The initializer expression's type must be convertible to the object's
+  // type.
+  if (!init.type->IsConvertibleTo(object_type)) {
+    ErrorTypeAt_(
+        init.loc,
+        "initializing '{}' with an expression of incompatible type '{}'",
+        object_type, *init.type);
+  }
+  // 6.7.8 All the expressions in an initializer for an object that has static
+  // storage duration shall be constant expressions or string literals.
+  if (is_global && !init.int_const_val) {
+    ErrorAt_(init.loc, "initializer element is not a compile-time constant");
+  }
+}
+
 void TypeChecker::Visit(VarDeclNode& decl) {
   if (env_.ProbeSymbol(decl.id)) {
     ErrorAt_(decl.loc, "redefinition of '{}'", decl.id);
   }
 
   decl.type = ResolveType_(*decl.type);
+  decl.is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
 
   if (decl.init) {
-    decl.init->Accept(*this);
-
-    if (auto* init_list = dynamic_cast<InitListExprNode*>(decl.init.get())) {
-      if (init_list->inits.size() != 1) {
-        ErrorAt_(init_list->inits.at(1)->loc,
-                 "excess elements in scalar initializer");
-      }
-      init_list->type = decl.type->Clone();
-    }
-
-    if (!decl.init->type->IsConvertibleTo(*decl.type)) {
-      ErrorTypeAt_(
-          decl.loc,
-          "initializing '{}' with an expression of incompatible type '{}'",
-          *decl.type, *decl.init->type);
-    }
+    CheckInitializer_(*decl.type, *decl.init, decl.is_global);
   }
 
   auto symbol = std::make_unique<SymbolEntry>(decl);
   env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
-
-  if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-    decl.is_global = true;
-  }
 }
 
 void TypeChecker::Visit(ArrDeclNode& arr_decl) {
@@ -158,6 +187,7 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
   }
 
   arr_decl.type = ResolveType_(*arr_decl.type);
+  arr_decl.is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
 
   if (!arr_decl.init) {
     // Append an empty initializer list as normalization.
@@ -165,34 +195,10 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
         Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
   }
 
-  arr_decl.init->Accept(*this);
-  arr_decl.init->type = arr_decl.type->Clone();
-
-  auto* init_list = dynamic_cast<InitListExprNode*>(arr_decl.init.get());
-  if (!init_list) {
-    ErrorAt_(arr_decl.init->loc,
-             "array initializer must be an initializer list");
-  }
-
-  const auto* arr_type = arr_decl.type->As<ArrType>();
-  assert(arr_type);
-  for (auto& init : init_list->inits) {
-    // The initializer expression's type must be convertible to the object's
-    // type.
-    if (!init->type->IsConvertibleTo(arr_type->element_type())) {
-      ErrorTypeAt_(
-          init->loc,
-          "initializing '{}' with an expression of incompatible type '{}'",
-          arr_type->element_type(), *init->type);
-    }
-  }
+  CheckInitializer_(*arr_decl.type, *arr_decl.init, arr_decl.is_global);
 
   auto symbol = std::make_unique<SymbolEntry>(arr_decl);
   env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
-
-  if (env_.CurrentScopeKind() == ScopeKind::kFile) {
-    arr_decl.is_global = true;
-  }
 }
 
 void TypeChecker::Visit(RecordDeclNode& record_decl) {
@@ -240,7 +246,9 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
   if (env_.ProbeSymbol(record_var_decl.id)) {
     ErrorAt_(record_var_decl.loc, "redefinition of '{}'", record_var_decl.id);
   }
+
   record_var_decl.type = ResolveType_(*record_var_decl.type);
+  record_var_decl.is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
 
   if (!record_var_decl.init) {
     // Append an empty initializer list as normalization.
@@ -248,57 +256,8 @@ void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
         Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
   }
 
-  record_var_decl.init->Accept(*this);
-
-  const bool is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
-  // 6.7.8 All the expressions in an initializer for an object that has static
-  // storage duration shall be constant expressions or string literals.
-  auto error_init_element_not_constant = [&](const auto& node) {
-    ErrorAt_(node.loc, "initializer element is not a compile-time constant");
-  };
-
-  if (auto* init_list =
-          dynamic_cast<InitListExprNode*>(record_var_decl.init.get())) {
-    record_var_decl.init->type = record_var_decl.type->Clone();
-
-    const auto* record_type = record_var_decl.type->As<RecordType>();
-    assert(record_type);
-
-    for (auto i = std::size_t{0}; i < init_list->inits.size(); ++i) {
-      auto& init = init_list->inits.at(i);
-      if (i < record_type->SlotCount()) {
-        // The initializer expression's type must be convertible to the object's
-        // type.
-        if (!init->type->IsConvertibleTo(*record_type->fields().at(i)->type)) {
-          ErrorTypeAt_(
-              init->loc,
-              "initializing '{}' with an expression of incompatible type '{}'",
-              *record_type->fields().at(i)->type, *init->type);
-        }
-      } else {
-        // Excess positional initializers; no corresponding member type to
-        // check with.
-      }
-      if (is_global && !init->int_const_val) {
-        error_init_element_not_constant(*init);
-      }
-    }
-  } else {
-    // Is a copy from another record.
-    if (!record_var_decl.init->type->IsConvertibleTo(*record_var_decl.type)) {
-      ErrorTypeAt_(
-          record_var_decl.loc,
-          "initializing '{}' with an expression of incompatible type '{}'",
-          *record_var_decl.type, *record_var_decl.init->type);
-    }
-    if (is_global && !record_var_decl.init->int_const_val) {
-      error_init_element_not_constant(*record_var_decl.init);
-    }
-  }
-
-  if (is_global) {
-    record_var_decl.is_global = true;
-  }
+  CheckInitializer_(*record_var_decl.type, *record_var_decl.init,
+                    record_var_decl.is_global);
 
   auto symbol = std::make_unique<SymbolEntry>(record_var_decl);
   env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());

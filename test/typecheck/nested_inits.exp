@@ -1,0 +1,47 @@
+TransUnit <invalid loc>
+  ExternDecl <1:1>
+    FuncDecl <1:5> main: int () definition
+      CompoundStmt <1:12>
+        DeclStmt <2:3>
+          RecordDecl <2:10> struct S definition
+            Field <3:9> x: int
+            Field <3:12> y: int
+        DeclStmt <5:3>
+          RecordDecl <5:10> struct T definition
+            Field <6:14> s: struct S
+            Field <7:9> z: int
+          RecordVarDecl <8:5> t: struct T
+            InitListExpr <8:9> struct T
+              InitListExpr <8:10> struct S
+                InitListExpr <8:11> int
+                  IntConstExpr <8:12> 1: int
+                IntConstExpr <8:16> 2: int
+              IntConstExpr <8:20> 3: int
+        DeclStmt <9:3>
+          ArrDecl <9:7> a: int[1][1]
+            InitListExpr <9:17> int[1][1]
+              InitListExpr <9:18> int[1]
+                IntConstExpr <9:19> 1: int
+        DeclStmt <10:3>
+          ArrDecl <10:12> as: struct S[2]
+            InitListExpr <10:20> struct S[2]
+              InitListExpr <10:21> struct S
+                IntConstExpr <10:22> 1: int
+                IntConstExpr <10:25> 2: int
+              InitListExpr <10:29> struct S
+                IntConstExpr <10:30> 3: int
+                IntConstExpr <10:33> 4: int
+        DeclStmt <11:3>
+          RecordDecl <11:8> union (unnamed) definition
+            Field <12:9> x: int
+            Field <13:10> p: int*
+          ArrDecl <14:5> au: union (unnamed)[2]
+            InitListExpr <14:13> union (unnamed)[2]
+              InitListExpr <14:14> union (unnamed)
+                IntConstExpr <14:15> 1: int
+                IntConstExpr <14:18> 2: int
+              InitListExpr <14:22> union (unnamed)
+                IntConstExpr <14:23> 3: int
+                IntConstExpr <14:26> 4: int
+        ReturnStmt <15:3>
+          IntConstExpr <15:10> 0: int

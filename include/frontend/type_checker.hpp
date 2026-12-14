@@ -87,6 +87,9 @@ class TypeChecker : public ModifyingVisitor {
   /// definitions in the current scope.
   std::unique_ptr<Type> ResolveType_(const Type&);
 
+  void CheckInitializer_(const Type& object_type, ExprNode& init,
+                         bool is_global = false);
+
   template <typename... Args>
   [[noreturn]] void ErrorAt_(const Location& loc,
                              fmt::format_string<Args...> fmt,
