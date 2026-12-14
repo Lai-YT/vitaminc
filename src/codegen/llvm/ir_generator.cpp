@@ -488,7 +488,7 @@ void LLVMIRGenerator::Visit(const IfStmtNode& if_stmt) {
                       : nullptr;
   auto* end_bb = llvm::BasicBlock::Create(context_, "if_end", func);
 
-  auto* zero = llvm::ConstantInt::get(predicate_val->getType(), 0, true);
+  auto* zero = llvm::Constant::getNullValue(predicate_val->getType());
   auto* predicate = builder_.CreateICmpNE(predicate_val, zero);
   builder_.CreateCondBr(predicate, then_bb,
                         if_stmt.or_else != nullptr ? else_bb : end_bb);
@@ -522,7 +522,9 @@ void LLVMIRGenerator::Visit(const WhileStmtNode& while_stmt) {
     builder_.CreateBr(pred_bb);
     builder_.SetInsertPoint(pred_bb);
     while_stmt.predicate->Accept(*this);
-    auto* predicate = val_recorder.ValOfPrevExpr();
+    auto* predicate_val = val_recorder.ValOfPrevExpr();
+    auto* zero = llvm::Constant::getNullValue(predicate_val->getType());
+    auto* predicate = builder_.CreateICmpNE(predicate_val, zero);
     builder_.CreateCondBr(predicate, body_bb, end_bb);
   }
 
@@ -539,7 +541,9 @@ void LLVMIRGenerator::Visit(const WhileStmtNode& while_stmt) {
   if (while_stmt.is_do_while) {
     builder_.SetInsertPoint(pred_bb);
     while_stmt.predicate->Accept(*this);
-    auto* predicate = val_recorder.ValOfPrevExpr();
+    auto* predicate_val = val_recorder.ValOfPrevExpr();
+    auto* zero = llvm::Constant::getNullValue(predicate_val->getType());
+    auto* predicate = builder_.CreateICmpNE(predicate_val, zero);
     builder_.CreateCondBr(predicate, body_bb, end_bb);
   }
   builder_.SetInsertPoint(end_bb);
@@ -557,7 +561,9 @@ void LLVMIRGenerator::Visit(const ForStmtNode& for_stmt) {
   builder_.SetInsertPoint(pred_bb);
   for_stmt.predicate->Accept(*this);
   if (!dynamic_cast<NullExprNode*>((for_stmt.predicate).get())) {
-    auto* predicate = val_recorder.ValOfPrevExpr();
+    auto* predicate_val = val_recorder.ValOfPrevExpr();
+    auto* zero = llvm::Constant::getNullValue(predicate_val->getType());
+    auto* predicate = builder_.CreateICmpNE(predicate_val, zero);
     builder_.CreateCondBr(predicate, body_bb, end_bb);
   }
 
@@ -746,7 +752,7 @@ void LLVMIRGenerator::Visit(const CondExprNode& cond_expr) {
   auto* third_bb = llvm::BasicBlock::Create(context_, "cond_third", func);
   auto* end_bb = llvm::BasicBlock::Create(context_, "cond_end", func);
 
-  auto* zero = llvm::ConstantInt::get(predicate_val->getType(), 0, true);
+  auto* zero = llvm::Constant::getNullValue(predicate_val->getType());
   auto* predicate = builder_.CreateICmpNE(predicate_val, zero);
   builder_.CreateCondBr(predicate, second_bb, third_bb);
 
@@ -888,8 +894,9 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
     } break;
     case UnaryOperator::kNot: {
       auto* operand = val_recorder.ValOfPrevExpr();
-      auto* zero = llvm::ConstantInt::get(operand->getType(), 0, true);
-      auto* res = builder_.CreateICmpEQ(operand, zero);
+      auto* zero = llvm::Constant::getNullValue(operand->getType());
+      auto* cmp = builder_.CreateICmpEQ(operand, zero);
+      auto* res = builder_.CreateZExt(cmp, builder_.getInt32Ty());
       val_recorder.Record(res);
     } break;
     case UnaryOperator::kBitComp: {
@@ -969,17 +976,18 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
       auto* end_bb = llvm::BasicBlock::Create(context_, "logic_end", func);
       bin_expr.lhs->Accept(*this);
       auto* lhs_val = val_recorder.ValOfPrevExpr();
-      auto* zero = llvm::ConstantInt::get(lhs_val->getType(), 0, true);
+      auto* lhs_zero = llvm::Constant::getNullValue(lhs_val->getType());
       auto* lhs_res =
           builder_.CreateCmp(bin_expr.op == BinaryOperator::kLand
                                  ? llvm::CmpInst::Predicate::ICMP_NE
                                  : llvm::CmpInst::Predicate::ICMP_EQ,
-                             lhs_val, zero);
+                             lhs_val, lhs_zero);
       builder_.CreateCondBr(lhs_res, rhs_bb, short_circuit_bb);
       builder_.SetInsertPoint(rhs_bb);
       bin_expr.rhs->Accept(*this);
       auto* rhs_val = val_recorder.ValOfPrevExpr();
-      auto* rhs_res = builder_.CreateICmpNE(rhs_val, zero);
+      auto* rhs_zero = llvm::Constant::getNullValue(rhs_val->getType());
+      auto* rhs_res = builder_.CreateICmpNE(rhs_val, rhs_zero);
       builder_.CreateBr(end_bb);
       builder_.SetInsertPoint(short_circuit_bb);
       auto* false_val = llvm::ConstantInt::getFalse(context_);

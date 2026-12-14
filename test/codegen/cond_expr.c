@@ -5,5 +5,9 @@ int main() {
   __builtin_print(i);
   j = (3 == 3 ? j + 1 : j - 1);
   __builtin_print(j);
+  int* p = &i;
+  __builtin_print(p ? 1 : 0);
+  p = &j;
+  __builtin_print(p ? 1 : 0);
   return 0;
 }

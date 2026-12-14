@@ -603,26 +603,43 @@ void TypeChecker::Visit(ArrSubExprNode& arr_sub_expr) {
 }
 
 void TypeChecker::Visit(CondExprNode& cond_expr) {
-  // TODO: support operand pointer types
   cond_expr.predicate->Accept(*this);
   cond_expr.then->Accept(*this);
   cond_expr.or_else->Accept(*this);
-  if (!cond_expr.then->type->IsEqual(*cond_expr.or_else->type)) {
+  auto& pred = cond_expr.predicate;
+  auto& then = cond_expr.then;
+  auto& or_else = cond_expr.or_else;
+  // 6.5.15
+  // The first operand shall have scalar type.
+  // One of the following shall hold for the second and third operands:
+  // * both operands have arithmetic type;
+  // * both operands have the same structure or union type;
+  // * both operands have void type;
+  // * both operands are pointers to qualified or unqualified versions of
+  //   compatible types;
+  // * one operand is a pointer and the other is a null pointer constant; or
+  // * one operand is a pointer to an object or incomplete type and the other is
+  //   a pointer to a qualified or unqualified version of void.
+  if (!pred->type->IsScalar()) {
+    ErrorTypeAt_(pred->loc, "used type '{}' where scalar type is required",
+                 *pred->type);
+  }
+  if (!(then->type->IsArithmetic() && or_else->type->IsArithmetic()) &&
+      !then->type->IsEqual(*or_else->type)) {
     ErrorTypeAt_(cond_expr.loc, "incompatible operand types ('{}' and '{}')",
-                 *cond_expr.then->type, *cond_expr.or_else->type);
+                 *then->type, *or_else->type);
   }
   // If both the second and third operands have arithmetic type, the result
   // type that would be determined by the usual arithmetic conversions, were
   // they applied to those two operands, is the type of the result. If both
   // the operands have structure or union type, the result has that type. If
   // both operands have void type, the result has void type.
-  cond_expr.type = cond_expr.then->type->Clone();
+  cond_expr.type = then->type->Clone();
 
-  if (cond_expr.type->Is<Int32Type>() && cond_expr.predicate->int_const_val &&
-      cond_expr.then->int_const_val && cond_expr.or_else->int_const_val) {
-    cond_expr.int_const_val = *cond_expr.predicate->int_const_val
-                                  ? *cond_expr.then->int_const_val
-                                  : *cond_expr.or_else->int_const_val;
+  if (cond_expr.type->Is<Int32Type>() && pred->int_const_val &&
+      then->int_const_val && or_else->int_const_val) {
+    cond_expr.int_const_val =
+        *pred->int_const_val ? *then->int_const_val : *or_else->int_const_val;
   }
 }
 

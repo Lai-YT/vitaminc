@@ -1,0 +1,2 @@
+cond_pred_not_scalar.c:5:3: error:   s ? 1 : 0;
+                                     ^ used type 'struct S' where scalar type is required
