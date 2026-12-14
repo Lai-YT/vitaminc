@@ -51,6 +51,8 @@ llvm::Function* LLVMIRBuilderHelper::CurrFunc() {
   return builder_.GetInsertBlock()->getParent();
 }
 
+// FIXME: Unnamed struct/union are alreadys recognized as the same because of
+// the name-based lookup.
 llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
   if (type.Is<Int32Type, EnumType>()) {
     return builder_.getInt32Ty();
@@ -61,7 +63,8 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
                                 arr_type->len());
   } else if (const auto* struct_type = type.As<StructType>()) {
     // A prefix is needed to distinguish struct and union with the same name.
-    const auto name = "struct_" + struct_type->id();
+    const auto name =
+        "struct." + (struct_type->id().empty() ? "anon" : struct_type->id());
     if (auto* struct_type =
             llvm::StructType::getTypeByName(builder_.getContext(), name)) {
       // Names should be unique; not checking field types.
@@ -76,7 +79,8 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
                                     /*isPacked=*/true);
   } else if (const auto* union_type = type.As<UnionType>()) {
     // A prefix is needed to distinguish struct and union with the same name.
-    const auto name = "union_" + union_type->id();
+    const auto name =
+        "union." + (union_type->id().empty() ? "anon" : union_type->id());
     if (auto* struct_type =
             llvm::StructType::getTypeByName(builder_.getContext(), name)) {
       // Names should be unique; not checking field types.
