@@ -90,6 +90,16 @@ class LLVMIRGenerator : public NonModifyingVisitor {
   llvm::Value* GenerateLValueAddress_(const ExprNode&);
 
   llvm::Constant* GenerateGlobalInitValue_(const ExprNode&, const Type&);
+
+  /// @brief Generates initializers recursively.
+  /// @param addr If is `nullptr`, the initializer is for a global variable.
+  /// Otherwise the initializer is for a local variable and stores are emitted
+  /// to the corresponding addresses.
+  ///
+  /// @return The constant initializer for a global variable or `nullptr` for a
+  /// local variable.
+  llvm::Constant* GenerateInitializers_(const Type& type, ExprNode& init,
+                                        llvm::Value* addr);
 };
 
 #endif  // LLVM_IR_GENERATOR_HPP_

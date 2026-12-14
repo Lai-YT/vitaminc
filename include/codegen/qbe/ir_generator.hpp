@@ -130,6 +130,23 @@ class QbeIrGenerator : public NonModifyingVisitor {
 
   /// @brief Copy the bytes of `expr`'s type from its address to `dst_addr_num`.
   void Memcpy_(int dst_addr_num, const ExprNode& expr);
+
+  /// @brief Generates initializers recursively for a local variable.
+  /// @param base_addr Base address of the variable.
+  /// @param offset Offset of the current subobject from the base address.
+  void GenerateLocalInitializers_(const Type& type, ExprNode& init,
+                                  int base_addr, std::size_t offset);
+  /// @brief Generates initializers recursively for a global variable.
+  /// @param offset Offset of the next position in the global data, updated
+  /// during generation.
+  void GenerateGlobalInitializers_(const Type& type, ExprNode& init,
+                                   std::size_t& offset);
+
+  /// @brief Emits zero-initialized storage for a global variable.
+  /// @param size Size of the storage to zero-initialize.
+  /// @param offset Offset of the next position in the global data, updated
+  /// during emission.
+  void WriteGlobalZero_(std::size_t size, std::size_t& offset);
 };
 
 #endif  // QBE_IR_GENERATOR_HPP_

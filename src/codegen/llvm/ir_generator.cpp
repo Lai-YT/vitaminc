@@ -158,24 +158,181 @@ void LLVMIRGenerator::Visit(const DeclStmtNode& decl_stmt) {
   }
 }
 
+llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
+                                                       ExprNode& init,
+                                                       llvm::Value* addr) {
+  const bool is_global = !addr;
+  auto* llvm_type = builder_helper_.GetOrCreateLLVMType(type);
+
+  if (const auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
+    const auto& inits = init_list->inits;
+
+    if (const auto* arr_type = type.As<ArrType>()) {
+      auto* elem_type =
+          builder_helper_.GetOrCreateLLVMType(arr_type->element_type());
+
+      // For global initialization.
+      auto elems = std::vector<llvm::Constant*>{};
+
+      for (auto i = std::size_t{0}; i < inits.size() && i < arr_type->len();
+           ++i) {
+        llvm::Value* elem_addr = nullptr;
+        if (!is_global) {
+          elem_addr =
+              builder_.CreateConstInBoundsGEP2_32(llvm_type, addr, 0, i);
+        }
+        auto* elem = GenerateInitializers_(arr_type->element_type(),
+                                           *inits.at(i), elem_addr);
+        if (is_global) {
+          assert(elem);
+          elems.push_back(elem);
+        }
+      }
+      // Fill omitted elements with zero.
+      auto* zero = llvm::Constant::getNullValue(elem_type);
+      for (auto i = inits.size(); i < arr_type->len(); ++i) {
+        // A global array is always initialized to 0,
+        // but a local array remains uninitialized if no values are provided.
+        if (is_global) {
+          elems.push_back(zero);
+        } else if (!inits.empty()) {
+          auto* elem_addr =
+              builder_.CreateConstInBoundsGEP2_32(llvm_type, addr, 0, i);
+          builder_.CreateStore(zero, elem_addr);
+        }
+      }
+
+      if (is_global) {
+        // The type is derived from the init values in case there are unions
+        // with temporary storage type.
+        auto* llvm_arr_type =
+            llvm::ArrayType::get(elems.front()->getType(), arr_type->len());
+        return llvm::ConstantArray::get(llvm_arr_type, elems);
+      }
+      return nullptr;
+    }
+
+    if (const auto* record_type = type.As<RecordType>()) {
+      const auto& fields = record_type->fields();
+
+      if (record_type->Is<UnionType>()) {
+        // A union initializes only its first member.
+        const auto& field = fields.front();
+        auto* field_type = builder_helper_.GetOrCreateLLVMType(*field->type);
+
+        if (is_global) {
+          auto* init_val = llvm::Constant::getNullValue(field_type);
+          if (!inits.empty()) {
+            init_val = GenerateGlobalInitValue_(*inits.front(), *field->type);
+          }
+
+          // LLVM requires a global initializer to have exactly the same type
+          // as the global variable. Since the union's canonical LLVM type may
+          // differ from the initialized member's type, construct a temporary
+          // storage type matching the union's total size.
+          //
+          // The trailing byte array accounts for the remaining storage. Its
+          // contents are undefined because they are not initialized by the
+          // selected union member.
+          const auto padding_size = record_type->size() - field->type->size();
+          auto* padding_type =
+              llvm::ArrayType::get(builder_.getInt8Ty(), padding_size);
+          auto* padding = llvm::UndefValue::get(padding_type);
+
+          auto* union_type =
+              llvm::StructType::get(context_, {field_type, padding_type});
+
+          return llvm::ConstantStruct::get(union_type, {init_val, padding});
+        }
+
+        if (!inits.empty()) {
+          auto* field_addr = builder_.CreateStructGEP(
+              llvm_type, addr, record_type->MemberIndex(field->id));
+          GenerateInitializers_(*field->type, *inits.front(), field_addr);
+        }
+
+        return nullptr;
+      }
+
+      // Is struct.
+      if (is_global) {
+        auto init_vals = std::vector<llvm::Constant*>{};
+        auto init_val_types = std::vector<llvm::Type*>{};
+        for (auto i = std::size_t{0}; i < record_type->SlotCount(); ++i) {
+          const auto& field = record_type->fields().at(i);
+          if (i < inits.size()) {
+            const auto& init = inits.at(i);
+            auto* init_val =
+                GenerateInitializers_(*field->type, *init, nullptr);
+            init_vals.push_back(init_val);
+            init_val_types.push_back(init_val->getType());
+          } else {
+            auto* field_type =
+                builder_helper_.GetOrCreateLLVMType(*field->type);
+            auto* init_val = llvm::Constant::getNullValue(field_type);
+            init_vals.push_back(init_val);
+            init_val_types.push_back(init_val->getType());
+          }
+        }
+        // Derive the struct type from the initializer types to accommodate
+        // unions whose initializer types use temporary storage types.
+        return llvm::ConstantStruct::get(
+            llvm::StructType::get(context_, init_val_types), init_vals);
+      }
+      // Only initialize members within the record's slot count.
+      for (auto i = std::size_t{0};
+           i < record_type->SlotCount() && i < inits.size(); ++i) {
+        const auto& init = inits.at(i);
+        const auto& field = fields.at(i);
+
+        auto* field_addr = builder_.CreateStructGEP(
+            llvm_type, addr, record_type->MemberIndex(field->id));
+
+        GenerateInitializers_(*field->type, *init, field_addr);
+      }
+      return nullptr;
+    }
+
+    // Support brace-enclosed initialization of a scalar, e.g. int x = {1}.
+    assert(init_list->inits.size() == 1);
+    return GenerateInitializers_(type, *init_list->inits.front(), addr);
+  }
+
+  if (type.Is<RecordType>()) {
+    assert(!is_global);
+    // Is initialized as a copy of another record.
+    // C structs are trivially copyable through memcpy.
+    auto* init_val = GenerateLValueAddress_(init);
+    // TODO: alignment
+    builder_.CreateMemCpy(addr, llvm::MaybeAlign{}, init_val,
+                          llvm::MaybeAlign{}, type.size());
+  } else {
+    // Scalar initialization.
+    init.Accept(*this);
+    auto* val = val_recorder.ValOfPrevExpr();
+
+    if (is_global) {
+      auto* const_val = llvm::dyn_cast<llvm::Constant>(val);
+      assert(const_val);
+      return const_val;
+    }
+
+    builder_.CreateStore(val, addr);
+  }
+  return nullptr;
+}
+
 void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
   auto* var_type = builder_helper_.GetOrCreateLLVMType(*(decl.type));
   if (decl.is_global) {
-    auto* global = module_.getOrInsertGlobal(decl.id, var_type);
-    auto* global_var = llvm::dyn_cast<llvm::GlobalVariable>(global);
     llvm::Constant* const_val = nullptr;
     if (decl.init) {
-      const auto* init = decl.init.get();
-      if (const auto* init_list = dynamic_cast<const InitListExprNode*>(init)) {
-        init = init_list->inits.front().get();
-      }
-      init->Accept(*this);
-      auto* val = val_recorder.ValOfPrevExpr();
-      const_val = llvm::dyn_cast<llvm::Constant>(val);
-      assert(const_val);
+      const_val = GenerateInitializers_(*decl.type, *decl.init, nullptr);
     } else {
       const_val = llvm::Constant::getNullValue(var_type);
     }
+    auto* global_var = llvm::dyn_cast<llvm::GlobalVariable>(
+        module_.getOrInsertGlobal(decl.id, var_type));
     global_var->setInitializer(const_val);
     decl_to_val[&decl] = global_var;
   } else {
@@ -195,53 +352,20 @@ void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
 
 void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
   auto* type = builder_helper_.GetOrCreateLLVMType(*(arr_decl.type));
+  assert(arr_decl.init);
   if (arr_decl.is_global) {
-    auto* global_arr = module_.getOrInsertGlobal(arr_decl.id, type);
+    auto* init =
+        GenerateInitializers_(*(arr_decl.type), *arr_decl.init, nullptr);
+    // The type is derived from the initializer in case there are unions
+    // with temporary storage type.
+    auto* global_arr = llvm::dyn_cast<llvm::GlobalVariable>(
+        module_.getOrInsertGlobal(arr_decl.id, init->getType()));
+    global_arr->setInitializer(init);
     decl_to_val[&arr_decl] = global_arr;
   } else {
     auto* addr = builder_.CreateAlloca(type);
+    (void)GenerateInitializers_(*(arr_decl.type), *arr_decl.init, addr);
     decl_to_val[&arr_decl] = addr;
-  }
-
-  // For global initialization.
-  std::vector<llvm::Constant*> arr_elems{};
-
-  auto* init_list = dynamic_cast<InitListExprNode*>(arr_decl.init.get());
-  assert(init_list);
-  for (auto [i, init] : llvm::enumerate(init_list->inits)) {
-    init->Accept(*this);
-    auto* init_val = val_recorder.ValOfPrevExpr();
-    if (arr_decl.is_global) {
-      auto* const_val = llvm::dyn_cast<llvm::Constant>(init_val);
-      arr_elems.push_back(const_val);
-    } else {
-      auto* res_addr = builder_.CreateConstInBoundsGEP2_32(
-          type, decl_to_val.at(&arr_decl), 0, i);
-      builder_.CreateStore(init_val, res_addr);
-    }
-  }
-
-  const auto* arr_type = arr_decl.type->As<ArrType>();
-  assert(arr_type);
-  auto* zero = llvm::Constant::getNullValue(
-      builder_helper_.GetOrCreateLLVMType(arr_type->element_type()));
-  for (auto i = init_list->inits.size(); i < arr_type->len(); ++i) {
-    // A global array is always initialized to 0,
-    // but a local array remains uninitialized if no values are provided.
-    if (arr_decl.is_global) {
-      arr_elems.push_back(zero);
-    } else if (!init_list->inits.empty()) {
-      auto* res_addr = builder_.CreateConstInBoundsGEP2_32(
-          type, decl_to_val.at(&arr_decl), 0, i);
-      builder_.CreateStore(zero, res_addr);
-    }
-  }
-
-  if (arr_decl.is_global) {
-    auto* arr_type = llvm::dyn_cast<llvm::ArrayType>(type);
-    auto* arr_init = llvm::ConstantArray::get(arr_type, arr_elems);
-    auto* global_arr = module_.getGlobalVariable(arr_decl.id);
-    global_arr->setInitializer(arr_init);
   }
 }
 
@@ -263,113 +387,23 @@ llvm::Constant* LLVMIRGenerator::GenerateGlobalInitValue_(
 }
 
 void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
-  const auto* record_type = record_var_decl.type->As<RecordType>();
-  assert(record_type);
-
-  auto* type = builder_helper_.GetOrCreateLLVMType(*(record_type));
-
+  auto* type = builder_helper_.GetOrCreateLLVMType(*record_var_decl.type);
+  assert(record_var_decl.init);
   if (record_var_decl.is_global) {
-    const auto* init_list =
-        dynamic_cast<InitListExprNode*>(record_var_decl.init.get());
-    assert(init_list);
-    const auto& inits = init_list->inits;
-
-    llvm::Constant* initializer = nullptr;
-    llvm::Type* initializer_type = type;
-
-    if (record_type->Is<UnionType>()) {
-      // A union initializes only the first member.
-      const auto* field = record_type->fields().front().get();
-      auto* field_type = builder_helper_.GetOrCreateLLVMType(*field->type);
-
-      auto* init_val = llvm::Constant::getNullValue(field_type);
-      if (!inits.empty()) {
-        init_val = GenerateGlobalInitValue_(*inits.front(), *field->type);
-      }
-
-      // LLVM requires a global initializer to have exactly the same type
-      // as the global variable. Since the union's canonical LLVM type may
-      // differ from the initialized member's type, construct a temporary
-      // storage type matching the union's total size.
-      //
-      // The trailing byte array accounts for the remaining storage. Its
-      // contents are undefined because they are not initialized by the
-      // selected union member.
-      const auto padding_size = record_type->size() - field->type->size();
-      auto* padding_type =
-          llvm::ArrayType::get(builder_.getInt8Ty(), padding_size);
-      auto* padding = llvm::UndefValue::get(padding_type);
-
-      auto* union_initializer_type =
-          llvm::StructType::get(context_, {field_type, padding_type});
-      initializer = llvm::ConstantStruct::get(union_initializer_type,
-                                              {init_val, padding});
-      initializer_type = union_initializer_type;
-    } else {
-      std::vector<llvm::Constant*> init_values(record_type->SlotCount(),
-                                               nullptr);
-      for (auto i = std::size_t{0};
-           i < record_type->SlotCount() && i < inits.size(); ++i) {
-        const auto& init = inits.at(i);
-        const auto* field = record_type->fields().at(i).get();
-        init_values.at(i) = GenerateGlobalInitValue_(*init, *field->type);
-      }
-      for (auto i = inits.size(); i < init_values.size(); ++i) {
-        const auto* field = record_type->fields().at(i).get();
-        auto* field_type = builder_helper_.GetOrCreateLLVMType(*field->type);
-        init_values.at(i) = llvm::Constant::getNullValue(field_type);
-      }
-      initializer = llvm::ConstantStruct::get(
-          llvm::dyn_cast<llvm::StructType>(type), init_values);
-    }
-    auto* global = new llvm::GlobalVariable(module_, initializer_type,
-                                            /*isConstant=*/false,
-                                            llvm::GlobalValue::ExternalLinkage,
-                                            initializer, record_var_decl.id);
+    auto* initializer = GenerateInitializers_(*record_var_decl.type,
+                                              *record_var_decl.init, nullptr);
+    // The type is derived from the initializer in case there are unions
+    // with temporary storage type.
+    auto* global = llvm::dyn_cast<llvm::GlobalVariable>(
+        module_.getOrInsertGlobal(record_var_decl.id, initializer->getType()));
+    global->setInitializer(initializer);
     decl_to_val[&record_var_decl] = global;
-    return;
+  } else {
+    auto* addr = builder_.CreateAlloca(type);
+    (void)GenerateInitializers_(*record_var_decl.type, *record_var_decl.init,
+                                addr);
+    decl_to_val[&record_var_decl] = addr;
   }
-
-  auto* base_addr = builder_.CreateAlloca(type);
-  decl_to_val[&record_var_decl] = base_addr;
-
-  if (const auto* init_list =
-          dynamic_cast<InitListExprNode*>(record_var_decl.init.get())) {
-    const auto& inits = init_list->inits;
-    if (record_type->Is<UnionType>()) {
-      if (!inits.empty()) {
-        const auto& init = inits.front();
-
-        init->Accept(*this);
-        auto* init_val = val_recorder.ValOfPrevExpr();
-
-        auto* res_addr = builder_.CreateStructGEP(
-            type, base_addr,
-            record_type->MemberIndex(record_type->fields().front()->id));
-        builder_.CreateStore(init_val, res_addr);
-      }
-      return;
-    }
-    // Only initialize members within the record's slot count.
-    for (auto i = std::size_t{0};
-         i < record_type->SlotCount() && i < inits.size(); ++i) {
-      const auto& init = inits.at(i);
-
-      init->Accept(*this);
-      auto* init_val = val_recorder.ValOfPrevExpr();
-
-      auto* res_addr = builder_.CreateStructGEP(type, base_addr, i);
-      builder_.CreateStore(init_val, res_addr);
-    }
-    return;
-  }
-
-  // Is initialized as a copy of another record.
-  // C structs are trivially copyable through memcpy.
-  auto* init_val = GenerateLValueAddress_(*record_var_decl.init);
-  // TODO: alignment
-  builder_.CreateMemCpy(base_addr, llvm::MaybeAlign{}, init_val,
-                        llvm::MaybeAlign{}, record_var_decl.type->size());
 }
 
 void LLVMIRGenerator::Visit(const FuncDeclNode& func_decl) {

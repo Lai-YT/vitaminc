@@ -255,106 +255,243 @@ void QbeIrGenerator::Visit(const DeclStmtNode& decl_stmt) {
   }
 }
 
+void QbeIrGenerator::WriteGlobalZero_(std::size_t size, std::size_t& offset) {
+  if (size == 0) {
+    return;
+  }
+
+  Write_("z {}", size);
+  Write_(", ");
+  offset += size;
+}
+
+void QbeIrGenerator::GenerateGlobalInitializers_(const Type& type,
+                                                 ExprNode& init,
+                                                 std::size_t& offset) {
+  if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
+    if (const auto* arr_type = type.As<ArrType>()) {
+      const auto& inits = init_list->inits;
+      const auto elem_size = arr_type->element_type().size();
+
+      for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
+        if (i < inits.size()) {
+          GenerateGlobalInitializers_(arr_type->element_type(), *inits.at(i),
+                                      offset);
+        } else {
+          WriteGlobalZero_(elem_size, offset);
+        }
+      }
+
+      return;
+    }
+
+    if (const auto* record_type = type.As<RecordType>()) {
+      const auto& inits = init_list->inits;
+      const auto& fields = record_type->fields();
+      assert(!fields.empty());
+
+      if (record_type->Is<UnionType>()) {
+        // A union initializes only its first member.
+        const auto& field = fields.front();
+
+        if (!inits.empty()) {
+          GenerateGlobalInitializers_(*field->type, *inits.front(), offset);
+        } else {
+          WriteGlobalZero_(field->type->size(), offset);
+        }
+
+        // Fill the remaining union storage.
+        WriteGlobalZero_(record_type->size() - offset, offset);
+        return;
+      }
+
+      // Struct initialization.
+      for (auto i = std::size_t{0}; i < record_type->SlotCount(); ++i) {
+        const auto& field = fields.at(i);
+        if (i < inits.size()) {
+          GenerateGlobalInitializers_(*field->type, *inits.at(i), offset);
+        } else {
+          WriteGlobalZero_(field->type->size(), offset);
+        }
+      }
+
+      return;
+    }
+
+    // Support brace-enclosed scalar initialization, e.g. int x = {1}.
+    assert(init_list->inits.size() == 1);
+    GenerateGlobalInitializers_(type, *init_list->inits.front(), offset);
+    return;
+  }
+
+  // Scalar initialization.
+  Write_("{}", FormatQBEConstant(init));
+  Write_(", ");
+  offset += type.size();
+}
+
+void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
+                                                ExprNode& init, int base_addr,
+                                                std::size_t offset) {
+  auto get_addr = [&](std::size_t offset) {
+    if (offset == 0) {
+      return base_addr;
+    }
+
+    const int addr = ctx_->NextLocalNum();
+    WriteInstr_("{} =l add {}, {}", FuncScopeTemp{addr},
+                FuncScopeTemp{base_addr}, offset);
+    return addr;
+  };
+
+  if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
+    if (const auto* arr_type = type.As<ArrType>()) {
+      const auto& inits = init_list->inits;
+
+      // 6.7.9 Initialization
+      // 10. If an object that has automatic storage duration is not initialized
+      // explicitly, its value is indeterminate.
+      if (inits.empty()) {
+        return;
+      }
+
+      for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
+        const auto elem_offset = offset + i * arr_type->element_type().size();
+
+        if (i < inits.size()) {
+          GenerateLocalInitializers_(arr_type->element_type(), *inits.at(i),
+                                     base_addr, elem_offset);
+        } else {
+          // Zero-initialize omitted elements.
+          const int elem_addr = get_addr(elem_offset);
+          WriteInstr_("storew 0, {}", FuncScopeTemp{elem_addr});
+        }
+      }
+
+      return;
+    }
+
+    if (const auto* record_type = type.As<RecordType>()) {
+      const auto& inits = init_list->inits;
+      const auto& fields = record_type->fields();
+
+      if (inits.empty()) {
+        return;
+      }
+
+      if (record_type->Is<UnionType>()) {
+        // A union initializes only its first member.
+        assert(!fields.empty());
+
+        if (!inits.empty()) {
+          GenerateLocalInitializers_(*fields.front()->type, *inits.front(),
+                                     base_addr,
+                                     offset + record_type->OffsetOf(0));
+        }
+
+        return;
+      }
+
+      // Struct initialization.
+      for (auto i = std::size_t{0}; i < record_type->SlotCount(); ++i) {
+        const auto& field = fields.at(i);
+        const auto field_offset = offset + record_type->OffsetOf(i);
+
+        if (i < inits.size()) {
+          GenerateLocalInitializers_(*field->type, *inits.at(i), base_addr,
+                                     field_offset);
+        } else {
+          // Zero-initialize omitted fields.
+          const int field_addr = get_addr(field_offset);
+          if (field->type->Is<PtrType, FuncType>()) {
+            WriteInstr_("storel 0, {}", FuncScopeTemp{field_addr});
+          } else {
+            WriteInstr_("storew 0, {}", FuncScopeTemp{field_addr});
+          }
+        }
+      }
+
+      return;
+    }
+
+    // Support brace-enclosed scalar initialization.
+    assert(init_list->inits.size() == 1);
+    GenerateLocalInitializers_(type, *init_list->inits.front(), base_addr,
+                               offset);
+    return;
+  }
+
+  const int dest_addr = get_addr(offset);
+
+  // Initialization by copying another record.
+  if (type.Is<RecordType>()) {
+    // C structs are trivially copyable through memcpy.
+    Memcpy_(dest_addr, init);
+  } else {
+    // Scalar initialization.
+    init.Accept(*this);
+    const int init_num = ctx_->TakePrevExprNum();
+
+    if (type.Is<PtrType, FuncType>()) {
+      WriteInstr_("storel {}, {}", FuncScopeTemp{init_num},
+                  FuncScopeTemp{dest_addr});
+    } else {
+      WriteInstr_("storew {}, {}", FuncScopeTemp{init_num},
+                  FuncScopeTemp{dest_addr});
+    }
+  }
+}
+
 void QbeIrGenerator::Visit(const VarDeclNode& decl) {
   if (decl.is_global) {
-    // TODO: support different data types.
+    Write_("export data {} = align {} {{ ",
+           user_defined::GlobalPointer{decl.id}, decl.type->size());
+
     if (decl.init) {
-      const auto* init = decl.init.get();
-      if (const auto* init_list = dynamic_cast<const InitListExprNode*>(init)) {
-        init = init_list->inits.front().get();
-      }
-      Write_("export data {} = align {} {{ {} }}\n",
-             user_defined::GlobalPointer{decl.id}, decl.type->size(),
-             FormatQBEConstant(*init));
+      std::size_t offset = 0;
+
+      GenerateGlobalInitializers_(*decl.type, *decl.init, offset);
+      assert(offset <= decl.type->size());
+
+      WriteGlobalZero_(decl.type->size() - offset, offset);
     } else {
-      // `z` in QBE stands for allocating n bytes of memory space.
-      Write_("export data {0} = align {1} {{ z {1} }}\n",
-             user_defined::GlobalPointer{decl.id}, decl.type->size());
+      Write_("z {}", decl.type->size());
     }
+
+    Write_(" }}\n");
   } else {
-    int id_num = ctx_->NextLocalNum();
-    WriteInstr_("{0} =l alloc{1} {1}", FuncScopeTemp{id_num},
+    const int base_addr = ctx_->NextLocalNum();
+    WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr}, decl.type->size(),
                 decl.type->size());
     if (decl.init) {
-      const auto* init = decl.init.get();
-      if (const auto* init_list = dynamic_cast<const InitListExprNode*>(init)) {
-        init = init_list->inits.front().get();
-      }
-      init->Accept(*this);
-      int init_num = ctx_->TakePrevExprNum();
-      if (decl.init->type->Is<PtrType, FuncType>()) {
-        WriteInstr_("storel {}, {}", FuncScopeTemp{init_num},
-                    FuncScopeTemp{id_num});
-      } else {
-        WriteInstr_("storew {}, {}", FuncScopeTemp{init_num},
-                    FuncScopeTemp{id_num});
-      }
+      GenerateLocalInitializers_(*decl.type, *decl.init, base_addr, 0);
     }
-    // Set up the number of the id so we know were to load it back.
-    ctx_->SetNumOfDecl(decl, id_num);
+    ctx_->SetNumOfDecl(decl, base_addr);
   }
 }
 
 void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
   const auto* arr_type = arr_decl.type->As<ArrType>();
   assert(arr_type);
-  const auto* init_list = dynamic_cast<InitListExprNode*>(arr_decl.init.get());
-  assert(init_list);
-  const auto& inits = init_list->inits;
+  assert(arr_decl.init);
 
   if (arr_decl.is_global) {
     Write_("export data {} = align {} {{ ",
            user_defined::GlobalPointer{arr_decl.id},
            arr_type->element_type().size());
-    for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
-      if (i < inits.size()) {
-        const auto& arr_init = inits.at(i);
-        Write_("{}", FormatQBEConstant(*arr_init));
-      } else if (inits.empty()) {
-        Write_("z {}", arr_type->element_type().size());
-      } else {
-        Write_("w 0");
-      }
-      if (i != arr_type->len() - 1) {
-        Write_(", ");
-      }
-    }
+
+    std::size_t offset = 0;
+    GenerateGlobalInitializers_(*arr_decl.type, *arr_decl.init, offset);
+    assert(offset <= arr_decl.type->size());
+    WriteGlobalZero_(arr_decl.type->size() - offset, offset);
+
     Write_(" }}\n");
-    return;
-  }
-
-  int base_addr_num = ctx_->NextLocalNum();
-  auto element_size = arr_type->element_type().size();
-  WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr_num}, element_size,
-              arr_decl.type->size());
-  ctx_->SetNumOfDecl(arr_decl, base_addr_num);
-
-  // NOTE: Compiler will not set elements to 0 if `init_len` is 0.
-  // 6.7.9 Initialization
-  // 10. If an object that has automatic storage duration is not initialized
-  // explicitly, its value is indeterminate.
-  for (auto i = std::size_t{0}, e = arr_type->len(); i < e && !inits.empty();
-       ++i) {
-    if (i < inits.size()) {
-      inits.at(i)->Accept(*this);
-    }
-
-    const int offset = ctx_->NextLocalNum();
-    WriteInstr_("{} =l extsw {}", FuncScopeTemp{offset}, i * element_size);
-
-    // res_addr = base_addr + offset
-    const int res_addr_num = ctx_->NextLocalNum();
-    WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
-                FuncScopeTemp{base_addr_num}, FuncScopeTemp{offset});
-
-    if (i < inits.size()) {
-      int init_val_num = ctx_->TakePrevExprNum();
-      WriteInstr_("storew {}, {}", FuncScopeTemp{init_val_num},
-                  FuncScopeTemp{res_addr_num});
-    } else {
-      // set remaining elements as 0
-      WriteInstr_("storew 0, {}", FuncScopeTemp{res_addr_num});
-    }
+  } else {
+    const int base_addr = ctx_->NextLocalNum();
+    WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr},
+                arr_type->element_type().size(), arr_decl.type->size());
+    GenerateLocalInitializers_(*arr_decl.type, *arr_decl.init, base_addr, 0);
+    ctx_->SetNumOfDecl(arr_decl, base_addr);
   }
 }
 
@@ -376,80 +513,24 @@ void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   const auto* record_type = record_var_decl.type->As<RecordType>();
   assert(record_type);
   if (record_var_decl.is_global) {
-    const auto* init_list =
-        dynamic_cast<InitListExprNode*>(record_var_decl.init.get());
-    assert(init_list);
-    const auto& inits = init_list->inits;
-    // TODO: Constant expressions are assumed to be int.
-    std::vector<ExprNode*> init_values(record_type->SlotCount(), nullptr);
-    for (auto i = std::size_t{0};
-         i < record_type->SlotCount() && i < inits.size(); ++i) {
-      init_values.at(i) = inits.at(i).get();
-    }
-    // TODO: alignment
     Write_("export data {} = align 4 {{ ",
            user_defined::GlobalPointer{record_var_decl.id});
-    for (auto i = std::size_t{0}; i < record_type->SlotCount(); ++i) {
-      const auto* init_val = init_values.at(i);
-      if (init_val) {
-        Write_("{}", FormatQBEConstant(*init_val));
-      } else {
-        Write_("z {}", record_type->fields().at(i)->type->size());
-      }
-      if (i != record_type->SlotCount() - 1) {
-        Write_(", ");
-      }
-    }
+
+    std::size_t offset = 0;
+    GenerateGlobalInitializers_(*record_var_decl.type, *record_var_decl.init,
+                                offset);
+    assert(offset <= record_var_decl.type->size());
+    WriteGlobalZero_(record_var_decl.type->size() - offset, offset);
+
     Write_(" }}\n");
-    return;
+  } else {
+    const int base_addr = ctx_->NextLocalNum();
+    WriteInstr_("{} =l alloc4 {}", FuncScopeTemp{base_addr},
+                record_var_decl.type->size());
+    GenerateLocalInitializers_(*record_var_decl.type, *record_var_decl.init,
+                               base_addr, 0);
+    ctx_->SetNumOfDecl(record_var_decl, base_addr);
   }
-
-  const auto base_addr = ctx_->NextLocalNum();
-  // TODO: support different data types. We have `int` type for now.
-  WriteInstr_("{} =l alloc4 {}", FuncScopeTemp{base_addr},
-              record_var_decl.type->size());
-  ctx_->SetNumOfDecl(record_var_decl, base_addr);
-
-  if (const auto* init_list =
-          dynamic_cast<InitListExprNode*>(record_var_decl.init.get())) {
-    auto copy_to_offset = [&](int base_addr, std::size_t offset,
-                              const ExprNode& src) {
-      src.Accept(*this);
-      const auto src_num = ctx_->TakePrevExprNum();
-      // res_addr = base_addr + offset
-      const int res_addr_num = ctx_->NextLocalNum();
-      WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
-                  FuncScopeTemp{base_addr}, offset);
-      if (src.type->Is<RecordType>()) {
-        Memcpy_(res_addr_num, src);
-      } else if (src.type->Is<PtrType>()) {
-        WriteInstr_("storel {}, {}", FuncScopeTemp{src_num},
-                    FuncScopeTemp{res_addr_num});
-      } else {
-        WriteInstr_("storew {}, {}", FuncScopeTemp{src_num},
-                    FuncScopeTemp{res_addr_num});
-      }
-    };
-
-    const auto& inits = init_list->inits;
-    if (record_type->Is<UnionType>()) {
-      if (!inits.empty()) {
-        const auto& init = inits.front();
-        copy_to_offset(base_addr, record_type->OffsetOf(0), *init);
-      }
-      return;
-    }
-    // Only initialize members within the record's slot count.
-    for (auto i = std::size_t{0};
-         i < record_type->SlotCount() && i < inits.size(); ++i) {
-      const auto& init = inits.at(i);
-      copy_to_offset(base_addr, record_type->OffsetOf(i), *init);
-    }
-    return;
-  }
-
-  // C structs are trivially copyable through memcpy.
-  Memcpy_(base_addr, *record_var_decl.init);
 }
 
 void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
