@@ -500,6 +500,16 @@ struct IntConstExprNode : public ConstExprNode {
   std::int64_t val;
 };
 
+struct StrLiteralExprNode : public ExprNode {
+  StrLiteralExprNode(Location loc, std::string val)
+      : ExprNode{loc}, val{std::move(val)} {}
+
+  void Accept(NonModifyingVisitor&) const override;
+  void Accept(ModifyingVisitor&) override;
+
+  std::string val;
+};
+
 struct ArgExprNode : public ExprNode {
   ArgExprNode(Location loc, std::unique_ptr<ExprNode> arg)
       : ExprNode{loc}, arg{std::move(arg)} {}

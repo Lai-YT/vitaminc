@@ -26,7 +26,6 @@ class Type {
     return (!!As<T>() || ...);
   }
 
-  bool IsObject() const noexcept;
   // 6.2.5 The type char, the signed and unsigned integer types, and the
   // enumerated types are collectively called integer types.
   bool IsInteger() const noexcept;
@@ -38,6 +37,16 @@ class Type {
   // 6.2.5 Arithmetic types and pointer types are collectively called scalar
   // types.
   bool IsScalar() const noexcept;
+
+  // 6.2.5 Types are partitioned into object types (types that fully describe
+  // objects), function types (types that describe functions), and incomplete
+  // types (types that describe objects but lack information needed to determine
+  // their sizes).
+  bool IsObject() const noexcept;
+
+  virtual bool IsIncomplete() const noexcept {
+    return false;
+  }
 
   bool IsSigned() const noexcept;
   bool IsUnsigned() const noexcept;
@@ -149,7 +158,8 @@ class PtrType : public Type {
 class ArrType : public Type {
  public:
   /// @param element_type The type of a single element in the array.
-  explicit ArrType(std::unique_ptr<Type> element_type, std::size_t len)
+  /// @param len An array type is incomplete if its length is 0.
+  explicit ArrType(std::unique_ptr<Type> element_type, std::size_t len = 0)
       : element_type_{std::move(element_type)}, len_{len} {}
 
   const Type& element_type()  // NOLINT(readability-identifier-naming)
@@ -163,11 +173,16 @@ class ArrType : public Type {
   std::string ToString() const override;
   std::unique_ptr<Type> Clone() const override;
 
+  bool IsIncomplete() const noexcept override {
+    return len_ == 0;
+  }
   std::size_t len() const;  // NOLINT(readability-identifier-naming)
 
  private:
   std::unique_ptr<Type> element_type_;
   std::size_t len_;
+
+  bool ConvertibleHook_(const Type& that) const noexcept override;
 };
 
 class FuncType : public Type {
@@ -193,6 +208,11 @@ class FuncType : public Type {
 
   bool IsVariadic() const {
     return is_variadic_;
+  }
+
+  bool IsIncomplete() const noexcept override {
+    // Functions are function type.
+    return false;
   }
 
   bool IsEqual(const Type& that) const noexcept override;
@@ -267,6 +287,10 @@ class StructType : public RecordType {
   std::size_t OffsetOf(std::size_t index) const override;
   std::size_t SlotCount() const noexcept override;
 
+  bool IsIncomplete() const noexcept override {
+    return fields_.empty();
+  }
+
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
@@ -294,6 +318,10 @@ class UnionType : public RecordType {
   std::size_t OffsetOf(const std::string& id) const override;
   std::size_t OffsetOf(std::size_t index) const override;
   std::size_t SlotCount() const noexcept override;
+
+  bool IsIncomplete() const noexcept override {
+    return fields_.empty();
+  }
 
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;

@@ -25,6 +25,34 @@ Lexer::Lexer(std::string filename, std::string content)
   }
 }
 
+namespace {
+
+char EscapeChar(char c) {
+  switch (c) {
+    case 'a':
+      return '\a';
+    case 'b':
+      return '\b';
+    case 'f':
+      return '\f';
+    case 'n':
+      return '\n';
+    case 'r':
+      return '\r';
+    case 't':
+      return '\t';
+    case 'v':
+      return '\v';
+    // For octal escape sequence, only support the null character.
+    case '0':
+      return 0;
+    default:
+      return c;
+  }
+}
+
+}  // namespace
+
 Token Lexer::NextToken() {
   SkipWhitespaceAndComments_();
 
@@ -105,6 +133,61 @@ Token Lexer::NextToken() {
     return tok;
   }
 
+  // String literal.
+  if (content_[cursor_] == '"') {
+    auto len = 0;
+    ++len;  // skip opening '"'
+
+    auto str = std::string{};
+    while (cursor_ + len < content_.size() && content_[cursor_ + len] != '"' &&
+           content_[cursor_ + len] != '\n') {
+      if (content_[cursor_ + len] == '\\') {
+        ++len;
+        str += EscapeChar(content_[cursor_ + len]);
+      } else {
+        str += content_[cursor_ + len];
+      }
+      ++len;
+    }
+
+    if (cursor_ + len >= content_.size() || content_[cursor_ + len] == '\n') {
+      ErrorAt(filename_, content_, loc_, "unterminated string literal");
+    }
+    ++len;  // skip closing '"'
+
+    auto tok = MakeToken_(TokenKind::kString, len, std::move(str));
+    Advance_(len);
+    return tok;
+  }
+
+  // Character literal.
+  if (content_[cursor_] == '\'') {
+    auto len = 0;
+    ++len;  // skip opening '''
+
+    if (content_[cursor_ + len] == '\n') {
+      ErrorAt(filename_, content_, loc_, "unterminated character literal");
+    }
+
+    char c = 0;
+    if (content_[cursor_ + len] == '\\') {
+      ++len;
+      c = EscapeChar(content_[cursor_ + len]);
+    } else {
+      c = content_[cursor_ + len];
+    }
+    ++len;
+
+    if (content_[cursor_ + len] != '\'') {
+      ErrorAt(filename_, content_, loc_, "character literal too long");
+    }
+    ++len;  // skip closing '''
+
+    auto tok = MakeToken_(TokenKind::kNumber, len, c);
+    Advance_(len);
+    return tok;
+  }
+
   ErrorAt(filename_, content_, loc_, "invalid token");
 }
 
@@ -155,8 +238,17 @@ void Lexer::SkipWhitespaceAndComments_() {
   }
 }
 
+Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len) {
+  return Token{kind, loc_, content_.substr(cursor_, lex_len)};
+}
+
 Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len, std::int64_t num) {
   return Token{kind, loc_, content_.substr(cursor_, lex_len), num};
+}
+
+Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len, std::string str) {
+  return Token{kind, loc_, content_.substr(cursor_, lex_len), 0,
+               std::move(str)};
 }
 
 void Lexer::Advance_(std::size_t len) {

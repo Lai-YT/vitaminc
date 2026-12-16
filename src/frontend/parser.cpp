@@ -493,7 +493,7 @@ std::unique_ptr<DeclNode> Parser::Declarator_() {
 }
 
 // direct_declarator =
-//    (id | "(" declarator ")") ("[" num "]" | "(" parameter_type_list_opt)*
+//    (id | "(" declarator ")") ("[" num? "]" | "(" parameter_type_list_opt)*
 /* TODO: identifier list */
 /* The identifier may be a type name. */
 /* TODO: direct declarator ( identifier list ) */
@@ -510,9 +510,15 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
 
   while (Check_("[") || Check_("(")) {
     if (Match_("[")) {
-      const Token num = ExpectNum_();
-      Expect_("]");
-      auto type = std::make_unique<ArrType>(std::move(decl->type), num.num);
+      std::size_t len = 0;
+      if (!Match_("]")) {
+        const Token num = ExpectNum_();
+        Expect_("]");
+        len = static_cast<std::size_t>(num.num);
+      }
+      auto arr_type =
+          std::make_unique<ArrType>(std::make_unique<UnknownType>(), len);
+      auto type = ResolveType(std::move(arr_type), std::move(decl->type));
       if (!dynamic_cast<ArrDeclNode*>(decl.get())) {
         decl = std::make_unique<ArrDeclNode>(decl->loc, decl->id,
                                              std::move(type), nullptr);
@@ -650,7 +656,7 @@ std::unique_ptr<Type> Parser::AbstractDeclarator_() {
   return type;
 }
 
-// direct_abstract_declarator = ("(" abstract_declarator ")")? ("[" num "]" |
+// direct_abstract_declarator = ("(" abstract_declarator ")")? ("[" num? "]" |
 //    "(" parameter_type_list_opt)*
 std::unique_ptr<Type> Parser::DirectAbstractDeclarator_() {
   std::unique_ptr<Type> type = std::make_unique<UnknownType>();
@@ -663,9 +669,15 @@ std::unique_ptr<Type> Parser::DirectAbstractDeclarator_() {
 
   while (Check_("[") || Check_("(")) {
     if (Match_("[")) {
-      const Token num = ExpectNum_();
-      Expect_("]");
-      type = std::make_unique<ArrType>(std::move(type), num.num);
+      std::size_t len = 0;
+      if (!Match_("]")) {
+        const Token num = ExpectNum_();
+        Expect_("]");
+        len = static_cast<std::size_t>(num.num);
+      }
+      auto arr_type =
+          std::make_unique<ArrType>(std::make_unique<UnknownType>(), len);
+      type = ResolveType(std::move(arr_type), std::move(type));
     } else if (Match_("(")) {
       auto param_list = ParameterTypeListOpt_();
       auto func_type = std::make_unique<FuncType>(
@@ -1160,7 +1172,7 @@ std::unique_ptr<ExprNode> Parser::PostfixExpr_() {
   return expr;
 }
 
-// primary_expr = id | num | "(" expr ")"
+// primary_expr = id | num | string | "(" expr ")"
 std::unique_ptr<ExprNode> Parser::PrimaryExpr_() {
   const auto& tok = Peek_();
   if (tok.kind == TokenKind::kIdentifier) {
@@ -1169,12 +1181,15 @@ std::unique_ptr<ExprNode> Parser::PrimaryExpr_() {
   if (tok.kind == TokenKind::kNumber) {
     return Constant_();
   }
+  if (tok.kind == TokenKind::kString) {
+    return StringLiteral_();
+  }
   if (Match_("(")) {
     auto expr = Expr_();
     Expect_(")");
     return expr;
   }
-  ErrorToken_(tok, "expected an identifier, a number, or '('");
+  ErrorToken_(tok, "expected an identifier, a number, a string, or '('");
 }
 
 std::unique_ptr<IdExprNode> Parser::Id_() {
@@ -1185,6 +1200,16 @@ std::unique_ptr<IdExprNode> Parser::Id_() {
 std::unique_ptr<ExprNode> Parser::Constant_() {
   const Token num = ExpectNum_();
   return std::make_unique<IntConstExprNode>(num.loc, num.num);
+}
+
+std::unique_ptr<ExprNode> Parser::StringLiteral_() {
+  const Token first = Consume_();
+  std::string val = first.str;
+  // 5.1.1.2 Adjacent string literal tokens are concatenated.
+  while (Peek_().kind == TokenKind::kString) {
+    val += Consume_().str;
+  }
+  return std::make_unique<StrLiteralExprNode>(first.loc, std::move(val));
 }
 
 // arg_list_opt = (assign_expr ("," assign_expr)*)? ")"

@@ -1,0 +1,2 @@
+str_init_arr_incompatible.c:2:14: error:   int a[6] = "hello";
+                                                      ^ array initializer must be an initializer list

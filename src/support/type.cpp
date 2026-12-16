@@ -12,7 +12,7 @@
 #include <vector>
 
 bool Type::IsObject() const noexcept {
-  return !Is<FuncType>();
+  return !Is<FuncType>() && !IsIncomplete();
 }
 
 bool Type::IsInteger() const noexcept {
@@ -164,12 +164,24 @@ std::unique_ptr<Type> ArrType::Decay() const noexcept {
   return std::make_unique<PtrType>(element_type_->Clone());
 }
 
+bool ArrType::ConvertibleHook_(const Type& that) const noexcept {
+  // An array type can be implicitly converted to a pointer to its element type.
+  if (const auto* that_ptr = that.As<PtrType>()) {
+    return element_type_->IsEqual(that_ptr->base_type());
+  }
+  return false;
+}
+
 /// @note The size of an array is (size of base type) * (number of elements).
 std::size_t ArrType::size() const {
+  assert(!IsIncomplete());
   return element_type_->size() * len_;
 }
 
 std::string ArrType::ToString() const {
+  if (IsIncomplete()) {
+    return element_type_->ToString() + "[]";
+  }
   return element_type_->ToString() + "[" + std::to_string(len_) + "]";
 }
 
@@ -322,6 +334,7 @@ bool StructType::IsEqual(const Type& that) const noexcept {
 }
 
 std::size_t StructType::size() const {
+  assert(!IsIncomplete());
   // TODO: There may be unnamed padding at the end of a structure or union.
   auto size = std::size_t{0};
   assert(!fields_.empty());
@@ -403,6 +416,7 @@ bool UnionType::IsEqual(const Type& that) const noexcept {
 }
 
 std::size_t UnionType::size() const {
+  assert(!IsIncomplete());
   // The size of a union is sufficient to contain the largest of its members.
   // TODO: There may be unnamed padding at the end of a structure or union.
   auto size = std::size_t{0};

@@ -373,6 +373,53 @@ void AstDumper::Visit(const IntConstExprNode& int_expr) {
             << int_expr.val << ": " << int_expr.type->ToString() << '\n';
 }
 
+void AstDumper::Visit(const StrLiteralExprNode& str_expr) {
+  auto escape_str = [](const std::string& str) {
+    std::string escaped;
+    for (char c : str) {
+      switch (c) {
+        case '\a':
+          escaped += "\\a";
+          break;
+        case '\b':
+          escaped += "\\b";
+          break;
+        case '\f':
+          escaped += "\\f";
+          break;
+        case '\n':
+          escaped += "\\n";
+          break;
+        case '\r':
+          escaped += "\\r";
+          break;
+        case '\t':
+          escaped += "\\t";
+          break;
+        case '\v':
+          escaped += "\\v";
+          break;
+        case '\\':
+          escaped += "\\\\";
+          break;
+        case '"':
+          escaped += "\\\"";
+          break;
+        case '\0':
+          escaped += "\\0";
+          break;
+        default:
+          escaped += c;
+          break;
+      }
+    }
+    return escaped;
+  };
+  std::cout << indenter_.Indent() << "StrLiteralExpr <" << str_expr.loc
+            << "> \"" << escape_str(str_expr.val)
+            << "\": " << str_expr.type->ToString() << '\n';
+}
+
 void AstDumper::Visit(const ArgExprNode& arg_expr) {
   std::cout << indenter_.Indent() << "ArgExpr <" << arg_expr.loc << "> "
             << arg_expr.type->ToString() << '\n';

@@ -50,6 +50,7 @@ class QbeIrGenerator : public NonModifyingVisitor {
   void Visit(const NullExprNode&) override;
   void Visit(const IdExprNode&) override;
   void Visit(const IntConstExprNode&) override;
+  void Visit(const StrLiteralExprNode&) override;
   void Visit(const ArgExprNode&) override;
   void Visit(const ArrSubExprNode&) override;
   void Visit(const CondExprNode&) override;
@@ -67,6 +68,9 @@ class QbeIrGenerator : public NonModifyingVisitor {
  private:
   std::ostream& output_;
   std::unique_ptr<QbeContext> ctx_;
+  std::vector<std::string> str_literals_;
+
+  qbe::compiler_generated::GlobalPointer RegisterStrLiteral_(std::string val);
 
   static constexpr auto kIndentStr = "\t";
 
@@ -104,7 +108,7 @@ class QbeIrGenerator : public NonModifyingVisitor {
   template <typename... T>
   void Write_(fmt::format_string<T...> format,
               T&&... args) {  // NOLINT(cppcoreguidelines-missing-std-forward):
-                              // `make_format_args` takes rvalue references.
+                              // `make_format_args` takes lvalue references.
     VWrite_(format, fmt::make_format_args(args...));
   }
 
@@ -131,6 +135,11 @@ class QbeIrGenerator : public NonModifyingVisitor {
 
   /// @brief Copy the bytes of `expr`'s type from its address to `dst_addr_num`.
   void Memcpy_(int dst_addr_num, const ExprNode& expr);
+  /// @param len In bytes.
+  template <typename DstAddrT, typename SrcAddrT>
+  void Memcpy_(DstAddrT dst_addr_num, SrcAddrT src_addr_num, std::size_t len) {
+    WriteInstr_("blit {}, {}, {}", src_addr_num, dst_addr_num, len);
+  }
 
   /// @brief Generates initializers recursively for a local variable.
   /// @param base_addr Base address of the variable.

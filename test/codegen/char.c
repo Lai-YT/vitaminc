@@ -25,6 +25,11 @@ int main() {
   __builtin_print(+c);
   __builtin_print(-c);
 
+  char d = '?';
+  char e = '\0';
+  __builtin_print(d);
+  __builtin_print(e);
+
   char arr[4] = {1, 2, 127, 250};
   char* p = &arr[0];
   __builtin_print(*p);

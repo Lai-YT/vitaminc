@@ -11,6 +11,7 @@
 enum class TokenKind : std::uint8_t {
   kIdentifier,
   kNumber,
+  kString,
 
   kKeyword,
   kPunctuator,
@@ -27,6 +28,10 @@ struct Token {
 
   /// @note Only meaningful when token is of numbers.
   std::int64_t num = 0;
+
+  /// @note Only meaningful when token is a string literal (decoded contents
+  /// without surrounding quotes).
+  std::string str{};
 };
 
 class Lexer {
@@ -53,7 +58,9 @@ class Lexer {
 
   bool StartsWith_(std::string_view prefix) const;
 
-  Token MakeToken_(TokenKind, std::size_t lex_len, std::int64_t num = 0);
+  Token MakeToken_(TokenKind, std::size_t lex_len);
+  Token MakeToken_(TokenKind, std::size_t lex_len, std::int64_t num);
+  Token MakeToken_(TokenKind, std::size_t lex_len, std::string str);
 
   std::string filename_;
   std::string content_;

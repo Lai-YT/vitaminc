@@ -54,6 +54,7 @@ class TypeChecker : public ModifyingVisitor {
   void Visit(NullExprNode&) override;
   void Visit(IdExprNode&) override;
   void Visit(IntConstExprNode&) override;
+  void Visit(StrLiteralExprNode&) override;
   void Visit(ArgExprNode&) override;
   void Visit(ArrSubExprNode&) override;
   void Visit(CondExprNode&) override;

@@ -302,6 +302,14 @@ void IntConstExprNode::Accept(ModifyingVisitor& v) {
   v.Visit(*this);
 }
 
+void StrLiteralExprNode::Accept(NonModifyingVisitor& v) const {
+  v.Visit(*this);
+}
+
+void StrLiteralExprNode::Accept(ModifyingVisitor& v) {
+  v.Visit(*this);
+}
+
 void ArgExprNode::Accept(NonModifyingVisitor& v) const {
   v.Visit(*this);
 }

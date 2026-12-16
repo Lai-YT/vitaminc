@@ -21,6 +21,7 @@
 #include <llvm/Support/Alignment.h>
 #include <llvm/Support/Casting.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <functional>
@@ -176,6 +177,10 @@ llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
     const auto& inits = init_list->inits;
 
     if (const auto* arr_type = type.As<ArrType>()) {
+      if (arr_type->element_type().Is<CharType>() && inits.size() == 1 &&
+          dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
+        return GenerateInitializers_(type, *inits.front(), addr);
+      }
       auto* elem_type =
           builder_helper_.GetOrCreateLLVMType(arr_type->element_type());
 
@@ -231,7 +236,8 @@ llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
         if (is_global) {
           auto* init_val = llvm::Constant::getNullValue(field_type);
           if (!inits.empty()) {
-            init_val = GenerateGlobalInitValue_(*field->type, *inits.front());
+            init_val =
+                GenerateInitializers_(*field->type, *inits.front(), nullptr);
           }
 
           // LLVM requires a global initializer to have exactly the same type
@@ -307,6 +313,43 @@ llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
     return GenerateInitializers_(type, *init_list->inits.front(), addr);
   }
 
+  if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
+    if (const auto* arr_type = type.As<ArrType>()) {
+      if (is_global) {
+        std::string bytes = str_lit->val;
+        bytes.push_back('\0');
+        if (bytes.size() > arr_type->len()) {
+          bytes.resize(arr_type->len());
+        } else if (bytes.size() < arr_type->len()) {
+          bytes.append(arr_type->len() - bytes.size(), '\0');
+        }
+        return llvm::ConstantDataArray::getString(context_, bytes,
+                                                  /*AddNull=*/false);
+      }
+
+      const auto copy_len = std::min(arr_type->len(), str_lit->val.size() + 1);
+      auto* global_str = builder_.CreateGlobalString(str_lit->val + '\0');
+      builder_.CreateMemCpy(addr, llvm::MaybeAlign{1}, global_str,
+                            llvm::MaybeAlign{1}, copy_len);
+      if (arr_type->len() > copy_len) {
+        auto* rest_ptr = builder_.CreateConstInBoundsGEP1_64(
+            builder_.getInt8Ty(), addr, copy_len);
+        builder_.CreateMemSet(rest_ptr, builder_.getInt8(0),
+                              arr_type->len() - copy_len, llvm::MaybeAlign{1});
+      }
+      return nullptr;
+    }
+
+    // Char pointer.
+    init.Accept(*this);
+    auto* val = val_recorder.ValOfPrevExpr();
+    if (is_global) {
+      return llvm::dyn_cast<llvm::Constant>(val);
+    }
+    builder_.CreateStore(val, addr);
+    return nullptr;
+  }
+
   if (type.Is<RecordType>()) {
     assert(!is_global);
     // Is initialized as a copy of another record.
@@ -317,15 +360,16 @@ llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
                           llvm::MaybeAlign{}, type.size());
   } else {
     // Scalar initialization.
+    if (is_global) {
+      assert(init.int_const_val);
+      if (type.Is<CharType>()) {
+        return builder_.getInt8(*init.int_const_val);
+      }
+      assert(type.IsInteger());
+      return builder_.getInt32(*init.int_const_val);
+    }
     init.Accept(*this);
     auto* val = val_recorder.ValOfPrevExpr();
-
-    if (is_global) {
-      auto* const_val = llvm::dyn_cast<llvm::Constant>(val);
-      assert(const_val);
-      return const_val;
-    }
-
     builder_.CreateStore(val, addr);
   }
   return nullptr;
@@ -384,16 +428,6 @@ void LLVMIRGenerator::Visit(const RecordDeclNode& record_decl) {
 
 void LLVMIRGenerator::Visit(const FieldNode& field) {
   /* Do nothing because this node only declares a member type in a record. */
-}
-
-llvm::Constant* LLVMIRGenerator::GenerateGlobalInitValue_(
-    const Type& field_type, const ExprNode& init) {
-  assert(init.int_const_val);
-  if (field_type.Is<CharType>()) {
-    return builder_.getInt8(*init.int_const_val);
-  }
-  assert(field_type.IsInteger());
-  return builder_.getInt32(*init.int_const_val);
 }
 
 void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
@@ -728,8 +762,14 @@ void LLVMIRGenerator::Visit(const IdExprNode& id_expr) {
 
 void LLVMIRGenerator::Visit(const IntConstExprNode& int_expr) {
   // NOTE: LLVM Constant does not generate IR code, it can be used directly.
-  auto* val = llvm::ConstantInt::get(builder_.getInt32Ty(), int_expr.val, true);
+  auto* val = llvm::ConstantInt::get(
+      builder_helper_.GetOrCreateLLVMType(*int_expr.type), int_expr.val, true);
   val_recorder.Record(val);
+}
+
+void LLVMIRGenerator::Visit(const StrLiteralExprNode& str_expr) {
+  val_recorder.Record(
+      builder_.CreateGlobalString(str_expr.val + '\0', "", 0, &module_));
 }
 
 void LLVMIRGenerator::Visit(const ArgExprNode& arg_expr) {
@@ -738,6 +778,10 @@ void LLVMIRGenerator::Visit(const ArgExprNode& arg_expr) {
 
 void LLVMIRGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
   auto* res_addr = GenerateLValueAddress_(arr_sub_expr);
+  if (arr_sub_expr.type->Is<ArrType, FuncType>()) {
+    val_recorder.Record(res_addr);
+    return;
+  }
   llvm::Type* elem_type = nullptr;
   if (const auto* arr_type = arr_sub_expr.arr->type->As<ArrType>()) {
     elem_type = builder_helper_.GetOrCreateLLVMType(arr_type->element_type());
@@ -862,6 +906,10 @@ void LLVMIRGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
 
 void LLVMIRGenerator::Visit(const RecordMemExprNode& mem_expr) {
   auto* res_addr = GenerateLValueAddress_(mem_expr);
+  if (mem_expr.type->Is<ArrType, FuncType>()) {
+    val_recorder.Record(res_addr);
+    return;
+  }
   auto* res_val = builder_.CreateLoad(
       builder_helper_.GetOrCreateLLVMType(*mem_expr.type), res_addr);
   val_recorder.Record(res_val);
@@ -952,8 +1000,9 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
             }
           },
           unary_expr.operand);
-      auto* size = llvm::ConstantInt::get(llvm::Type::getInt32Ty(context_),
-                                          operand_type.size());
+      auto* size = llvm::ConstantInt::get(
+          builder_helper_.GetOrCreateLLVMType(*unary_expr.type),
+          operand_type.size());
       val_recorder.Record(size);
     } break;
     default:
@@ -1183,6 +1232,10 @@ llvm::Value* LLVMIRGenerator::GenerateLValueAddress_(const ExprNode& expr) {
     }
 
     return decl_to_val.at(&GetDecl(id_expr->id_ref));
+  }
+
+  if (const auto* str_expr = dynamic_cast<const StrLiteralExprNode*>(&expr)) {
+    return builder_.CreateGlobalString(str_expr->val + '\0');
   }
 
   if (const auto* arr_sub_expr = dynamic_cast<const ArrSubExprNode*>(&expr)) {

@@ -3,6 +3,7 @@
 #include <fmt/core.h>
 #include <fmt/ostream.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -118,6 +119,49 @@ class PrevExprNumRecorder {
   static constexpr int kNoRecord = -1;
   int prev_expr_num_ = kNoRecord;
 };
+
+/// @note `str` should be null-terminated.
+std::string EscapeString(std::string_view str) {
+  std::string escaped;
+  for (char c : str) {
+    switch (c) {
+      case '\a':
+        escaped += "\\a";
+        break;
+      case '\b':
+        escaped += "\\b";
+        break;
+      case '\f':
+        escaped += "\\f";
+        break;
+      case '\n':
+        escaped += "\\n";
+        break;
+      case '\r':
+        escaped += "\\r";
+        break;
+      case '\t':
+        escaped += "\\t";
+        break;
+      case '\v':
+        escaped += "\\v";
+        break;
+      case '\\':
+        escaped += "\\\\";
+        break;
+      case '"':
+        escaped += "\\\"";
+        break;
+      case '\0':
+        escaped += "\\0";
+        break;
+      default:
+        escaped += c;
+        break;
+    }
+  }
+  return escaped;
+}
 
 /// @brief Format a constant expression as a QBE typed value.
 /// @return Formatted QBE value, e.g. "w 4" (word with value 4).
@@ -282,6 +326,13 @@ void QbeIrGenerator::Visit(const DeclStmtNode& decl_stmt) {
   }
 }
 
+GlobalPointer QbeIrGenerator::RegisterStrLiteral_(std::string val) {
+  // An incrementing unique id.
+  const int id = static_cast<int>(str_literals_.size());
+  str_literals_.push_back(std::move(val));
+  return GlobalPointer{"str", id};
+}
+
 void QbeIrGenerator::WriteGlobalZero_(std::size_t size, std::size_t& offset) {
   if (size == 0) {
     return;
@@ -298,6 +349,12 @@ void QbeIrGenerator::GenerateGlobalInitializers_(const Type& type,
   if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
     if (const auto* arr_type = type.As<ArrType>()) {
       const auto& inits = init_list->inits;
+
+      if (arr_type->element_type().Is<CharType>() && inits.size() == 1 &&
+          dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
+        return GenerateGlobalInitializers_(type, *inits.front(), offset);
+      }
+
       const auto elem_size = arr_type->element_type().size();
 
       for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
@@ -351,6 +408,26 @@ void QbeIrGenerator::GenerateGlobalInitializers_(const Type& type,
     return;
   }
 
+  if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
+    if (const auto* arr_type = type.As<ArrType>()) {
+      std::string bytes = str_lit->val;
+      bytes.push_back('\0');
+      const auto write_len = std::min(arr_type->len(), bytes.size());
+      Write_("b \"{}\", ",
+             EscapeString(std::string_view{bytes}.substr(0, write_len)));
+      offset += write_len;
+      if (arr_type->len() > write_len) {
+        WriteGlobalZero_(arr_type->len() - write_len, offset);
+      }
+      return;
+    }
+
+    const auto ptr = RegisterStrLiteral_(str_lit->val + '\0');
+    Write_("l {}, ", ptr);
+    offset += type.size();
+    return;
+  }
+
   // Scalar initialization.
   Write_("{}", FormatQBEConstant(init));
   Write_(", ");
@@ -374,6 +451,12 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
   if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
     if (const auto* arr_type = type.As<ArrType>()) {
       const auto& inits = init_list->inits;
+
+      if (arr_type->element_type().Is<CharType>() && inits.size() == 1 &&
+          dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
+        return GenerateLocalInitializers_(type, *inits.front(), base_addr,
+                                          offset);
+      }
 
       // 6.7.9 Initialization
       // 10. If an object that has automatic storage duration is not initialized
@@ -447,6 +530,19 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
   }
 
   const int dest_addr = get_addr(offset);
+
+  if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
+    if (const auto* arr_type = type.As<ArrType>()) {
+      const auto copy_len = std::min(arr_type->len(), str_lit->val.size() + 1);
+      const auto str_ptr = RegisterStrLiteral_(str_lit->val + '\0');
+      Memcpy_(FuncScopeTemp{dest_addr}, str_ptr, copy_len);
+      for (auto i = copy_len; i < arr_type->len(); ++i) {
+        const int elem_addr = get_addr(offset + i);
+        WriteInstr_("storeb 0, {}", FuncScopeTemp{elem_addr});
+      }
+      return;
+    }
+  }
 
   // Initialization by copying another record.
   if (type.Is<RecordType>()) {
@@ -525,8 +621,8 @@ void QbeIrGenerator::Visit(const FieldNode& field) {
 
 void QbeIrGenerator::Memcpy_(int dst_addr_num, const ExprNode& expr) {
   const auto src_addr_num = GenerateLValueAddress_(expr);
-  WriteInstr_("blit {}, {}, {}", FuncScopeTemp{src_addr_num},
-              FuncScopeTemp{dst_addr_num}, expr.type->size());
+  Memcpy_(FuncScopeTemp{dst_addr_num}, FuncScopeTemp{src_addr_num},
+          expr.type->size());
 }
 
 void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
@@ -643,11 +739,19 @@ void QbeIrGenerator::Visit(const ExternDeclNode& extern_decl) {
 
 void QbeIrGenerator::Visit(const TransUnitNode& trans_unit) {
   // Generate the data of builtin functions.
-  Write_("data {} = align 1 {{ b \"%d\\012\\000\", }}\n",
-         user_defined::GlobalPointer{"__builtin_print_format"});
+  Write_("data {} = align 1 {{ b \"{}\", }}\n",
+         user_defined::GlobalPointer{"__builtin_print_format"},
+         EscapeString(std::string{"%d\n"} + '\0'));
 
   for (const auto& extern_decl : trans_unit.extern_decls) {
     extern_decl->Accept(*this);
+  }
+
+  for (auto i = std::size_t{0}; i < str_literals_.size(); ++i) {
+    // The size at the time being registered is used as the id.
+    Write_("data {} = align 1 {{ b \"{}\", }}\n",
+           GlobalPointer{"str", static_cast<int>(i)},
+           EscapeString(str_literals_.at(i)));
   }
 }
 
@@ -960,6 +1064,13 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
 void QbeIrGenerator::Visit(const IntConstExprNode& int_expr) {
   int num = ctx_->NextLocalNum();
   WriteInstr_("{} =w copy {}", FuncScopeTemp{num}, int_expr.val);
+  ctx_->RecordPrevExprNum(num);
+}
+
+void QbeIrGenerator::Visit(const StrLiteralExprNode& str_expr) {
+  const auto ptr = RegisterStrLiteral_(str_expr.val + '\0');
+  const int num = ctx_->NextLocalNum();
+  WriteInstr_("{} =l copy {}", FuncScopeTemp{num}, ptr);
   ctx_->RecordPrevExprNum(num);
 }
 
@@ -1422,6 +1533,13 @@ int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
     }
 
     return ctx_->GetNumOfId(id_expr->id_ref);
+  }
+
+  if (const auto* str_expr = dynamic_cast<const StrLiteralExprNode*>(&expr)) {
+    const auto ptr = RegisterStrLiteral_(str_expr->val + '\0');
+    const int addr_num = ctx_->NextLocalNum();
+    WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num}, ptr);
+    return addr_num;
   }
 
   if (const auto* arr_sub_expr = dynamic_cast<const ArrSubExprNode*>(&expr)) {

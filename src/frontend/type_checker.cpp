@@ -41,6 +41,9 @@ bool IsLValue(const ExprNode& expr) {
   if (const auto* mem_expr = dynamic_cast<const RecordMemExprNode*>(&expr)) {
     return mem_expr->op == PostfixOperator::kArrow || IsLValue(*mem_expr->expr);
   }
+  if (dynamic_cast<const StrLiteralExprNode*>(&expr)) {
+    return true;
+  }
   return false;
 }
 
@@ -202,9 +205,17 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
   init->Accept(*this);
   if (auto* init_list = dynamic_cast<InitListExprNode*>(init.get())) {
     if (const auto* arr_type = object_type.As<ArrType>()) {
-      for (auto& elem : init_list->inits) {
-        CheckInitializer_(arr_type->element_type(), elem, is_global);
+      if (arr_type->element_type().Is<CharType>() &&
+          init_list->inits.size() == 1 &&
+          dynamic_cast<StrLiteralExprNode*>(init_list->inits.front().get())) {
+        CheckInitializer_(object_type, init_list->inits.front(), is_global);
+      } else {
+        for (auto& elem : init_list->inits) {
+          CheckInitializer_(arr_type->element_type(), elem, is_global);
+        }
       }
+      init->type = object_type.Clone();
+      return;
     } else if (const auto* record_type = object_type.As<RecordType>()) {
       // Excess positional initializers has no corresponding member type to
       // check with.
@@ -214,19 +225,23 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
         CheckInitializer_(*record_type->fields().at(i)->type,
                           init_list->inits.at(i), is_global);
       }
+      init->type = object_type.Clone();
+      return;
     } else {
       if (init_list->inits.size() != 1) {
         ErrorAt_(init_list->inits.at(1)->loc,
                  "excess elements in scalar initializer");
       }
       CheckInitializer_(object_type, init_list->inits.front(), is_global);
+      init->type = object_type.Clone();
+      return;
     }
-    // The initializer list cannot resolves its type on its own; its type is the
-    // object type it corresponds to.
-    init->type = object_type.Clone();
-    return;
   }
-  if (object_type.Is<ArrType>()) {
+  if (const auto* arr_type = object_type.As<ArrType>()) {
+    if (arr_type->element_type().Is<CharType>() &&
+        dynamic_cast<StrLiteralExprNode*>(init.get())) {
+      return;
+    }
     ErrorAt_(init->loc, "array initializer must be an initializer list");
   }
   // The initializer expression's type must be convertible to the object's
@@ -239,7 +254,9 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
   }
   // 6.7.8 All the expressions in an initializer for an object that has static
   // storage duration shall be constant expressions or string literals.
-  if (is_global && !init->int_const_val) {
+  const bool is_str_literal =
+      dynamic_cast<const StrLiteralExprNode*>(init.get()) != nullptr;
+  if (is_global && !init->int_const_val && !is_str_literal) {
     ErrorAt_(init->loc, "initializer element is not a compile-time constant");
   }
   ConvertIfNeeded_(object_type, init);
@@ -268,6 +285,37 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
 
   arr_decl.type = ResolveType_(*arr_decl.type);
   arr_decl.is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
+
+  if (const auto& arr_type = *arr_decl.type->As<ArrType>();
+      arr_type.IsIncomplete()) {
+    if (!arr_decl.init) {
+      ErrorAt_(arr_decl.loc, "array size missing in '{}'", arr_decl.id);
+    }
+    // Determine the array size from its initializer.
+    std::size_t size = 0;
+
+    if (const auto* str_lit =
+            dynamic_cast<const StrLiteralExprNode*>(arr_decl.init.get());
+        str_lit && arr_type.element_type().Is<CharType>()) {
+      size = str_lit->val.size() + 1;
+    } else if (const auto* init_list =
+                   dynamic_cast<const InitListExprNode*>(arr_decl.init.get())) {
+      size = init_list->inits.size();
+      // A string literal in {}.
+      if (arr_type.element_type().Is<CharType>() && size == 1) {
+        if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(
+                init_list->inits.front().get())) {
+          size = str_lit->val.size() + 1 /* '\0' */;
+        }
+      }
+    } else {
+      ErrorAt_(arr_decl.init->loc,
+               "array initializer must be an initializer list");
+    }
+
+    arr_decl.type =
+        std::make_unique<ArrType>(arr_type.element_type().Clone(), size);
+  }
 
   if (!arr_decl.init) {
     // Append an empty initializer list as normalization.
@@ -685,6 +733,11 @@ void TypeChecker::Visit(IntConstExprNode& int_expr) {
     ErrorAt_(int_expr.loc, "integer literal out of range");
   }
   int_expr.int_const_val = int_expr.val;
+}
+
+void TypeChecker::Visit(StrLiteralExprNode& str_expr) {
+  str_expr.type = std::make_unique<ArrType>(std::make_unique<CharType>(),
+                                            str_expr.val.size() + 1 /* null */);
 }
 
 void TypeChecker::Visit(ArgExprNode& arg_expr) {

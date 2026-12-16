@@ -1,0 +1,2 @@
+arr_size_missing.c:2:7: error:   int a[];
+                                     ^ array size missing in 'a'

@@ -1,0 +1,2 @@
+str_init_ptr_incompatible.c:2:12: error:   int* p = "hello";
+                                                    ^ initializing 'int*' with an expression of incompatible type 'char[6]'
