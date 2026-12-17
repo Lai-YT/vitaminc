@@ -479,6 +479,10 @@ void LLVMIRGenerator::Visit(const FuncDeclNode& func_decl) {
   }
 
   func_decl.body->Accept(*this);
+  if (!builder_.GetInsertBlock()->getTerminator() &&
+      func_decl.type->As<FuncType>()->return_type().Is<VoidType>()) {
+    builder_.CreateRetVoid();
+  }
 }
 
 void LLVMIRGenerator::Visit(const ParamNode& parameter) {
@@ -624,9 +628,13 @@ void LLVMIRGenerator::Visit(const ForStmtNode& for_stmt) {
 }
 
 void LLVMIRGenerator::Visit(const ReturnStmtNode& ret_stmt) {
-  ret_stmt.expr->Accept(*this);
-  auto* expr = val_recorder.ValOfPrevExpr();
-  builder_.CreateRet(expr);
+  if (ret_stmt.expr) {
+    ret_stmt.expr->Accept(*this);
+    auto* expr = val_recorder.ValOfPrevExpr();
+    builder_.CreateRet(expr);
+  } else {
+    builder_.CreateRetVoid();
+  }
 }
 
 void LLVMIRGenerator::Visit(const GotoStmtNode& goto_stmt) {
@@ -810,24 +818,27 @@ void LLVMIRGenerator::Visit(const CondExprNode& cond_expr) {
   auto* predicate = builder_.CreateICmpNE(predicate_val, zero);
   builder_.CreateCondBr(predicate, second_bb, third_bb);
 
+  const bool is_void = cond_expr.type->Is<VoidType>();
   builder_.SetInsertPoint(second_bb);
   cond_expr.then->Accept(*this);
-  auto* second_val = val_recorder.ValOfPrevExpr();
+  auto* second_val = is_void ? nullptr : val_recorder.ValOfPrevExpr();
   builder_.CreateBr(end_bb);
 
   builder_.SetInsertPoint(third_bb);
   cond_expr.or_else->Accept(*this);
-  auto* third_val = val_recorder.ValOfPrevExpr();
+  auto* third_val = is_void ? nullptr : val_recorder.ValOfPrevExpr();
   builder_.CreateBr(end_bb);
 
   builder_.SetInsertPoint(end_bb);
-  // NOTE: Since we do not know which operand will be executed in runtime, we
-  // create a Phi node to merge both values.
-  auto* phi_res = builder_.CreatePHI(
-      builder_helper_.GetOrCreateLLVMType(*cond_expr.type), 2);
-  phi_res->addIncoming(second_val, second_bb);
-  phi_res->addIncoming(third_val, third_bb);
-  val_recorder.Record(phi_res);
+  if (!is_void) {
+    // NOTE: Since we do not know which operand will be executed in runtime, we
+    // create a Phi node to merge both values.
+    auto* phi_res = builder_.CreatePHI(
+        builder_helper_.GetOrCreateLLVMType(*cond_expr.type), 2);
+    phi_res->addIncoming(second_val, second_bb);
+    phi_res->addIncoming(third_val, third_bb);
+    val_recorder.Record(phi_res);
+  }
 }
 
 void LLVMIRGenerator::Visit(const FuncCallExprNode& call_expr) {
@@ -857,7 +868,9 @@ void LLVMIRGenerator::Visit(const FuncCallExprNode& call_expr) {
   } else if (auto* func = llvm::dyn_cast<llvm::Function>(val)) {
     auto* called_func = module_.getFunction(func->getName());
     auto* return_res = builder_.CreateCall(called_func, arg_vals);
-    val_recorder.Record(return_res);
+    if (!call_expr.type->Is<VoidType>()) {
+      val_recorder.Record(return_res);
+    }
   } else if (val->getType()->isPointerTy()) {
     llvm::Type* expr_type = nullptr;
     if (auto* ptr_type = call_expr.func_expr->type->As<PtrType>()) {
@@ -871,12 +884,11 @@ void LLVMIRGenerator::Visit(const FuncCallExprNode& call_expr) {
           builder_helper_.GetOrCreateLLVMType(*(call_expr.func_expr->type));
     }
 
-    if (auto* func_type = llvm::dyn_cast<llvm::FunctionType>(expr_type)) {
-      auto* return_res = builder_.CreateCall(func_type, val, arg_vals);
+    auto* func_type = llvm::dyn_cast<llvm::FunctionType>(expr_type);
+    assert(func_type);
+    auto* return_res = builder_.CreateCall(func_type, val, arg_vals);
+    if (!call_expr.type->Is<VoidType>()) {
       val_recorder.Record(return_res);
-    } else {
-      // TODO: unreachable
-      assert(false);
     }
   }
 }
@@ -976,9 +988,7 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
     case UnaryOperator::kDeref: {
       const auto& operand_type =
           std::get<std::unique_ptr<ExprNode>>(unary_expr.operand)->type;
-      // Is function pointer.
-      if (const auto* ptr_type = operand_type->As<PtrType>();
-          ptr_type && ptr_type->base_type().Is<FuncType>()) {
+      if (operand_type->IsFuncPtr()) {
         // No-op; the value is still the function itself.
         break;
       }
@@ -1012,6 +1022,12 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
 
 void LLVMIRGenerator::Visit(const CastExprNode& cast_expr) {
   cast_expr.expr->Accept(*this);
+  if (cast_expr.type->Is<VoidType>()) {
+    if (!cast_expr.expr->type->Is<VoidType>()) {
+      (void)val_recorder.ValOfPrevExpr();
+    }
+    return;
+  }
   auto* val = val_recorder.ValOfPrevExpr();
   auto* src = val->getType();
   auto* dst = builder_helper_.GetOrCreateLLVMType(*cast_expr.type);
@@ -1065,10 +1081,14 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
       // For the comma operator, the value of its left operand is not used, so
       // we passed right hand side operand to the upper level.
       bin_expr.lhs->Accept(*this);
-      (void)val_recorder.ValOfPrevExpr();
+      if (!bin_expr.lhs->type->Is<VoidType>()) {
+        (void)val_recorder.ValOfPrevExpr();
+      }
       bin_expr.rhs->Accept(*this);
-      auto* rhs_val = val_recorder.ValOfPrevExpr();
-      val_recorder.Record(rhs_val);
+      if (!bin_expr.rhs->type->Is<VoidType>()) {
+        auto* rhs_val = val_recorder.ValOfPrevExpr();
+        val_recorder.Record(rhs_val);
+      }
     } break;
     case BinaryOperator::kLand:
     case BinaryOperator::kLor: {

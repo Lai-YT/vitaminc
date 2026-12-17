@@ -286,9 +286,11 @@ void AstDumper::Visit(const ForStmtNode& for_stmt) {
 
 void AstDumper::Visit(const ReturnStmtNode& ret_stmt) {
   std::cout << indenter_.Indent() << "ReturnStmt <" << ret_stmt.loc << ">\n";
-  indenter_.IncreaseLevel();
-  ret_stmt.expr->Accept(*this);
-  indenter_.DecreaseLevel();
+  if (ret_stmt.expr) {
+    indenter_.IncreaseLevel();
+    ret_stmt.expr->Accept(*this);
+    indenter_.DecreaseLevel();
+  }
 }
 
 void AstDumper::Visit(const GotoStmtNode& goto_stmt) {

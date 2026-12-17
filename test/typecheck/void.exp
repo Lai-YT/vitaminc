@@ -1,0 +1,170 @@
+TransUnit <invalid loc>
+  ExternDecl <1:1>
+    FuncDecl <1:6> do_nothing: void () definition
+      CompoundStmt <1:23>
+        ReturnStmt <2:3>
+  ExternDecl <5:1>
+    FuncDecl <5:6> implicit_end: void () definition
+      CompoundStmt <5:25>
+        DeclStmt <6:3>
+          VarDecl <6:7> x: int
+            IntConstExpr <6:11> 1: int
+        ExprStmt <7:3>
+          CastExpr <7:3> void
+            IdExpr <7:9> x: int
+  ExternDecl <10:1>
+    FuncDecl <10:5> take_void_ptr: int (void*) definition
+      Param <10:25> p: void*
+      CompoundStmt <10:28>
+        DeclStmt <11:3>
+          VarDecl <11:8> ip: int*
+            IdExpr <11:13> p: void*
+        ReturnStmt <12:3>
+          UnaryExpr <12:10> int *
+            IdExpr <12:11> ip: int*
+  ExternDecl <15:1>
+    FuncDecl <15:7> ret_void_ptr: void* (int*) definition
+      Param <15:25> p: int*
+      CompoundStmt <15:28>
+        ReturnStmt <16:3>
+          IdExpr <16:10> p: int*
+  ExternDecl <19:1>
+    DeclStmt <19:1>
+      RecordDecl <19:8> struct Header definition
+        Field <20:7> tag: int
+        Field <21:7> len: int
+  ExternDecl <24:1>
+    DeclStmt <24:1>
+      RecordDecl <24:8> struct Derived definition
+        Field <25:7> tag: int
+        Field <26:7> len: int
+        Field <27:8> payload: char[4]
+  ExternDecl <30:1>
+    FuncDecl <30:5> main: int () definition
+      CompoundStmt <30:16>
+        ExprStmt <31:3>
+          FuncCallExpr <31:3> void
+            IdExpr <31:3> do_nothing: void ()
+        ExprStmt <32:3>
+          FuncCallExpr <32:3> void
+            IdExpr <32:3> implicit_end: void ()
+        ExprStmt <33:3>
+          CastExpr <33:3> void
+            FuncCallExpr <33:9> void
+              IdExpr <33:9> do_nothing: void ()
+        DeclStmt <35:3>
+          VarDecl <35:7> x: int
+            IntConstExpr <35:11> 42: int
+        DeclStmt <36:3>
+          VarDecl <36:9> vp: void*
+            UnaryExpr <36:14> int* &
+              IdExpr <36:15> x: int
+        DeclStmt <37:3>
+          VarDecl <37:8> ip: int*
+            IdExpr <37:13> vp: void*
+        IfStmt <38:3>
+          BinaryExpr <38:16> int &&
+            BinaryExpr <38:10> int ==
+              IdExpr <38:7> vp: void*
+              IdExpr <38:13> ip: int*
+            BinaryExpr <38:22> int ==
+              IdExpr <38:19> ip: int*
+              IdExpr <38:25> vp: void*
+          // Then
+          CompoundStmt <38:29>
+            ExprStmt <39:5>
+              FuncCallExpr <39:5> int
+                IdExpr <39:5> __builtin_print: int (int)
+                ArgExpr <39:21> int
+                  FuncCallExpr <39:21> int
+                    IdExpr <39:21> take_void_ptr: int (void*)
+                    ArgExpr <39:35> int*
+                      UnaryExpr <39:35> int* &
+                        IdExpr <39:36> x: int
+        DeclStmt <42:3>
+          ArrDecl <42:8> arr: char[4]
+            StrLiteralExpr <42:17> "abc": char[4]
+        DeclStmt <43:3>
+          VarDecl <43:9> arr_vp: void*
+            IdExpr <43:18> arr: char[4]
+        DeclStmt <44:3>
+          VarDecl <44:9> cast_arr: void*
+            CastExpr <44:20> void*
+              IdExpr <44:27> arr: char[4]
+        DeclStmt <45:3>
+          VarDecl <45:9> cast_fn: void*
+            CastExpr <45:19> void*
+              IdExpr <45:26> do_nothing: void ()
+        DeclStmt <46:3>
+          VarDecl <46:9> null_vp: void*
+            CastExpr <46:19> void*
+              IntConstExpr <46:26> 0: int
+        ExprStmt <47:3>
+          CastExpr <47:3> void
+            IdExpr <47:9> arr_vp: void*
+        ExprStmt <48:3>
+          CastExpr <48:3> void
+            IdExpr <48:9> cast_arr: void*
+        ExprStmt <49:3>
+          CastExpr <49:3> void
+            IdExpr <49:9> cast_fn: void*
+        ExprStmt <50:3>
+          CastExpr <50:3> void
+            IdExpr <50:9> null_vp: void*
+        DeclStmt <52:3>
+          VarDecl <52:10> fp: void (*)()
+            IdExpr <52:22> do_nothing: void ()
+        ExprStmt <53:3>
+          FuncCallExpr <53:3> void
+            IdExpr <53:3> fp: void (*)()
+        DeclStmt <55:3>
+          RecordVarDecl <55:18> d: struct Derived
+            InitListExpr <invalid loc> struct Derived
+        ExprStmt <56:3>
+          SimpleAssignmentExpr <56:9> int
+            RecordMemExpr <56:3> .tag: int
+              IdExpr <56:3> d: struct Derived
+            IntConstExpr <56:11> 7: int
+        ExprStmt <57:3>
+          SimpleAssignmentExpr <57:9> int
+            RecordMemExpr <57:3> .len: int
+              IdExpr <57:3> d: struct Derived
+            IntConstExpr <57:11> 12: int
+        DeclStmt <58:3>
+          VarDecl <58:18> h: struct Header*
+            CastExpr <58:22> struct Header*
+              UnaryExpr <58:38> struct Derived* &
+                IdExpr <58:39> d: struct Derived
+        ExprStmt <59:3>
+          CastExpr <59:3> void
+            IdExpr <59:9> h: struct Header*
+        DeclStmt <61:3>
+          VarDecl <61:9> cond_vp: void*
+            CondExpr <61:21> void*
+              IntConstExpr <61:19> 1: int
+              CastExpr <61:23> void*
+                UnaryExpr <61:30> int* &
+                  IdExpr <61:31> x: int
+              IdExpr <61:35> ip: int*
+        ExprStmt <62:3>
+          CastExpr <62:3> void
+            IdExpr <62:9> cond_vp: void*
+        ExprStmt <64:3>
+          BinaryExpr <64:16> int ,
+            FuncCallExpr <64:4> void
+              IdExpr <64:4> do_nothing: void ()
+            IntConstExpr <64:18> 1: int
+        ExprStmt <65:3>
+          BinaryExpr <65:5> void ,
+            IntConstExpr <65:4> 1: int
+            FuncCallExpr <65:7> void
+              IdExpr <65:7> do_nothing: void ()
+        ExprStmt <66:3>
+          CondExpr <66:6> void
+            IntConstExpr <66:4> 1: int
+            FuncCallExpr <66:8> void
+              IdExpr <66:8> do_nothing: void ()
+            FuncCallExpr <66:23> void
+              IdExpr <66:23> implicit_end: void ()
+        ReturnStmt <67:3>
+          IntConstExpr <67:10> 0: int

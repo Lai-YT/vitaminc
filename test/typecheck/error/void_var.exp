@@ -1,0 +1,2 @@
+void_var.c:2:8: error:   void x;
+                              ^ variable has incomplete type 'void'

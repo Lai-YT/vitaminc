@@ -11,6 +11,20 @@
 #include <utility>
 #include <vector>
 
+bool Type::IsFuncPtr() const noexcept {
+  if (const auto* ptr = this->As<PtrType>()) {
+    return ptr->base_type().Is<FuncType>();
+  }
+  return false;
+}
+
+bool Type::IsVoidPtr() const noexcept {
+  if (const auto* ptr = this->As<PtrType>()) {
+    return ptr->base_type().Is<VoidType>();
+  }
+  return false;
+}
+
 bool Type::IsObject() const noexcept {
   return !Is<FuncType>() && !IsIncomplete();
 }
@@ -115,6 +129,22 @@ bool CharType::ConvertibleHook_(const Type& that) const noexcept {
   return that.IsArithmetic();
 }
 
+bool VoidType::IsEqual(const Type& that) const noexcept {
+  return that.Is<VoidType>();
+}
+
+std::size_t VoidType::size() const {
+  return 0;
+}
+
+std::string VoidType::ToString() const {
+  return "void";
+}
+
+std::unique_ptr<Type> VoidType::Clone() const {
+  return std::make_unique<VoidType>();
+}
+
 bool PtrType::IsEqual(const Type& that) const noexcept {
   if (const auto* that_ptr = that.As<PtrType>()) {
     return that_ptr->base_type_->IsEqual(*base_type_);
@@ -148,6 +178,16 @@ std::unique_ptr<Type> PtrType::Clone() const {
   return std::make_unique<PtrType>(base_type_->Clone());
 }
 
+bool PtrType::ConvertibleHook_(const Type& that) const noexcept {
+  if (const auto* that_ptr = that.As<PtrType>()) {
+    return (base_type_->Is<VoidType>() &&
+            !that_ptr->base_type().Is<FuncType>()) ||
+           (that_ptr->base_type().Is<VoidType>() &&
+            !base_type_->Is<FuncType>());
+  }
+  return false;
+}
+
 bool ArrType::IsEqual(const Type& that) const noexcept {
   if (const auto* that_arr = that.As<ArrType>()) {
     // For two array types to be compatible, both shall have compatible element
@@ -165,11 +205,9 @@ std::unique_ptr<Type> ArrType::Decay() const noexcept {
 }
 
 bool ArrType::ConvertibleHook_(const Type& that) const noexcept {
-  // An array type can be implicitly converted to a pointer to its element type.
-  if (const auto* that_ptr = that.As<PtrType>()) {
-    return element_type_->IsEqual(that_ptr->base_type());
-  }
-  return false;
+  // An array type can be implicitly converted to a pointer to its element
+  // type (or void*).
+  return Decay()->IsConvertibleTo(that);
 }
 
 /// @note The size of an array is (size of base type) * (number of elements).

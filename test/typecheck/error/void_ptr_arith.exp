@@ -1,0 +1,2 @@
+void_ptr_arith.c:4:15: error:   void* q = p + 1;
+                                            ^ invalid operands to binary expression ('void*' and 'int')

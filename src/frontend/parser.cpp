@@ -66,8 +66,9 @@ std::vector<std::unique_ptr<Type>> CloneParamTypes(
 
 bool IsTypeSpecifierStart(const Token& tok) {
   return tok.kind == TokenKind::kKeyword &&
-         (tok.lex == "int" || tok.lex == "char" || tok.lex == "unsigned" ||
-          tok.lex == "struct" || tok.lex == "union" || tok.lex == "enum");
+         (tok.lex == "void" || tok.lex == "int" || tok.lex == "char" ||
+          tok.lex == "unsigned" || tok.lex == "struct" || tok.lex == "union" ||
+          tok.lex == "enum");
 }
 
 bool IsAbstractDeclaratorStart(const Token& tok) {
@@ -278,9 +279,12 @@ Parser::DeclSpecResult Parser::DeclarationSpecifiers_() {
   return TypeSpecifier_();
 }
 
-// type_specifier = "char" | "int" "unsigned"? | "unsigned" "int"? |
+// type_specifier = "void" | "char" | "int" "unsigned"? | "unsigned" "int"? |
 //                  struct_or_union_specifier | enum_specifier
 Parser::DeclSpecResult Parser::TypeSpecifier_() {
+  if (Match_("void")) {
+    return std::make_unique<VoidType>();
+  }
   if (Match_("char")) {
     return std::make_unique<CharType>();
   }
@@ -575,6 +579,12 @@ Parser::ParameterList Parser::ParameterTypeList_() {
     }
     list.params.push_back(ParameterDeclaration_());
   }
+  // 6.7.5.3 The special case of an unnamed parameter of type void as the only
+  // item in the list specifies that the function has no parameters.
+  if (list.params.size() == 1 && list.params.front()->type->Is<VoidType>() &&
+      list.params.front()->id.empty() && !list.is_variadic) {
+    list.params.clear();
+  }
   return list;
 }
 
@@ -730,7 +740,7 @@ std::unique_ptr<CompoundStmtNode> Parser::CompoundStmt_(Location loc) {
 //      | "while" "(" expr ")" stmt
 //      | "do" stmt "while" "(" expr ")" ";"
 //      | "for" "(" loop_init expr_opt ";" expr_opt ")" stmt
-//      | "return" expr ";"
+//      | "return" expr? ";"
 //      | "break" ";"
 //      | "continue" ";"
 //      | "goto" id ";"
@@ -800,7 +810,7 @@ std::unique_ptr<StmtNode> Parser::Stmt_() {
   }
   if (Check_("return")) {
     const Token kw = Consume_();
-    auto expr = Expr_();
+    auto expr = Check_(";") ? nullptr : Expr_();
     Expect_(";");
     return std::make_unique<ReturnStmtNode>(kw.loc, std::move(expr));
   }

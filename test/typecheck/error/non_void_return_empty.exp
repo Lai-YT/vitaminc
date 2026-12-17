@@ -1,0 +1,2 @@
+non_void_return_empty.c:2:3: error:   return;
+                                      ^ non-void function should return a value

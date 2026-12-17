@@ -60,7 +60,7 @@ bool TypeChecker::IsInBodyOf_(BodyType type) const {
 }
 
 std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
-  if (type.IsArithmetic()) {
+  if (type.IsArithmetic() || type.Is<VoidType>()) {
     return type.Clone();
   }
 
@@ -124,7 +124,8 @@ std::optional<std::int64_t> TypeChecker::FoldCastConst_(
   if (target_type.Is<Int32Type, EnumType>()) {
     return static_cast<std::int64_t>(static_cast<std::int32_t>(val));
   }
-  assert(false);
+  // Cannot be folded, e.g., (void*)0.
+  return std::nullopt;
 }
 
 void TypeChecker::ConvertIfNeeded_(const Type& target_type,
@@ -268,6 +269,9 @@ void TypeChecker::Visit(VarDeclNode& decl) {
   }
 
   decl.type = ResolveType_(*decl.type);
+  if (decl.type->IsIncomplete()) {
+    ErrorTypeAt_(decl.loc, "variable has incomplete type '{}'", *decl.type);
+  }
   decl.is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
 
   if (decl.init) {
@@ -285,6 +289,12 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
 
   arr_decl.type = ResolveType_(*arr_decl.type);
   arr_decl.is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
+
+  if (const auto& arr_type = *arr_decl.type->As<ArrType>();
+      arr_type.element_type().IsIncomplete()) {
+    ErrorTypeAt_(arr_decl.loc, "array has incomplete element type '{}'",
+                 arr_type.element_type());
+  }
 
   if (const auto& arr_type = *arr_decl.type->As<ArrType>();
       arr_type.IsIncomplete()) {
@@ -368,6 +378,9 @@ void TypeChecker::Visit(RecordDeclNode& record_decl) {
 
 void TypeChecker::Visit(FieldNode& field) {
   field.type = ResolveType_(*field.type);
+  if (field.type->IsIncomplete()) {
+    ErrorTypeAt_(field.loc, "field has incomplete type '{}'", *field.type);
+  }
 }
 
 void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
@@ -515,7 +528,11 @@ void TypeChecker::Visit(ParamNode& parameter) {
     ErrorAt_(parameter.loc, "redefinition of parameter '{}'", parameter.id);
   }
 
+  parameter.type = ResolveType_(*parameter.type);
   parameter.type = parameter.type->Decay();
+  if (parameter.type->Is<VoidType>()) {
+    ErrorAt_(parameter.loc, "argument may not have 'void' type");
+  }
 
   if (!parameter.id.empty()) {
     auto symbol = std::make_unique<SymbolEntry>(parameter);
@@ -591,8 +608,20 @@ void TypeChecker::Visit(ForStmtNode& for_stmt) {
 }
 
 void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
-  ret_stmt.expr->Accept(*this);
   assert(current_func_return_type_);
+  // 6.8.6.4 A return statement with an expression shall not appear in a
+  // function whose return type is void. A return statement without an
+  // expression shall only appear in a function whose return type is void.
+  if (!ret_stmt.expr) {
+    if (!current_func_return_type_->Is<VoidType>()) {
+      ErrorAt_(ret_stmt.loc, "non-void function should return a value");
+    }
+    return;
+  }
+  ret_stmt.expr->Accept(*this);
+  if (current_func_return_type_->Is<VoidType>()) {
+    ErrorAt_(ret_stmt.loc, "void function should not return a value");
+  }
   if (!ret_stmt.expr->type->IsConvertibleTo(*current_func_return_type_)) {
     ErrorTypeAt_(
         ret_stmt.expr->loc,
@@ -781,11 +810,10 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
     ErrorTypeAt_(pred->loc, "used type '{}' where scalar type is required",
                  *pred->type);
   }
-  if (!(then->type->IsArithmetic() && or_else->type->IsArithmetic()) &&
-      !then->type->IsEqual(*or_else->type)) {
+  auto error_incompatible_operand = [&]() {
     ErrorTypeAt_(cond_expr.loc, "incompatible operand types ('{}' and '{}')",
                  *then->type, *or_else->type);
-  }
+  };
   // If both the second and third operands have arithmetic type, the result
   // type that would be determined by the usual arithmetic conversions, were
   // they applied to those two operands, is the type of the result. If both
@@ -793,8 +821,26 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
   // both operands have void type, the result has void type.
   if (then->type->IsArithmetic() && or_else->type->IsArithmetic()) {
     cond_expr.type = UsualArithmeticConvert_(then, or_else);
-  } else {
+  } else if (then->type->IsEqual(*or_else->type)) {
     cond_expr.type = then->type->Clone();
+  } else if (then->type->Is<PtrType>() && or_else->type->Is<PtrType>()) {
+    // If both the second and third operands are pointers or one is a null
+    // pointer constant and the other is a pointer, the result type is a pointer
+    // to a type qualified with all the type qualifiers of the types pointed-to
+    // by both operands. Furthermore, if both operands are pointers to
+    // compatible types or to differently qualified versions of compatible
+    // types, the result type is a pointer to an appropriately qualified version
+    // of the composite type; if one operand is a null pointer constant, the
+    // result has the type of the other operand; ...
+    if (then->type->IsVoidPtr() || then->type->IsEqual(*or_else->type)) {
+      cond_expr.type = then->type->Clone();
+    } else if (or_else->type->IsVoidPtr()) {
+      cond_expr.type = or_else->type->Clone();
+    } else {
+      error_incompatible_operand();
+    }
+  } else {
+    error_incompatible_operand();
   }
 
   if (pred->int_const_val && then->int_const_val && or_else->int_const_val) {
@@ -937,7 +983,13 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       const auto* ptr_type = (*operand)->type->As<PtrType>();
       if (!ptr_type) {
         ErrorTypeAt_((*operand)->loc,
-                     "dereferencing requires pointer operand (have '{}')",
+                     "indirection requires pointer operand ('{}' invalid)",
+                     *(*operand)->type);
+      }
+      if (ptr_type->base_type().IsIncomplete()) {
+        ErrorTypeAt_((*operand)->loc,
+                     "indirection requires pointer to complete object type "
+                     "('{}' invalid)",
                      *(*operand)->type);
       }
       unary_expr.type = ptr_type->base_type().Clone();
@@ -950,10 +1002,22 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
         ErrorAt_((*operand)->loc,
                  "invalid application of 'sizeof' to a function type");
       }
+      if (operand && (*operand)->type->IsIncomplete()) {
+        ErrorTypeAt_(
+            (*operand)->loc,
+            "invalid application of 'sizeof' to an incomplete type '{}'",
+            *(*operand)->type);
+      }
 
       if (auto* type =
               std::get_if<std::unique_ptr<Type>>(&unary_expr.operand)) {
         *type = ResolveType_(**type);
+        if ((*type)->IsIncomplete()) {
+          ErrorTypeAt_(
+              unary_expr.loc,
+              "invalid application of 'sizeof' to an incomplete type '{}'",
+              **type);
+        }
       }
       // The value of the result is implementation-defined, and its type (an
       // unsigned integer type) is `size_t`, ...
@@ -1040,8 +1104,12 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
 void TypeChecker::Visit(CastExprNode& cast_expr) {
   cast_expr.expr->Accept(*this);
   cast_expr.type = ResolveType_(*cast_expr.type);
-  if (!cast_expr.expr->type->IsConvertibleTo(*cast_expr.type) &&
-      !(cast_expr.expr->type->IsScalar() && cast_expr.type->IsScalar())) {
+  // 6.5.4 Unless the type name specifies a void type, the type name shall
+  // specify qualified or unqualified scalar type and the operand shall have
+  // scalar type.
+  if (!cast_expr.type->Is<VoidType>() &&
+      !(cast_expr.type->IsScalar() &&
+        cast_expr.expr->type->Decay()->IsScalar())) {
     ErrorTypeAt_(cast_expr.loc,
                  "operand of type '{}' where scalar type is required",
                  *cast_expr.expr->type);
@@ -1176,7 +1244,10 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
         bin_expr.type = std::make_unique<Int32Type>();
         break;
       }
-      if (lhs_type.Is<PtrType>() && lhs_type.IsEqual(rhs_type)) {
+      if (const auto lhs_decayed = lhs_type.Decay(),
+          rhs_decayed = rhs_type.Decay();
+          lhs_decayed->Is<PtrType>() && rhs_decayed->Is<PtrType>() &&
+          lhs_decayed->IsConvertibleTo(*rhs_decayed)) {
         bin_expr.type = std::make_unique<Int32Type>();
         break;
       }

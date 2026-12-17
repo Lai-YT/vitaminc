@@ -95,7 +95,7 @@ std::string GetLoadOp(const Type& type) {
 }
 
 std::string GetRegType(const Type& type) {
-  return type.Is<PtrType>() ? "l" : "w";
+  return type.Is<PtrType, ArrType, FuncType>() ? "l" : "w";
 }
 
 /// @brief Every expression generates a temporary. The local number of such
@@ -212,6 +212,11 @@ class QbeContext {
 
   int NextLabelNum() {
     return next_label_num_++;
+  }
+
+  /// @note A placeholder number for the void type that should never be used.
+  int InvalidNum() {
+    return -1;
   }
 
   int GetNumOfDecl(const DeclNode& decl) const {
@@ -664,8 +669,13 @@ void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
   // this label.
   auto ret_label = BlockLabel{"ret", label_num};
 
+  const auto& ret_type = func_decl.type->As<FuncType>()->return_type();
   Write_("export\n");
-  Write_("function w ${}(", func_decl.id);
+  if (ret_type.Is<VoidType>()) {
+    Write_("function ${}(", func_decl.id);
+  } else {
+    Write_("function {} ${}(", GetRegType(ret_type), func_decl.id);
+  }
   for (const auto& parameter : func_decl.parameters) {
     parameter->Accept(*this);
     if (parameter != func_decl.parameters.back()) {
@@ -677,18 +687,29 @@ void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
   }
   Write_(") {{\n");
   WriteLabel_(start_label);
-  // Allocate a return-value slot for return statement(s) to place value in.
-  const int ret_val_addr_num = ctx_->NextLocalNum();
-  WriteInstr_("{} =l alloc4 4", FuncScopeTemp{ret_val_addr_num});
-  ctx_->SetReturnTarget(ret_label, ret_val_addr_num);
-  AllocMemForParams_(func_decl.parameters);
-  WriteLabel_(body_label);
-  func_decl.body->Accept(*this);
-  WriteLabel_(ret_label);
-  const int ret_num = ctx_->NextLocalNum();
-  WriteInstr_("{} =w loadw {}", FuncScopeTemp{ret_num},
-              FuncScopeTemp{ret_val_addr_num});
-  WriteInstr_("ret {}", FuncScopeTemp{ret_num});
+  if (ret_type.Is<VoidType>()) {
+    ctx_->SetReturnTarget(ret_label, ctx_->InvalidNum());
+    AllocMemForParams_(func_decl.parameters);
+    WriteLabel_(body_label);
+    func_decl.body->Accept(*this);
+    WriteLabel_(ret_label);
+    WriteInstr_("ret");
+  } else {
+    // Allocate a return-value slot for return statement(s) to place value in.
+    const int ret_val_addr_num = ctx_->NextLocalNum();
+    const int alloc_size = ret_type.Is<PtrType>() ? 8 : 4;
+    WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{ret_val_addr_num}, alloc_size,
+                alloc_size);
+    ctx_->SetReturnTarget(ret_label, ret_val_addr_num);
+    AllocMemForParams_(func_decl.parameters);
+    WriteLabel_(body_label);
+    func_decl.body->Accept(*this);
+    WriteLabel_(ret_label);
+    const int ret_num = ctx_->NextLocalNum();
+    WriteInstr_("{} ={} {} {}", FuncScopeTemp{ret_num}, GetRegType(ret_type),
+                GetLoadOp(ret_type), FuncScopeTemp{ret_val_addr_num});
+    WriteInstr_("ret {}", FuncScopeTemp{ret_num});
+  }
   Write_("}}\n");
 }
 
@@ -858,10 +879,13 @@ void QbeIrGenerator::Visit(const ForStmtNode& for_stmt) {
 }
 
 void QbeIrGenerator::Visit(const ReturnStmtNode& ret_stmt) {
-  ret_stmt.expr->Accept(*this);
-  int ret_num = ctx_->TakePrevExprNum();
-  WriteInstr_("storew {}, {}", FuncScopeTemp{ret_num},
-              FuncScopeTemp{ctx_->CurrentReturnValueAddrNum()});
+  if (ret_stmt.expr) {
+    ret_stmt.expr->Accept(*this);
+    int ret_num = ctx_->TakePrevExprNum();
+    WriteInstr_("{} {}, {}", GetStoreOp(*ret_stmt.expr->type),
+                FuncScopeTemp{ret_num},
+                FuncScopeTemp{ctx_->CurrentReturnValueAddrNum()});
+  }
   WriteInstr_("jmp {}", ctx_->CurrentReturnTarget());
   WriteLabel_(BlockLabel{"after_return", ctx_->NextLabelNum()});
 }
@@ -1110,20 +1134,28 @@ void QbeIrGenerator::Visit(const CondExprNode& cond_expr) {
               FuncScopeTemp{first_num});
   WriteInstr_("jnz {}, {}, {}", FuncScopeTemp{first_res}, second_label,
               third_label);
-  const int res_num = ctx_->NextLocalNum();
+  const bool is_void = cond_expr.type->Is<VoidType>();
+  const int res_num = is_void ? ctx_->InvalidNum() : ctx_->NextLocalNum();
+  const auto reg_type = is_void ? std::string{} : GetRegType(*cond_expr.type);
   WriteLabel_(second_label);
   cond_expr.then->Accept(*this);
-  const int second_num = ctx_->TakePrevExprNum();
-  WriteInstr_("{} =w copy {}", FuncScopeTemp{res_num},
-              FuncScopeTemp{second_num});
+  if (!is_void) {
+    const int second_num = ctx_->TakePrevExprNum();
+    WriteInstr_("{} ={} copy {}", FuncScopeTemp{res_num}, reg_type,
+                FuncScopeTemp{second_num});
+  }
   WriteInstr_("jmp {}", end_label);
   WriteLabel_(third_label);
   cond_expr.or_else->Accept(*this);
-  const int third_num = ctx_->TakePrevExprNum();
-  WriteInstr_("{} =w copy {}", FuncScopeTemp{res_num},
-              FuncScopeTemp{third_num});
+  if (!is_void) {
+    const int third_num = ctx_->TakePrevExprNum();
+    WriteInstr_("{} ={} copy {}", FuncScopeTemp{res_num}, reg_type,
+                FuncScopeTemp{third_num});
+  }
   WriteLabel_(end_label);
-  ctx_->RecordPrevExprNum(res_num);
+  if (!is_void) {
+    ctx_->RecordPrevExprNum(res_num);
+  }
 }
 
 void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
@@ -1143,30 +1175,33 @@ void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
     arg_nums.push_back(arg_num);
   }
 
-  const int res_num = ctx_->NextLocalNum();
+  const bool is_void = call_expr.type->Is<VoidType>();
+  const int res_num = is_void ? ctx_->InvalidNum() : ctx_->NextLocalNum();
   Write_(kIndentStr);
   if (const auto* id_expr =
           dynamic_cast<IdExprNode*>(call_expr.func_expr.get());
       id_expr && id_expr->IsBuiltin(BuiltinKind::kPrint)) {
     Write_("{} =w call $printf(", FuncScopeTemp{res_num});
     Write_("l {}, ", user_defined::GlobalPointer{"__builtin_print_format"});
+  } else if (is_void) {
+    // Call the void function through its address.
+    Write_("call {}(", FuncScopeTemp{func_num});
   } else {
     // Call the function through its address.
-    Write_("{} =w call {}(", FuncScopeTemp{res_num}, FuncScopeTemp{func_num});
+    Write_("{} ={} call {}(", FuncScopeTemp{res_num},
+           GetRegType(*call_expr.type), FuncScopeTemp{func_num});
   }
   // Traverse the argument number along with the argument to get the type.
   for (auto i = size_t{0}, e = arg_nums.size(); i < e; ++i) {
-    if (call_expr.args.at(i)->type->Is<PtrType>()) {
-      Write_("l %.{}", arg_nums.at(i));
-    } else {
-      Write_("w %.{}", arg_nums.at(i));
-    }
+    Write_("{} %.{}", GetRegType(*call_expr.args.at(i)->type), arg_nums.at(i));
     if (i != e - 1) {
       Write_(", ");
     }
   }
   Write_(")\n");
-  ctx_->RecordPrevExprNum(res_num);
+  if (!is_void) {
+    ctx_->RecordPrevExprNum(res_num);
+  }
 }
 
 void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
@@ -1294,9 +1329,7 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
     case UnaryOperator::kDeref: {
       const auto& operand_type =
           std::get<std::unique_ptr<ExprNode>>(unary_expr.operand)->type;
-      // Is function pointer.
-      if (const auto* ptr_type = operand_type->As<PtrType>();
-          ptr_type && ptr_type->base_type().Is<FuncType>()) {
+      if (operand_type->IsFuncPtr()) {
         // No-op; the function itself also evaluates to the address.
         break;
       }
@@ -1335,14 +1368,42 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
 
 void QbeIrGenerator::Visit(const CastExprNode& cast_expr) {
   cast_expr.expr->Accept(*this);
+
+  const auto& src = cast_expr.expr->type;
+  const auto& dst = cast_expr.type;
+  if (dst->Is<VoidType>()) {
+    if (!src->Is<VoidType>()) {
+      (void)ctx_->TakePrevExprNum();
+    }
+    return;
+  }
   const int val_num = ctx_->TakePrevExprNum();
-  if (cast_expr.type->Is<CharType>()) {
+  if (dst->Is<CharType>()) {
     const int res_num = ctx_->NextLocalNum();
     WriteInstr_("{} =w extsb {}", FuncScopeTemp{res_num},
                 FuncScopeTemp{val_num});
     ctx_->RecordPrevExprNum(res_num);
     return;
   }
+
+  // Extend non-pointer integer values to 64 bits when converting them to
+  // pointers.
+  if (src->IsInteger() && dst->Is<PtrType>()) {
+    const int res_num = ctx_->NextLocalNum();
+    const auto* ext_op = cast_expr.expr->type->IsUnsigned() ? "extuw" : "extsw";
+    WriteInstr_("{} =l {} {}", FuncScopeTemp{res_num}, ext_op,
+                FuncScopeTemp{val_num});
+    ctx_->RecordPrevExprNum(res_num);
+    return;
+  }
+  if (src->Is<PtrType, ArrType, FuncType>() && dst->IsInteger()) {
+    const int res_num = ctx_->NextLocalNum();
+    WriteInstr_("{} =w copy {}", FuncScopeTemp{res_num},
+                FuncScopeTemp{val_num});
+    ctx_->RecordPrevExprNum(res_num);
+    return;
+  }
+
   // Most conversions require no explicit instruction because QBE uses a small
   // set of primitive types, and conversions that preserve the underlying
   // representation can reuse the original value.
@@ -1369,10 +1430,14 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
       // can be eliminated if it has no side effects or if its definition is
       // immediately dead. However, we leave these optimizations to QBE.
       bin_expr.lhs->Accept(*this);
-      (void)ctx_->TakePrevExprNum();
+      if (!bin_expr.lhs->type->Is<VoidType>()) {
+        (void)ctx_->TakePrevExprNum();
+      }
       bin_expr.rhs->Accept(*this);
-      const int right_num = ctx_->TakePrevExprNum();
-      ctx_->RecordPrevExprNum(right_num);
+      if (!bin_expr.rhs->type->Is<VoidType>()) {
+        const int right_num = ctx_->TakePrevExprNum();
+        ctx_->RecordPrevExprNum(right_num);
+      }
     } break;
 
     case BinaryOperator::kLand:

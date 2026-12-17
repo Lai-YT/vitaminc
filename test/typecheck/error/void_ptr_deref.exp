@@ -1,0 +1,2 @@
+void_ptr_deref.c:4:12: error:   int y = *p;
+                                         ^ indirection requires pointer to complete object type ('void*' invalid)

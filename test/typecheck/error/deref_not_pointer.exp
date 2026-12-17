@@ -1,2 +1,2 @@
 deref_not_pointer.c:3:11: error:   return *a;
-                                           ^ dereferencing requires pointer operand (have 'int')
+                                           ^ indirection requires pointer operand ('int' invalid)

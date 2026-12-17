@@ -26,6 +26,9 @@ class Type {
     return (!!As<T>() || ...);
   }
 
+  bool IsFuncPtr() const noexcept;
+  bool IsVoidPtr() const noexcept;
+
   // 6.2.5 The type char, the signed and unsigned integer types, and the
   // enumerated types are collectively called integer types.
   bool IsInteger() const noexcept;
@@ -100,6 +103,17 @@ class UnknownType : public Type {
   std::size_t size() const override;
 };
 
+class VoidType : public Type {
+ public:
+  bool IsEqual(const Type& that) const noexcept override;
+  bool IsIncomplete() const noexcept override {
+    return true;
+  }
+  std::size_t size() const override;
+  std::string ToString() const override;
+  std::unique_ptr<Type> Clone() const override;
+};
+
 /// @brief A signed 32-bit integer type.
 class Int32Type : public Type {
  public:
@@ -152,6 +166,7 @@ class PtrType : public Type {
   std::unique_ptr<Type> Clone() const override;
 
  private:
+  bool ConvertibleHook_(const Type& that) const noexcept override;
   std::unique_ptr<Type> base_type_;
 };
 
