@@ -43,7 +43,6 @@ std::string GetBinaryOperator(BinaryOperator op, bool is_unsigned = false) {
       return is_unsigned ? "udiv" : "div";
     case BinaryOperator::kMod:
       return is_unsigned ? "urem" : "rem";
-    // TODO: update comparison instructions with no data type, such as "gt".
     case BinaryOperator::kGt:
       return is_unsigned ? "cugtw" : "csgtw";
     case BinaryOperator::kGte:
@@ -715,12 +714,7 @@ void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
 
 void QbeIrGenerator::Visit(const ParamNode& parameter) {
   int id_num = ctx_->NextLocalNum();
-  // TODO: support different data types
-  if (parameter.type->Is<PtrType>()) {
-    Write_("l %.{}", id_num);
-  } else {
-    Write_("w %.{}", id_num);
-  }
+  Write_("{} %.{}", GetRegType(*parameter.type), id_num);
   ctx_->SetNumOfDecl(parameter, id_num);
 }
 
