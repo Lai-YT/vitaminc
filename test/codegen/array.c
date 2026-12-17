@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int global_arr[2] = {1, 2};
 
 int main() {
@@ -5,28 +7,28 @@ int main() {
   int a[4];
 
   a[0] = 1;
-  __builtin_print(a[0]);
+  printf("%d\n", a[0]);
 
   a[1] = 2;
   a[2] = a[1];
-  __builtin_print(a[2]);
+  printf("%d\n", a[2]);
 
   a[3] = 2 + a[2];
-  __builtin_print(a[3]);
+  printf("%d\n", a[3]);
 
   int b = 2, c = 0, d[4] = {1, b, c = 3, 4};
-  __builtin_print(d[0]);
-  __builtin_print(d[1]);
-  __builtin_print(d[2]);
-  __builtin_print(d[3]);
+  printf("%d\n", d[0]);
+  printf("%d\n", d[1]);
+  printf("%d\n", d[2]);
+  printf("%d\n", d[3]);
 
   int e[3] = {1};
-  __builtin_print(e[0]);
-  __builtin_print(e[1]);
-  __builtin_print(e[2]);
+  printf("%d\n", e[0]);
+  printf("%d\n", e[1]);
+  printf("%d\n", e[2]);
 
   global_arr[1] = 3;
-  __builtin_print(global_arr[0]);
-  __builtin_print(global_arr[1]);
+  printf("%d\n", global_arr[0]);
+  printf("%d\n", global_arr[1]);
   return 0;
 }

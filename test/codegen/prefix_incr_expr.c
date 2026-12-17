@@ -1,9 +1,11 @@
+int printf(char*, ...);
+
 int g = 1;
 int main() {
-  __builtin_print(++g);
-  __builtin_print(g);
+  printf("%d\n", ++g);
+  printf("%d\n", g);
   int i = 1;
-  __builtin_print(++i);
-  __builtin_print(i);
+  printf("%d\n", ++i);
+  printf("%d\n", i);
   return 0;
 }

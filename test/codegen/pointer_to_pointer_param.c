@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int add(int** x, int** y) {
   return **x + **y;
 }
@@ -7,6 +9,6 @@ int main() {
   int b = 5;
   int* c = &a;
   int* d = &b;
-  __builtin_print(add(&c, &d));
+  printf("%d\n", add(&c, &d));
   return 0;
 }

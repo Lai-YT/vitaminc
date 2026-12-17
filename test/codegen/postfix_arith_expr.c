@@ -1,11 +1,13 @@
+int printf(char*, ...);
+
 int main() {
   int a = 0;
 
-  __builtin_print(a++);
-  __builtin_print(a--);
+  printf("%d\n", a++);
+  printf("%d\n", a--);
 
   int b = a++;
-  __builtin_print(b++);
+  printf("%d\n", b++);
 
   return 0;
 }

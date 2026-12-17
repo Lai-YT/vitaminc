@@ -759,11 +759,6 @@ void QbeIrGenerator::Visit(const ExternDeclNode& extern_decl) {
 }
 
 void QbeIrGenerator::Visit(const TransUnitNode& trans_unit) {
-  // Generate the data of builtin functions.
-  Write_("data {} = align 1 {{ b \"{}\", }}\n",
-         user_defined::GlobalPointer{"__builtin_print_format"},
-         EscapeString(std::string{"%d\n"} + '\0'));
-
   for (const auto& extern_decl : trans_unit.extern_decls) {
     extern_decl->Accept(*this);
   }

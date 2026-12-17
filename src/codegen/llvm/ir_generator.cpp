@@ -505,22 +505,6 @@ void LLVMIRGenerator::Visit(const ExternDeclNode& extern_decl) {
 }
 
 void LLVMIRGenerator::Visit(const TransUnitNode& trans_unit) {
-  // Generate builtin print function.
-  auto arg = llvm::ArrayRef<llvm::Type*>{
-      builder_helper_.GetOrCreateLLVMType(Int32Type{})};
-  auto* builtin_print =
-      llvm::FunctionType::get(builder_.getInt32Ty(), arg, false);
-  llvm::Function::Create(builtin_print, llvm::Function::ExternalLinkage,
-                         "__builtin_print", module_);
-
-  // Generate printf function.
-  auto* printf = llvm::FunctionType::get(
-      builder_.getInt32Ty(), {builder_.getPtrTy()}, /* isVarArg */ true);
-  llvm::Function::Create(printf, llvm::Function::ExternalLinkage, "printf",
-                         module_);
-
-  builder_.CreateGlobalString("%d\n", "__builtin_print_format", 0, &module_);
-
   for (const auto& extern_decl : trans_unit.extern_decls) {
     extern_decl->Accept(*this);
   }

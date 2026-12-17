@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int main() {
   //
   // while statement
@@ -6,7 +8,7 @@ int main() {
   while (i > 0) {
     i = i - 1;
   }
-  __builtin_print(i);
+  printf("%d\n", i);
 
   //
   // Nested while statement
@@ -17,10 +19,10 @@ int main() {
     while (k > 0) {
       k = k - 1;
     }
-    __builtin_print(k);
+    printf("%d\n", k);
     j = j - 1;
   }
-  __builtin_print(j);
+  printf("%d\n", j);
 
   //
   // do-while statement
@@ -29,7 +31,7 @@ int main() {
   do {
     k = k + 1;
   } while (k < 5);
-  __builtin_print(k);
+  printf("%d\n", k);
 
   //
   // Nested do-while statement
@@ -40,9 +42,9 @@ int main() {
     do {
       m = m + 1;
     } while (m < 5);
-    __builtin_print(m);
+    printf("%d\n", m);
     l = l + 1;
   } while (l < 5);
-  __builtin_print(l);
+  printf("%d\n", l);
   return 0;
 }

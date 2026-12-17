@@ -74,13 +74,10 @@ TransUnit <invalid loc>
           CompoundStmt <38:29>
             ExprStmt <39:5>
               FuncCallExpr <39:5> int
-                IdExpr <39:5> __builtin_print: int (int)
-                ArgExpr <39:21> int
-                  FuncCallExpr <39:21> int
-                    IdExpr <39:21> take_void_ptr: int (void*)
-                    ArgExpr <39:35> int*
-                      UnaryExpr <39:35> int* &
-                        IdExpr <39:36> x: int
+                IdExpr <39:5> take_void_ptr: int (void*)
+                ArgExpr <39:19> int*
+                  UnaryExpr <39:19> int* &
+                    IdExpr <39:20> x: int
         DeclStmt <42:3>
           ArrDecl <42:8> arr: char[4]
             StrLiteralExpr <42:17> "abc": char[4]

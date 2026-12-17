@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int main() {
   union u;
 
@@ -12,21 +14,21 @@ int main() {
   union shape s = {3, 4, 5};
 
   // Every member shares the same starting memory address, so their value are the same.
-  __builtin_print(s.square);
-  __builtin_print(s.circle);
-  __builtin_print(s.triangle);
+  printf("%d\n", s.square);
+  printf("%d\n", s.circle);
+  printf("%d\n", s.triangle);
 
   s.circle = 4;
-  __builtin_print(s.square);
-  __builtin_print(s.circle);
-  __builtin_print(s.triangle);
+  printf("%d\n", s.square);
+  printf("%d\n", s.circle);
+  printf("%d\n", s.triangle);
 
   union birth_place {
     int tw;
     int us;
   } yt = {1};
 
-  __builtin_print(yt.tw);
+  printf("%d\n", yt.tw);
 
   return 0;
 }

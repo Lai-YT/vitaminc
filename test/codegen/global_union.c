@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 union U {
   int v;
   int* p;
@@ -6,10 +8,10 @@ union U {
 union U uu;
 
 int main() {
-  __builtin_print(u.v);
+  printf("%d\n", u.v);
 
   int a = 1;
   uu.p = &a;
-  __builtin_print(*uu.p);
+  printf("%d\n", *uu.p);
   return 0;
 }

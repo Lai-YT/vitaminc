@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int main() {
   struct S {
     int x;
@@ -5,20 +7,20 @@ int main() {
   };
   /* sizeof expressions */
   int x = 1;
-  __builtin_print(sizeof x);
-  __builtin_print(sizeof &x);
+  printf("%d\n", sizeof x);
+  printf("%d\n", sizeof &x);
   int a[3];
-  __builtin_print(sizeof a);
-  __builtin_print(sizeof(1 + 1));
-  __builtin_print(sizeof sizeof a);
+  printf("%d\n", sizeof a);
+  printf("%d\n", sizeof(1 + 1));
+  printf("%d\n", sizeof sizeof a);
   struct S s;
-  __builtin_print(sizeof s);
+  printf("%d\n", sizeof s);
 
 
   /* sizeof types */
-  __builtin_print(sizeof(int));
-  __builtin_print(sizeof(int*));
-  __builtin_print(sizeof(int[3]));
-  __builtin_print(sizeof(struct S));
+  printf("%d\n", sizeof(int));
+  printf("%d\n", sizeof(int*));
+  printf("%d\n", sizeof(int[3]));
+  printf("%d\n", sizeof(struct S));
   return 0;
 }

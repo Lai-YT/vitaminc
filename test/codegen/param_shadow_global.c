@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int *a;
 
 int foo(int a) {
@@ -6,6 +8,6 @@ int foo(int a) {
 
 int main() {
   int a = 2;
-  __builtin_print(foo(a));
+  printf("%d\n", foo(a));
   return 0;
 }

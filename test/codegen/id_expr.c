@@ -1,5 +1,7 @@
+int printf(char*, ...);
+
 int main() {
   int i = 10;
-  __builtin_print(i);
+  printf("%d\n", i);
   return 0;
 }

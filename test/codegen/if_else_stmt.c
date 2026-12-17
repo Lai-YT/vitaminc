@@ -1,19 +1,21 @@
+int printf(char*, ...);
+
 int main() {
   //
   // if statement
   //
   if (1) {
-    __builtin_print(1);
+    printf("%d\n", 1);
   }
-  __builtin_print(2);
+  printf("%d\n", 2);
 
   //
   // if-else statement
   //
   if (1) {
-    __builtin_print(3);
+    printf("%d\n", 3);
   } else {
-    __builtin_print(4);
+    printf("%d\n", 4);
   }
 
   //
@@ -22,27 +24,27 @@ int main() {
   //
   if (1) {
     if (1) {
-      __builtin_print(5);
+      printf("%d\n", 5);
     } else {
-      __builtin_print(6);
+      printf("%d\n", 6);
     }
     if (1) {
-      __builtin_print(7);
+      printf("%d\n", 7);
     }
-    __builtin_print(8);
+    printf("%d\n", 8);
   } else {
-    __builtin_print(9);
+    printf("%d\n", 9);
     if (1) {
-      __builtin_print(10);
+      printf("%d\n", 10);
     } else {
-      __builtin_print(11);
+      printf("%d\n", 11);
     }
     if (1) {
-      __builtin_print(12);
+      printf("%d\n", 12);
     }
-    __builtin_print(13);
+    printf("%d\n", 13);
   }
-  __builtin_print(14);
+  printf("%d\n", 14);
 
   return 0;
 }

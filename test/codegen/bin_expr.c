@@ -1,16 +1,18 @@
+int printf(char*, ...);
+
 int main() {
-  __builtin_print(7 % 6 + 5 * 4 - 3 / 2 + 1);
-  __builtin_print(5 | 4);
-  __builtin_print(5 ^ 4);
-  __builtin_print(5 & 4);
-  __builtin_print(1 << 16);
-  __builtin_print(-1 << 31);
-  __builtin_print(65536 >> 16);
-  __builtin_print(-1 >> 16);
-  __builtin_print(4 && 3);
-  __builtin_print(0 && 2);
-  __builtin_print(5 || 0);
-  __builtin_print(0 || 0);
-  __builtin_print((1, 2));
+  printf("%d\n", 7 % 6 + 5 * 4 - 3 / 2 + 1);
+  printf("%d\n", 5 | 4);
+  printf("%d\n", 5 ^ 4);
+  printf("%d\n", 5 & 4);
+  printf("%d\n", 1 << 16);
+  printf("%d\n", -1 << 31);
+  printf("%d\n", 65536 >> 16);
+  printf("%d\n", -1 >> 16);
+  printf("%d\n", 4 && 3);
+  printf("%d\n", 0 && 2);
+  printf("%d\n", 5 || 0);
+  printf("%d\n", 0 || 0);
+  printf("%d\n", (1, 2));
   return 0;
 }

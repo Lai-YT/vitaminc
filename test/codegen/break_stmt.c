@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int main() {
   int i = 0;
   int x = 0;
@@ -14,7 +16,7 @@ int main() {
     x = x + 1;
     i = i + 1;
   }
-  __builtin_print(x);
+  printf("%d\n", x);
 
   i = 0;
   x = 0;
@@ -25,7 +27,7 @@ int main() {
     x = x + 1;
     i = i + 1;
   } while (i < 10);
-  __builtin_print(x);
+  printf("%d\n", x);
 
   i = 0;
   x = 0;
@@ -35,7 +37,7 @@ int main() {
     }
     x = x + 1;
   }
-  __builtin_print(x);
+  printf("%d\n", x);
 
   //
   // break statement in nested loops
@@ -53,7 +55,7 @@ int main() {
     }
     i = i + 1;
   }
-  __builtin_print(x);
+  printf("%d\n", x);
 
   i = 0;
   x = 0;
@@ -68,7 +70,7 @@ int main() {
     } while (j < 10);
     i = i + 1;
   } while (i < 10);
-  __builtin_print(x);
+  printf("%d\n", x);
 
   i = 0;
   x = 0;
@@ -80,7 +82,7 @@ int main() {
       x = x + 1;
     }
   }
-  __builtin_print(x);
+  printf("%d\n", x);
 
   return 0;
 }

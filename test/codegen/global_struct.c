@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 struct S {
   int x, y;
 } s = {1 /*, 0 */};
@@ -5,10 +7,10 @@ struct S {
 struct S us;
 
 int main() {
-  __builtin_print(s.x);
-  __builtin_print(s.y);
+  printf("%d\n", s.x);
+  printf("%d\n", s.y);
 
-  __builtin_print(us.x);
-  __builtin_print(us.y);
+  printf("%d\n", us.x);
+  printf("%d\n", us.y);
   return 0;
 }

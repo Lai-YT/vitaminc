@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int main() {
   int iterations = 0;
   for (int i = 0; i < 3; i = i + 1) {
@@ -5,6 +7,6 @@ int main() {
       iterations = iterations + 1;
     }
   }
-  __builtin_print(iterations);
+  printf("%d\n", iterations);
   return 0;
 }

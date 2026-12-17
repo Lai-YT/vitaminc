@@ -1,33 +1,35 @@
+int printf(char*, ...);
+
 int *global_ptr;
 
 int main() {
   int a = 10;
   int *b = &a, *c;
-  __builtin_print(a);
+  printf("%d\n", a);
 
   *b = 5;
-  __builtin_print(a);
-  __builtin_print(*b);
+  printf("%d\n", a);
+  printf("%d\n", *b);
 
   c = b;
   *c = 4;
-  __builtin_print(a);
-  __builtin_print(*c);
+  printf("%d\n", a);
+  printf("%d\n", *c);
 
   int* d = c;
   *d = 3;
-  __builtin_print(a);
-  __builtin_print(*d);
+  printf("%d\n", a);
+  printf("%d\n", *d);
 
   int x = 1;
   int y = 2;
   int z = *&x + *&y;
-  __builtin_print(z);
+  printf("%d\n", z);
 
   global_ptr = &x;
-  __builtin_print(*global_ptr);
+  printf("%d\n", *global_ptr);
   *global_ptr = 3;
-  __builtin_print(*global_ptr);
+  printf("%d\n", *global_ptr);
 
   return 0;
 }

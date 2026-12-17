@@ -1,32 +1,34 @@
+int printf(char*, ...);
+
 int main() {
   //
   // switch statement
   //
   switch (3) {
     case 0:
-      __builtin_print(1);
+      printf("%d\n", 1);
       break;
     case 3:
-      __builtin_print(2);
+      printf("%d\n", 2);
       break;
     default:
-      __builtin_print(3);
+      printf("%d\n", 3);
   }
-  __builtin_print(4);
+  printf("%d\n", 4);
 
   //
   // switch statement default in the middle and fall through
   //
   switch (3) {
     case 1:
-      __builtin_print(5);
+      printf("%d\n", 5);
       break;
     default:
-      __builtin_print(6);  // <- Should execute this line.
+      printf("%d\n", 6);  // <- Should execute this line.
     case 2:
-      __builtin_print(7);  // <- And then fall through to this line.
+      printf("%d\n", 7);  // <- And then fall through to this line.
   }
-  __builtin_print(8);
+  printf("%d\n", 8);
 
   //
   // Nested switch statement
@@ -35,46 +37,46 @@ int main() {
     case 1:
       switch (1) {
         case 1:
-          __builtin_print(9);
+          printf("%d\n", 9);
           break;
         case 2:
-          __builtin_print(10);
+          printf("%d\n", 10);
           break;
         default:
-          __builtin_print(11);
+          printf("%d\n", 11);
           break;
       }
-      __builtin_print(12);
+      printf("%d\n", 12);
       break;
     case 2:
       switch (1) {
         case 1:
-          __builtin_print(13);  // <- Should execute this line.
+          printf("%d\n", 13);  // <- Should execute this line.
           break;
         case 2:
-          __builtin_print(14);
+          printf("%d\n", 14);
           break;
         default:
-          __builtin_print(15);
+          printf("%d\n", 15);
           break;
       }
-      __builtin_print(16);
+      printf("%d\n", 16);
       break;
     default:
       switch (1) {
         case 1:
-          __builtin_print(17);
+          printf("%d\n", 17);
           break;
         case 2:
-          __builtin_print(18);
+          printf("%d\n", 18);
           break;
         default:
-          __builtin_print(19);
+          printf("%d\n", 19);
           break;
       }
-      __builtin_print(20);
+      printf("%d\n", 20);
   }
-  __builtin_print(21);
+  printf("%d\n", 21);
 
   return 0;
 }

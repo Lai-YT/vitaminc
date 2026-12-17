@@ -553,19 +553,6 @@ void TypeChecker::Visit(CompoundStmtNode& compound_stmt) {
   env_.PopScope();
 }
 
-void TypeChecker::InstallBuiltins_() {
-  // The supported builtins are:
-  // - int __builtin_print(int)
-
-  auto param_types = std::vector<std::unique_ptr<Type>>{};
-  param_types.emplace_back(std::make_unique<Int32Type>());
-  auto func_type = std::make_unique<FuncType>(std::make_unique<Int32Type>(),
-                                              std::move(param_types));
-  auto symbol = std::make_unique<SymbolEntry>(
-      "__builtin_print", std::move(func_type), BuiltinKind::kPrint);
-  env_.AddSymbol(std::move(symbol), ScopeKind::kFile);
-}
-
 void TypeChecker::Visit(ExternDeclNode& extern_decl) {
   std::visit([this](auto&& extern_decl) { extern_decl->Accept(*this); },
              extern_decl.decl);
@@ -573,11 +560,9 @@ void TypeChecker::Visit(ExternDeclNode& extern_decl) {
 
 void TypeChecker::Visit(TransUnitNode& trans_unit) {
   env_.PushScope(ScopeKind::kFile);
-  InstallBuiltins_();
   for (auto& extern_decl : trans_unit.extern_decls) {
     extern_decl->Accept(*this);
   }
-
   env_.PopScope();
 }
 

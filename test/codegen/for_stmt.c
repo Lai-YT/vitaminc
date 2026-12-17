@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int main() {
   //
   // for loop
@@ -6,7 +8,7 @@ int main() {
   for (int i = 0; i < 5; i = i + 1) {
     j = j + 1;
   }
-  __builtin_print(j);
+  printf("%d\n", j);
 
   //
   // Nested for loop
@@ -17,6 +19,6 @@ int main() {
       k = k + 1;
     }
   }
-  __builtin_print(k);
+  printf("%d\n", k);
   return 0;
 }

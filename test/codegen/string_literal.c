@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int puts(char* s);
 
 char* gp = "global ptr";
@@ -33,9 +35,9 @@ int strlen(char* s) {
 
 int main() {
   // Expression usage & sizeof & subscripting.
-  __builtin_print(sizeof("hello"));
-  __builtin_print("hello"[1]);
-  __builtin_print("hello"[5]);
+  printf("%d\n", sizeof("hello"));
+  printf("%d\n", "hello"[1]);
+  printf("%d\n", "hello"[5]);
   puts("hello from puts");
   puts("concat " "string");
   // Octal and hexadecimal escape sequeneces are treated verbatim.
@@ -53,26 +55,26 @@ int main() {
 
   // Local char array initializers.
   char la[] = "local arr";
-  __builtin_print(sizeof(la));
+  printf("%d\n", sizeof(la));
   puts(la);
 
   char la_brace[] = {"hi"};
-  __builtin_print(sizeof(la_brace));
+  printf("%d\n", sizeof(la_brace));
   puts(la_brace);
 
   char la_pad[8] = "xyz";
-  __builtin_print(sizeof(la_pad));
-  __builtin_print(sum_bytes(la_pad, 8));
+  printf("%d\n", sizeof(la_pad));
+  printf("%d\n", sum_bytes(la_pad, 8));
 
   char la_trunc[3] = "12345";
-  __builtin_print(sizeof(la_trunc));
-  __builtin_print(sum_bytes(la_trunc, 3));
+  printf("%d\n", sizeof(la_trunc));
+  printf("%d\n", sum_bytes(la_trunc, 3));
 
   // Global char array initializers.
-  __builtin_print(sizeof(ga));
+  printf("%d\n", sizeof(ga));
   puts(ga);
-  __builtin_print(sum_bytes(ga_pad, 8));
-  __builtin_print(sum_bytes(ga_trunc, 3));
+  printf("%d\n", sum_bytes(ga_pad, 8));
+  printf("%d\n", sum_bytes(ga_trunc, 3));
 
   // Nested initializers (local & global).
   puts(g_ptrs[0]);
@@ -88,13 +90,13 @@ int main() {
 
   // Embedded NUL.
   char emb[] = "a\0b";
-  __builtin_print(sizeof(emb));
-  __builtin_print(emb[0]);
-  __builtin_print(emb[1]);
-  __builtin_print(emb[2]);
-  __builtin_print(emb[3]);
+  printf("%d\n", sizeof(emb));
+  printf("%d\n", emb[0]);
+  printf("%d\n", emb[1]);
+  printf("%d\n", emb[2]);
+  printf("%d\n", emb[3]);
 
-  __builtin_print(strlen("12345"));
+  printf("%d\n", strlen("12345"));
 
   return 0;
 }

@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 char g_c = 200;
 char g_arr[3] = {10, 20, 30};
 
@@ -12,47 +14,47 @@ char add_char(char a, char b) {
 }
 
 int main() {
-  __builtin_print(sizeof(char));
-  __builtin_print(g_c);
-  __builtin_print(g_arr[0] + g_arr[1] + g_arr[2]);
+  printf("%d\n", sizeof(char));
+  printf("%d\n", g_c);
+  printf("%d\n", g_arr[0] + g_arr[1] + g_arr[2]);
 
   char a = 100;
   char b = 100;
-  __builtin_print(a + b);
+  printf("%d\n", a + b);
 
   char c = 255;
-  __builtin_print(c);
-  __builtin_print(+c);
-  __builtin_print(-c);
+  printf("%d\n", c);
+  printf("%d\n", +c);
+  printf("%d\n", -c);
 
   char d = '?';
   char e = '\0';
-  __builtin_print(d);
-  __builtin_print(e);
+  printf("%d\n", d);
+  printf("%d\n", e);
 
   char arr[4] = {1, 2, 127, 250};
   char* p = &arr[0];
-  __builtin_print(*p);
-  __builtin_print(*(p + 2));
-  __builtin_print(arr[3]);
+  printf("%d\n", *p);
+  printf("%d\n", *(p + 2));
+  printf("%d\n", arr[3]);
 
-  __builtin_print(++a);
-  __builtin_print(a++);
-  __builtin_print(a);
+  printf("%d\n", ++a);
+  printf("%d\n", a++);
+  printf("%d\n", a);
 
   struct S s = {5, 1000, 250};
-  __builtin_print(s.a);
-  __builtin_print(s.b);
-  __builtin_print(s.c);
+  printf("%d\n", s.a);
+  printf("%d\n", s.b);
+  printf("%d\n", s.c);
 
-  __builtin_print(add_char(60, 70));
+  printf("%d\n", add_char(60, 70));
 
   switch (c) {
     case -1:
-      __builtin_print(42);
+      printf("%d\n", 42);
       break;
     default:
-      __builtin_print(0);
+      printf("%d\n", 0);
       break;
   }
 

@@ -36,7 +36,7 @@ int main(void) {
   void* vp = &x;
   int* ip = vp;
   if (vp == ip && ip == vp) {
-    __builtin_print(take_void_ptr(&x));
+    take_void_ptr(&x);
   }
 
   char arr[4] = "abc";

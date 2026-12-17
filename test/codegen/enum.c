@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 enum {
   FALSE,
   TRUE,
@@ -11,7 +13,7 @@ enum E {
 int main() {
   // Convertible to int.
   int f = TRUE;
-  __builtin_print(f);
+  printf("%d\n", f);
 
   enum Color {
     RED,  // 0
@@ -21,8 +23,8 @@ int main() {
 
   int r = RED;
   enum Color b = GREEN;
-  __builtin_print(r);
-  __builtin_print(b);
+  printf("%d\n", r);
+  printf("%d\n", b);
 
   // Enum constants are visible in the scope even if it's declared with a
   // variable.
@@ -36,21 +38,21 @@ int main() {
     SUNDAY,
   } w = MONDAY;
   int t = TUESDAY;
-  __builtin_print(w);
-  __builtin_print(t);
-  __builtin_print(WEDNESDAY) ;
-  __builtin_print(THURSDAY);
-  __builtin_print(FRIDAY);
-  __builtin_print(SATURDAY);
-  __builtin_print(SUNDAY);
+  printf("%d\n", w);
+  printf("%d\n", t);
+  printf("%d\n", WEDNESDAY) ;
+  printf("%d\n", THURSDAY);
+  printf("%d\n", FRIDAY);
+  printf("%d\n", SATURDAY);
+  printf("%d\n", SUNDAY);
 
   enum E u;
   u = X;
-  __builtin_print(u);
+  printf("%d\n", u);
   enum E* v;
   v = &u;
   *v = Y;
-  __builtin_print(*v);
+  printf("%d\n", *v);
 
   return 0;
 }

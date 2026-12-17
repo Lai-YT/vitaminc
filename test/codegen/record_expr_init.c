@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 struct S {
   int x;
   int y;
@@ -18,24 +20,24 @@ int main() {
   int a = 1;
   struct S source = {2, 3, &a};
   struct S copy = source;
-  __builtin_print(copy.x);
-  __builtin_print(copy.y);
-  __builtin_print(*copy.p);
+  printf("%d\n", copy.x);
+  printf("%d\n", copy.y);
+  printf("%d\n", *copy.p);
   union ValOrPtr vop = {4};
   union ValOrPtr vop1 = vop;
-  __builtin_print(vop1.val);
+  printf("%d\n", vop1.val);
   vop1.ptr = &a;
-  __builtin_print(*vop1.ptr);
+  printf("%d\n", *vop1.ptr);
   union ValOrS vos;
   vos.s = source;
-  __builtin_print(vos.s.x);
-  __builtin_print(vos.s.y);
-  __builtin_print(*vos.s.p);
+  printf("%d\n", vos.s.x);
+  printf("%d\n", vos.s.y);
+  printf("%d\n", *vos.s.p);
   union ValOrS vos1 = vos;
-  __builtin_print(vos1.s.x);
-  __builtin_print(vos1.s.y);
-  __builtin_print(*vos1.s.p);
+  printf("%d\n", vos1.s.x);
+  printf("%d\n", vos1.s.y);
+  printf("%d\n", *vos1.s.p);
   vos1.val = 5;
-  __builtin_print(vos1.val);
+  printf("%d\n", vos1.val);
   return 0;
 }

@@ -1,16 +1,18 @@
+int printf(char*, ...);
+
 int main() {
   int a = 10;
   int* pa = &a;
   int** ppa = &pa;
-  __builtin_print(**ppa);
+  printf("%d\n", **ppa);
 
   int b = 20;
   int* pb = &b;
   *ppa = pb;
-  __builtin_print(**ppa);
+  printf("%d\n", **ppa);
 
   **ppa = 30;
-  __builtin_print(b);
+  printf("%d\n", b);
 
   return 0;
 }

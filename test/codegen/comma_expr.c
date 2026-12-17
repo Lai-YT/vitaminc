@@ -1,7 +1,9 @@
+int printf(char*, ...);
+
 int main() {
   int i;
   int* p;
-  __builtin_print((i = 3, p = &i, i));
-  __builtin_print(*p);
+  printf("%d\n", (i = 3, p = &i, i));
+  printf("%d\n", *p);
   return 0;
 }

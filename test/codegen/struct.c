@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int main() {
   struct ss;
 
@@ -11,12 +13,12 @@ int main() {
   // 3 members defined in `struct birth`.
   struct birth bd1 = {3, 5, 1998, 2000, 2002};
 
-  __builtin_print(bd1.date);
-  __builtin_print(bd1.month);
-  __builtin_print(bd1.year);
+  printf("%d\n", bd1.date);
+  printf("%d\n", bd1.month);
+  printf("%d\n", bd1.year);
 
   bd1.date = bd1.date + 2;
-  __builtin_print(bd1.date);
+  printf("%d\n", bd1.date);
 
   struct book {
     int fiction;
@@ -24,9 +26,9 @@ int main() {
     int history;
   } library = {100, 50, 500};
 
-  __builtin_print(library.fiction);
-  __builtin_print(library.sci_fi);
-  __builtin_print(library.history);
+  printf("%d\n", library.fiction);
+  printf("%d\n", library.sci_fi);
+  printf("%d\n", library.history);
 
   struct point {
     int x;
@@ -34,17 +36,17 @@ int main() {
   } p;
   p.x = 1;
   p.y = 2;
-  __builtin_print(p.x);
-  __builtin_print(p.y);
+  printf("%d\n", p.x);
+  printf("%d\n", p.y);
 
   struct point* pp;
   pp = &p;
-  __builtin_print(pp->x);
-  __builtin_print(pp->y);
+  printf("%d\n", pp->x);
+  printf("%d\n", pp->y);
   pp->x = 3;
   pp->y = 4;
-  __builtin_print(pp->x);
-  __builtin_print(pp->y);
+  printf("%d\n", pp->x);
+  printf("%d\n", pp->y);
 
   return 0;
 }

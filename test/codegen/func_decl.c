@@ -1,4 +1,4 @@
-int __builtin_print(int);
+int printf(char*, ...);
 
 int foo(int arr[3], int func(int, int));
 
@@ -6,7 +6,7 @@ int add(int, int);
 
 int main() {
   int arr[3] = {1, 2, 3};
-  __builtin_print(foo(arr, add));
+  printf("%d\n", foo(arr, add));
   return 0;
 }
 

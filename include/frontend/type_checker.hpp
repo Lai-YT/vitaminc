@@ -102,9 +102,6 @@ class TypeChecker : public ModifyingVisitor {
 
   const Type* current_func_return_type_{nullptr};
 
-  /// @brief Installs built-in symbols into the current scope.
-  void InstallBuiltins_();
-
   /// @brief Reconstruct a type while resolving named type references using
   /// definitions in the current scope.
   std::unique_ptr<Type> ResolveType_(const Type&);

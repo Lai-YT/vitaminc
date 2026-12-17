@@ -1,13 +1,15 @@
+int printf(char*, ...);
+
 int main() {
   goto first;
 second:
-  __builtin_print(2);
+  printf("%d\n", 2);
   goto third;
 first:
-  __builtin_print(1);
+  printf("%d\n", 1);
   goto second;
 third:
-  __builtin_print(3);
+  printf("%d\n", 3);
 
   return 0;
 }

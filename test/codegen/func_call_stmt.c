@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 /* Function definitions are tested together since one cannot test function calls
  * without function definitions. */
 
@@ -29,10 +31,10 @@ int variadic(int a, int b, ...) {
 }
 
 int main() {
-  __builtin_print(add_five(sum(1, 2, 3) + 4));
-  __builtin_print(unreachable_after_return1());
-  __builtin_print(unreachable_after_return2());
-  __builtin_print(variadic(1, 2));
-  __builtin_print(variadic(1, 2, 3));
+  printf("%d\n", add_five(sum(1, 2, 3) + 4));
+  printf("%d\n", unreachable_after_return1());
+  printf("%d\n", unreachable_after_return2());
+  printf("%d\n", variadic(1, 2));
+  printf("%d\n", variadic(1, 2, 3));
   return 0;
 }

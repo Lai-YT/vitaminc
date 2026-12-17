@@ -1,3 +1,5 @@
+int printf(char*, ...);
+
 int add(int a, int b) {
   return a + b;
 }
@@ -8,6 +10,6 @@ int call(int (*p)(int, int), int a, int b) {
 
 int main() {
   int (*c)(int (*)(int, int), int, int) = call;
-  __builtin_print(c(add, 1, 2));
+  printf("%d\n", c(add, 1, 2));
   return 0;
 }

@@ -1,6 +1,8 @@
+int printf(char*, ...);
+
 int main() {
-  __builtin_print(!1);
-  __builtin_print(!2);
-  __builtin_print(!0);
+  printf("%d\n", !1);
+  printf("%d\n", !2);
+  printf("%d\n", !0);
   return 0;
 }
