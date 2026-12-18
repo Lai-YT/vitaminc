@@ -279,22 +279,32 @@ Parser::DeclSpecResult Parser::DeclarationSpecifiers_() {
   return TypeSpecifier_();
 }
 
-// type_specifier = "void" | "char" | "int" "unsigned"? | "unsigned" "int"? |
+// type_specifier = "void" | "char" ("unsigned" | "signed")? |
+//                  "int" ("unsigned" | "signed")? |
+//                  "unsigned" ("char" | "int"?) |
 //                  struct_or_union_specifier | enum_specifier
 Parser::DeclSpecResult Parser::TypeSpecifier_() {
   if (Match_("void")) {
     return std::make_unique<VoidType>();
   }
   if (Match_("char")) {
+    if (Match_("unsigned")) {
+      return std::make_unique<UCharType>();
+    }
+    Match_("signed");
     return std::make_unique<CharType>();
   }
   if (Match_("int")) {
     if (Match_("unsigned")) {
       return std::make_unique<UInt32Type>();
     }
+    Match_("signed");
     return std::make_unique<Int32Type>();
   }
   if (Match_("unsigned")) {
+    if (Match_("char")) {
+      return std::make_unique<UCharType>();
+    }
     Match_("int");
     return std::make_unique<UInt32Type>();
   }

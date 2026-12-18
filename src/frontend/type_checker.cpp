@@ -113,10 +113,13 @@ std::optional<std::int64_t> TypeChecker::FoldCastConst_(
     return std::nullopt;
   }
   const std::int64_t val = *expr.int_const_val;
-  if (target_type.Is<CharType>()) {
+  if (target_type.Is<CharType, SCharType>()) {
     // Plain char is signed; convert through signed char to apply its
     // representation and preserve the resulting value in int_const_val.
     return static_cast<std::int64_t>(static_cast<signed char>(val));
+  }
+  if (target_type.Is<UCharType>()) {
+    return static_cast<std::int64_t>(static_cast<unsigned char>(val));
   }
   if (target_type.Is<UInt32Type>()) {
     return static_cast<std::int64_t>(static_cast<std::uint32_t>(val));
@@ -157,7 +160,7 @@ void TypeChecker::PromoteIfNeeded_(std::unique_ptr<ExprNode>& expr) {
   //
   // The integer promotions preserve value including sign. As discussed earlier,
   // whether a "plain" char is treated as signed is implementation-defined.
-  if (expr->type->Is<CharType>()) {
+  if (expr->type->IsCharacter()) {
     ConvertIfNeeded_(Int32Type{}, expr);
   }
 }
@@ -206,7 +209,7 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
   init->Accept(*this);
   if (auto* init_list = dynamic_cast<InitListExprNode*>(init.get())) {
     if (const auto* arr_type = object_type.As<ArrType>()) {
-      if (arr_type->element_type().Is<CharType>() &&
+      if (arr_type->element_type().IsCharacter() &&
           init_list->inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(init_list->inits.front().get())) {
         CheckInitializer_(object_type, init_list->inits.front(), is_global);
@@ -239,7 +242,7 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
     }
   }
   if (const auto* arr_type = object_type.As<ArrType>()) {
-    if (arr_type->element_type().Is<CharType>() &&
+    if (arr_type->element_type().IsCharacter() &&
         dynamic_cast<StrLiteralExprNode*>(init.get())) {
       return;
     }
@@ -304,15 +307,17 @@ void TypeChecker::Visit(ArrDeclNode& arr_decl) {
     // Determine the array size from its initializer.
     std::size_t size = 0;
 
+    // 6.7.8 An array of character type may be initialized by a character string
+    // literal, optionally enclosed in braces.
     if (const auto* str_lit =
             dynamic_cast<const StrLiteralExprNode*>(arr_decl.init.get());
-        str_lit && arr_type.element_type().Is<CharType>()) {
+        str_lit && arr_type.element_type().IsCharacter()) {
       size = str_lit->val.size() + 1;
     } else if (const auto* init_list =
                    dynamic_cast<const InitListExprNode*>(arr_decl.init.get())) {
       size = init_list->inits.size();
       // A string literal in {}.
-      if (arr_type.element_type().Is<CharType>() && size == 1) {
+      if (arr_type.element_type().IsCharacter() && size == 1) {
         if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(
                 init_list->inits.front().get())) {
           size = str_lit->val.size() + 1 /* '\0' */;
@@ -750,6 +755,9 @@ void TypeChecker::Visit(IntConstExprNode& int_expr) {
 }
 
 void TypeChecker::Visit(StrLiteralExprNode& str_expr) {
+  // 6.4.5 For character string literals, the array elements have type char, and
+  // are initialized with the individual bytes of the multibyte character
+  // sequence; ...
   str_expr.type = std::make_unique<ArrType>(std::make_unique<CharType>(),
                                             str_expr.val.size() + 1 /* null */);
 }
@@ -839,12 +847,12 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
 
   // The function expression should have a function type or a pointer to a
   // function type.
-  const auto* func_expr_type = call_expr.func_expr->type.get();
+  const FuncType* func_type = nullptr;
   if (const auto* ptr_type = call_expr.func_expr->type->As<PtrType>()) {
-    func_expr_type = &ptr_type->base_type();
+    func_type = ptr_type->base_type().As<FuncType>();
+  } else {
+    func_type = call_expr.func_expr->type->As<FuncType>();
   }
-
-  const auto* func_type = func_expr_type->As<FuncType>();
   if (!func_type) {
     ErrorTypeAt_(
         call_expr.func_expr->loc,
@@ -1260,6 +1268,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       break;
   };
 
+  // Assume int32 or uint32 as they underwent the usual arithmetic conversion.
   if (!bin_expr.type->Is<Int32Type, UInt32Type>() ||
       !bin_expr.lhs->int_const_val || !bin_expr.rhs->int_const_val) {
     return;

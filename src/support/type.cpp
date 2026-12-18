@@ -29,8 +29,12 @@ bool Type::IsObject() const noexcept {
   return !Is<FuncType>() && !IsIncomplete();
 }
 
+bool Type::IsCharacter() const noexcept {
+  return Is<CharType, UCharType, SCharType>();
+}
+
 bool Type::IsInteger() const noexcept {
-  return Is<Int32Type, UInt32Type, CharType, EnumType>();
+  return Is<Int32Type, UInt32Type, EnumType>() || IsCharacter();
 }
 
 bool Type::IsArithmetic() const noexcept {
@@ -46,11 +50,11 @@ bool Type::IsScalar() const noexcept {
 }
 
 bool Type::IsSigned() const noexcept {
-  return Is<CharType, Int32Type, EnumType>();
+  return Is<CharType, SCharType, Int32Type, EnumType>();
 }
 
 bool Type::IsUnsigned() const noexcept {
-  return Is<UInt32Type>();
+  return Is<UCharType, UInt32Type>();
 }
 
 bool UnknownType::IsEqual(const Type& that) const noexcept {
@@ -126,6 +130,46 @@ std::unique_ptr<Type> CharType::Clone() const {
 }
 
 bool CharType::ConvertibleHook_(const Type& that) const noexcept {
+  return that.IsArithmetic();
+}
+
+bool UCharType::IsEqual(const Type& that) const noexcept {
+  return that.Is<UCharType>();
+}
+
+std::size_t UCharType::size() const {
+  return 1;
+}
+
+std::string UCharType::ToString() const {
+  return "unsigned char";
+}
+
+std::unique_ptr<Type> UCharType::Clone() const {
+  return std::make_unique<UCharType>();
+}
+
+bool UCharType::ConvertibleHook_(const Type& that) const noexcept {
+  return that.IsArithmetic();
+}
+
+bool SCharType::IsEqual(const Type& that) const noexcept {
+  return that.Is<SCharType>();
+}
+
+std::size_t SCharType::size() const {
+  return 1;
+}
+
+std::string SCharType::ToString() const {
+  return "signed char";
+}
+
+std::unique_ptr<Type> SCharType::Clone() const {
+  return std::make_unique<SCharType>();
+}
+
+bool SCharType::ConvertibleHook_(const Type& that) const noexcept {
   return that.IsArithmetic();
 }
 

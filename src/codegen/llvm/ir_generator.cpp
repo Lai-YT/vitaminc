@@ -177,7 +177,7 @@ llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
     const auto& inits = init_list->inits;
 
     if (const auto* arr_type = type.As<ArrType>()) {
-      if (arr_type->element_type().Is<CharType>() && inits.size() == 1 &&
+      if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
         return GenerateInitializers_(type, *inits.front(), addr);
       }
@@ -362,7 +362,7 @@ llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
     // Scalar initialization.
     if (is_global) {
       assert(init.int_const_val);
-      if (type.Is<CharType>()) {
+      if (type.IsCharacter()) {
         return builder_.getInt8(*init.int_const_val);
       }
       assert(type.IsInteger());

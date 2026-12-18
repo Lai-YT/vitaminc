@@ -29,6 +29,9 @@ class Type {
   bool IsFuncPtr() const noexcept;
   bool IsVoidPtr() const noexcept;
 
+  // 6.2.5 The three types char, signed char, and unsigned char are collectively
+  // called the character types.
+  bool IsCharacter() const noexcept;
   // 6.2.5 The type char, the signed and unsigned integer types, and the
   // enumerated types are collectively called integer types.
   bool IsInteger() const noexcept;
@@ -140,6 +143,28 @@ class UInt32Type : public Type {
 
 /// @brief A plain char type implemented as signed.
 class CharType : public Type {
+ public:
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  std::unique_ptr<Type> Clone() const override;
+
+ private:
+  bool ConvertibleHook_(const Type& that) const noexcept override;
+};
+
+class UCharType : public Type {
+ public:
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  std::unique_ptr<Type> Clone() const override;
+
+ private:
+  bool ConvertibleHook_(const Type& that) const noexcept override;
+};
+
+class SCharType : public Type {
  public:
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;

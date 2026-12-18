@@ -77,7 +77,7 @@ std::string GetStoreOp(const Type& type) {
   if (type.Is<PtrType>()) {
     return "storel";
   }
-  if (type.Is<CharType>()) {
+  if (type.IsCharacter()) {
     return "storeb";
   }
   return "storew";
@@ -87,7 +87,7 @@ std::string GetLoadOp(const Type& type) {
   if (type.Is<PtrType>()) {
     return "loadl";
   }
-  if (type.Is<CharType>()) {
+  if (type.IsCharacter()) {
     return "loadsb";
   }
   return "loadw";
@@ -165,7 +165,7 @@ std::string EscapeString(std::string_view str) {
 /// @brief Format a constant expression as a QBE typed value.
 /// @return Formatted QBE value, e.g. "w 4" (word with value 4).
 std::string FormatQBEConstant(const ExprNode& init) {
-  if (init.type->Is<CharType>()) {
+  if (init.type->IsCharacter()) {
     return "b " + std::to_string(*init.int_const_val);
   }
   if (init.type->Is<Int32Type, UInt32Type, EnumType>()) {
@@ -354,7 +354,7 @@ void QbeIrGenerator::GenerateGlobalInitializers_(const Type& type,
     if (const auto* arr_type = type.As<ArrType>()) {
       const auto& inits = init_list->inits;
 
-      if (arr_type->element_type().Is<CharType>() && inits.size() == 1 &&
+      if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
         return GenerateGlobalInitializers_(type, *inits.front(), offset);
       }
@@ -456,7 +456,7 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
     if (const auto* arr_type = type.As<ArrType>()) {
       const auto& inits = init_list->inits;
 
-      if (arr_type->element_type().Is<CharType>() && inits.size() == 1 &&
+      if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
         return GenerateLocalInitializers_(type, *inits.front(), base_addr,
                                           offset);
@@ -1215,7 +1215,7 @@ void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   } else {
     WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
                 GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
-    if (postfix_expr.operand->type->Is<CharType>()) {
+    if (postfix_expr.operand->type->IsCharacter()) {
       // QBE performs word arithmetic without preserving the 8-bit width of
       // char. Sign-extend the result to normalize its representation.
       const int trunc_num = ctx_->NextLocalNum();
@@ -1268,7 +1268,7 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       } else {
         WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
                     GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
-        if (operand.type->Is<CharType>()) {
+        if (operand.type->IsCharacter()) {
           const int trunc_num = ctx_->NextLocalNum();
           WriteInstr_("{} =w extsb {}", FuncScopeTemp{trunc_num},
                       FuncScopeTemp{res_num});
@@ -1358,20 +1358,38 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
 void QbeIrGenerator::Visit(const CastExprNode& cast_expr) {
   cast_expr.expr->Accept(*this);
 
-  const auto& src = cast_expr.expr->type;
-  const auto& dst = cast_expr.type;
+  const auto& src = cast_expr.expr->type->Decay();
+  const auto& dst = cast_expr.type->Decay();
   if (dst->Is<VoidType>()) {
     if (!src->Is<VoidType>()) {
       (void)ctx_->TakePrevExprNum();
     }
     return;
   }
+
+  if (src->IsEqual(*dst)) {
+    return;
+  }
+
   const int val_num = ctx_->TakePrevExprNum();
-  if (dst->Is<CharType>()) {
-    const int res_num = ctx_->NextLocalNum();
-    WriteInstr_("{} =w extsb {}", FuncScopeTemp{res_num},
-                FuncScopeTemp{val_num});
-    ctx_->RecordPrevExprNum(res_num);
+
+  if (src->IsInteger() && dst->IsInteger()) {
+    const auto src_bytes = src->size();
+    const auto dst_bytes = dst->size();
+    if (src_bytes < dst_bytes) {
+      const int res_num = ctx_->NextLocalNum();
+      if (src->IsSigned()) {
+        WriteInstr_("{} ={} extsb {}", FuncScopeTemp{res_num}, GetRegType(*dst),
+                    FuncScopeTemp{val_num});
+      } else {
+        WriteInstr_("{} ={} extub {}", FuncScopeTemp{res_num}, GetRegType(*dst),
+                    FuncScopeTemp{val_num});
+      }
+      ctx_->RecordPrevExprNum(res_num);
+    } else {
+      // Truncation are handled implicitly.
+      ctx_->RecordPrevExprNum(val_num);
+    }
     return;
   }
 
@@ -1385,18 +1403,18 @@ void QbeIrGenerator::Visit(const CastExprNode& cast_expr) {
     ctx_->RecordPrevExprNum(res_num);
     return;
   }
-  if (src->Is<PtrType, ArrType, FuncType>() && dst->IsInteger()) {
+  if (src->Is<PtrType>() && dst->IsInteger()) {
     const int res_num = ctx_->NextLocalNum();
     WriteInstr_("{} =w copy {}", FuncScopeTemp{res_num},
                 FuncScopeTemp{val_num});
     ctx_->RecordPrevExprNum(res_num);
     return;
   }
-
-  // Most conversions require no explicit instruction because QBE uses a small
-  // set of primitive types, and conversions that preserve the underlying
-  // representation can reuse the original value.
-  ctx_->RecordPrevExprNum(val_num);
+  if (src->Is<PtrType>() && dst->Is<PtrType>()) {
+    ctx_->RecordPrevExprNum(val_num);
+    return;
+  }
+  assert(false);
 }
 
 void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
