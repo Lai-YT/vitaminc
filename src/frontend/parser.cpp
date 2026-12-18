@@ -533,10 +533,11 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
       auto arr_type =
           std::make_unique<ArrType>(std::make_unique<UnknownType>(), len);
       auto type = ResolveType(std::move(arr_type), std::move(decl->type));
-      if (!dynamic_cast<ArrDeclNode*>(decl.get())) {
+      if (!dynamic_cast<ArrDeclNode*>(decl.get()) && type->Is<ArrType>()) {
         decl = std::make_unique<ArrDeclNode>(decl->loc, decl->id,
                                              std::move(type), nullptr);
       } else {
+        assert(type->Is<PtrType>() || type->Is<ArrType>());
         decl->type = std::move(type);
       }
     } else if (Match_("(")) {
