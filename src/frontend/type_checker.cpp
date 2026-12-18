@@ -26,30 +26,48 @@ constexpr bool IsInRange(T n) noexcept {
   return n >= std::numeric_limits<R>::min() &&
          n <= std::numeric_limits<R>::max();
 }
-/// @brief LValues are non-enum-constant id, *ptr, arr[i], and struct->member
-/// (->, or . on an lvalue).
+
+// 6.3.2.1 An lvalue is an expression with an object type or an incomplete type
+// other than void; if an lvalue does not designate an object when it is
+// evaluated, the behavior is undefined.
 bool IsLValue(const ExprNode& expr) {
-  if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
-    return !id_expr->const_expr;
+  if (!expr.type->IsObject() &&
+      (!expr.type->IsIncomplete() || expr.type->Is<VoidType>())) {
+    return false;
   }
-  if (const auto* unary_expr = dynamic_cast<const UnaryExprNode*>(&expr)) {
-    return unary_expr->op == UnaryOperator::kDeref;
-  }
-  if (dynamic_cast<const ArrSubExprNode*>(&expr)) {
-    return true;
-  }
-  if (const auto* mem_expr = dynamic_cast<const RecordMemExprNode*>(&expr)) {
-    return mem_expr->op == PostfixOperator::kArrow || IsLValue(*mem_expr->expr);
-  }
-  if (dynamic_cast<const StrLiteralExprNode*>(&expr)) {
-    return true;
-  }
-  return false;
+
+  auto designates_object = [](const ExprNode& expr) {
+    if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
+      return !id_expr->const_expr;
+    }
+
+    if (const auto* unary_expr = dynamic_cast<const UnaryExprNode*>(&expr)) {
+      return unary_expr->op == UnaryOperator::kDeref;
+    }
+
+    if (dynamic_cast<const ArrSubExprNode*>(&expr)) {
+      return true;
+    }
+
+    if (const auto* mem_expr = dynamic_cast<const RecordMemExprNode*>(&expr)) {
+      return mem_expr->op == PostfixOperator::kArrow ||
+             IsLValue(*mem_expr->expr);
+    }
+
+    return false;
+  };
+
+  return designates_object(expr);
 }
 
-/// @brief Arrays and functions are not modifiable.
+// 6.3.2.1 A modifiable lvalue is an lvalue that does not have array type, does
+// not have an incomplete type, does not have a const-qualified type, and if it
+// is a structure or union, does not have any member (including, recursively,
+// any member or element of all contained aggregates or unions) with a
+// const-qualified type.
 bool IsModifiableLValue(const ExprNode& expr) {
-  return IsLValue(expr) && !expr.type->Is<ArrType, FuncType>();
+  return IsLValue(expr) && !expr.type->Is<ArrType>() &&
+         !expr.type->Is<VoidType>();
 }
 
 }  // namespace
@@ -960,7 +978,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
   };
   switch (unary_expr.op) {
     case UnaryOperator::kAddr: {
-      if (!IsLValue(**operand)) {
+      if (!IsLValue(**operand) && !(*operand)->type->Is<FuncType>()) {
         ErrorAt_((*operand)->loc, "taking address requires lvalue operand");
       }
       unary_expr.type = std::make_unique<PtrType>((*operand)->type->Clone());
@@ -977,12 +995,6 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       if (!ptr_type) {
         ErrorTypeAt_((*operand)->loc,
                      "indirection requires pointer operand ('{}' invalid)",
-                     *(*operand)->type);
-      }
-      if (ptr_type->base_type().IsIncomplete()) {
-        ErrorTypeAt_((*operand)->loc,
-                     "indirection requires pointer to complete object type "
-                     "('{}' invalid)",
                      *(*operand)->type);
       }
       unary_expr.type = ptr_type->base_type().Clone();
