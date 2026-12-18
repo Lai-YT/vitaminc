@@ -50,13 +50,14 @@ make test
 $ ./vitaminc --help
 A simple C compiler.
 Usage:
-  ./vitaminc [options] file
+  ./vitaminc [options] file...
 
   -d, --dump-ast           Dump the abstract syntax tree to standard output
-                           without code generation
-  -t, --target [qbe|llvm]  Specify target IR (default: qbe)
-      --emit-ir            Stop after generating IR
-  -S                       Stop after generating assembly
+                           without generating IR
+  -t, --target <qbe|llvm>  Specify target IR (default: qbe)
+      --emit-ir            Generate IR only; do not assemble or link
+  -S                       Compile only; do not assemble or link
+  -c                       Compile and assemble, but do not link
   -o, --output <file>      Write output to <file>
   -h, --help               Display available options
 ```
