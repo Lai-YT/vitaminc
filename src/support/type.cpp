@@ -178,7 +178,7 @@ bool VoidType::IsEqual(const Type& that) const noexcept {
 }
 
 std::size_t VoidType::size() const {
-  return 0;
+  assert(false);
 }
 
 std::string VoidType::ToString() const {
@@ -306,8 +306,7 @@ bool FuncType::ConvertibleHook_(const Type& that) const noexcept {
 }
 
 std::size_t FuncType::size() const {
-  const auto pointer_size = 8;
-  return pointer_size;
+  assert(false);
 }
 
 std::string FuncType::ToString() const {
