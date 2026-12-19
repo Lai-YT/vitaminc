@@ -161,13 +161,13 @@ auto
 
 }  // namespace
 
-void LLVMIRGenerator::Visit(const DeclStmtNode& decl_stmt) {
+void LlvmIrGenerator::Visit(const DeclStmtNode& decl_stmt) {
   for (const auto& decl : decl_stmt.decls) {
     decl->Accept(*this);
   }
 }
 
-llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
+llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
                                                        ExprNode& init,
                                                        llvm::Value* addr) {
   const bool is_global = !addr;
@@ -375,7 +375,7 @@ llvm::Constant* LLVMIRGenerator::GenerateInitializers_(const Type& type,
   return nullptr;
 }
 
-void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
+void LlvmIrGenerator::Visit(const VarDeclNode& decl) {
   auto* var_type = builder_helper_.GetOrCreateLLVMType(*(decl.type));
   if (decl.is_global) {
     llvm::Constant* const_val = nullptr;
@@ -403,7 +403,7 @@ void LLVMIRGenerator::Visit(const VarDeclNode& decl) {
   }
 }
 
-void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
+void LlvmIrGenerator::Visit(const ArrDeclNode& arr_decl) {
   auto* type = builder_helper_.GetOrCreateLLVMType(*(arr_decl.type));
   assert(arr_decl.init);
   if (arr_decl.is_global) {
@@ -422,15 +422,15 @@ void LLVMIRGenerator::Visit(const ArrDeclNode& arr_decl) {
   }
 }
 
-void LLVMIRGenerator::Visit(const RecordDeclNode& record_decl) {
+void LlvmIrGenerator::Visit(const RecordDeclNode& record_decl) {
   /* Do nothing because this node only declares a type. */
 }
 
-void LLVMIRGenerator::Visit(const FieldNode& field) {
+void LlvmIrGenerator::Visit(const FieldNode& field) {
   /* Do nothing because this node only declares a member type in a record. */
 }
 
-void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
+void LlvmIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   auto* type = builder_helper_.GetOrCreateLLVMType(*record_var_decl.type);
   assert(record_var_decl.init);
   if (record_var_decl.is_global) {
@@ -450,7 +450,7 @@ void LLVMIRGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
   }
 }
 
-void LLVMIRGenerator::Visit(const FuncDeclNode& func_decl) {
+void LlvmIrGenerator::Visit(const FuncDeclNode& func_decl) {
   // If there's already a declaration, insert the function body to it.
   // Otherwise, create one.
   auto* func = module_.getFunction(func_decl.id);
@@ -485,32 +485,32 @@ void LLVMIRGenerator::Visit(const FuncDeclNode& func_decl) {
   }
 }
 
-void LLVMIRGenerator::Visit(const ParamNode& parameter) {
+void LlvmIrGenerator::Visit(const ParamNode& parameter) {
   /* Do nothing */
 }
 
-void LLVMIRGenerator::Visit(const LoopInitNode& loop_init) {
+void LlvmIrGenerator::Visit(const LoopInitNode& loop_init) {
   std::visit([this](auto&& clause) { clause->Accept(*this); },
              loop_init.clause);
 }
 
-void LLVMIRGenerator::Visit(const CompoundStmtNode& compound_stmt) {
+void LlvmIrGenerator::Visit(const CompoundStmtNode& compound_stmt) {
   for (const auto& stmt : compound_stmt.stmts) {
     stmt->Accept(*this);
   }
 }
-void LLVMIRGenerator::Visit(const ExternDeclNode& extern_decl) {
+void LlvmIrGenerator::Visit(const ExternDeclNode& extern_decl) {
   std::visit([this](auto&& extern_decl) { extern_decl->Accept(*this); },
              extern_decl.decl);
 }
 
-void LLVMIRGenerator::Visit(const TransUnitNode& trans_unit) {
+void LlvmIrGenerator::Visit(const TransUnitNode& trans_unit) {
   for (const auto& extern_decl : trans_unit.extern_decls) {
     extern_decl->Accept(*this);
   }
 }
 
-void LLVMIRGenerator::Visit(const IfStmtNode& if_stmt) {
+void LlvmIrGenerator::Visit(const IfStmtNode& if_stmt) {
   if_stmt.predicate->Accept(*this);
   auto* predicate_val = val_recorder.ValOfPrevExpr();
   auto* func = builder_helper_.CurrFunc();
@@ -536,7 +536,7 @@ void LLVMIRGenerator::Visit(const IfStmtNode& if_stmt) {
   builder_.SetInsertPoint(end_bb);
 }
 
-void LLVMIRGenerator::Visit(const WhileStmtNode& while_stmt) {
+void LlvmIrGenerator::Visit(const WhileStmtNode& while_stmt) {
   auto label_prefix = std::string{while_stmt.is_do_while ? "do_" : "while_"};
   auto* func = builder_helper_.CurrFunc();
   auto* body_bb =
@@ -581,7 +581,7 @@ void LLVMIRGenerator::Visit(const WhileStmtNode& while_stmt) {
   builder_.SetInsertPoint(end_bb);
 }
 
-void LLVMIRGenerator::Visit(const ForStmtNode& for_stmt) {
+void LlvmIrGenerator::Visit(const ForStmtNode& for_stmt) {
   auto* func = builder_helper_.CurrFunc();
   auto* pred_bb = llvm::BasicBlock::Create(context_, "for_pred", func);
   auto* body_bb = llvm::BasicBlock::Create(context_, "for_body", func);
@@ -611,7 +611,7 @@ void LLVMIRGenerator::Visit(const ForStmtNode& for_stmt) {
   builder_.SetInsertPoint(end_bb);
 }
 
-void LLVMIRGenerator::Visit(const ReturnStmtNode& ret_stmt) {
+void LlvmIrGenerator::Visit(const ReturnStmtNode& ret_stmt) {
   if (ret_stmt.expr) {
     ret_stmt.expr->Accept(*this);
     auto* expr = val_recorder.ValOfPrevExpr();
@@ -621,7 +621,7 @@ void LLVMIRGenerator::Visit(const ReturnStmtNode& ret_stmt) {
   }
 }
 
-void LLVMIRGenerator::Visit(const GotoStmtNode& goto_stmt) {
+void LlvmIrGenerator::Visit(const GotoStmtNode& goto_stmt) {
   llvm::BasicBlock* target_bb =
       builder_helper_.FindBBWithNameOf(goto_stmt.label);
 
@@ -634,17 +634,17 @@ void LLVMIRGenerator::Visit(const GotoStmtNode& goto_stmt) {
   }
 }
 
-void LLVMIRGenerator::Visit(const BreakStmtNode& break_stmt) {
+void LlvmIrGenerator::Visit(const BreakStmtNode& break_stmt) {
   assert(!labels_of_jumpable_blocks.empty());
   builder_helper_.CreateBrIfNoBrBefore(labels_of_jumpable_blocks.back().exit);
 }
 
-void LLVMIRGenerator::Visit(const ContinueStmtNode& continue_stmt) {
+void LlvmIrGenerator::Visit(const ContinueStmtNode& continue_stmt) {
   assert(!labels_of_jumpable_blocks.empty());
   builder_helper_.CreateBrIfNoBrBefore(labels_of_jumpable_blocks.back().entry);
 }
 
-void LLVMIRGenerator::Visit(const SwitchStmtNode& switch_stmt) {
+void LlvmIrGenerator::Visit(const SwitchStmtNode& switch_stmt) {
   switch_stmt.ctrl->Accept(*this);
   auto* ctrl = val_recorder.ValOfPrevExpr();
   auto* end_bb = llvm::BasicBlock::Create(context_, "switch_end",
@@ -679,7 +679,7 @@ void LLVMIRGenerator::Visit(const SwitchStmtNode& switch_stmt) {
   builder_.SetInsertPoint(end_bb);
 }
 
-void LLVMIRGenerator::Visit(const IdLabeledStmtNode& id_labeled_stmt) {
+void LlvmIrGenerator::Visit(const IdLabeledStmtNode& id_labeled_stmt) {
   llvm::BasicBlock* target_bb =
       builder_helper_.FindBBWithNameOf(id_labeled_stmt.label);
 
@@ -694,7 +694,7 @@ void LLVMIRGenerator::Visit(const IdLabeledStmtNode& id_labeled_stmt) {
   id_labeled_stmt.stmt->Accept(*this);
 }
 
-void LLVMIRGenerator::Visit(const CaseStmtNode& case_stmt) {
+void LlvmIrGenerator::Visit(const CaseStmtNode& case_stmt) {
   assert(case_stmt.expr->int_const_val);
   const auto value = *case_stmt.expr->int_const_val;
   auto* val = llvm::ConstantInt::get(builder_.getInt32Ty(), value, true);
@@ -710,7 +710,7 @@ void LLVMIRGenerator::Visit(const CaseStmtNode& case_stmt) {
   labels_of_jumpable_blocks.back().cases.emplace_back(val, case_bb);
 }
 
-void LLVMIRGenerator::Visit(const DefaultStmtNode& default_stmt) {
+void LlvmIrGenerator::Visit(const DefaultStmtNode& default_stmt) {
   auto* default_bb =
       llvm::BasicBlock::Create(context_, "default", builder_helper_.CurrFunc());
   builder_.SetInsertPoint(default_bb);
@@ -720,21 +720,21 @@ void LLVMIRGenerator::Visit(const DefaultStmtNode& default_stmt) {
   labels_of_jumpable_blocks.back().cases.emplace_back(nullptr, default_bb);
 }
 
-void LLVMIRGenerator::Visit(const ExprStmtNode& expr_stmt) {
+void LlvmIrGenerator::Visit(const ExprStmtNode& expr_stmt) {
   expr_stmt.expr->Accept(*this);
 }
 
-void LLVMIRGenerator::Visit(const InitListExprNode& init_expr) {
+void LlvmIrGenerator::Visit(const InitListExprNode& init_expr) {
   // The initializer list itself has no value. Only its individual initializers
   // are relevant, so they should be visited directly.
   assert(false);
 }
 
-void LLVMIRGenerator::Visit(const NullExprNode& null_expr) {
+void LlvmIrGenerator::Visit(const NullExprNode& null_expr) {
   /* do nothing */
 }
 
-void LLVMIRGenerator::Visit(const IdExprNode& id_expr) {
+void LlvmIrGenerator::Visit(const IdExprNode& id_expr) {
   if (id_expr.type->Is<FuncType, ArrType>()) {
     auto* addr = GenerateLValueAddress_(id_expr);
     val_recorder.Record(addr);
@@ -752,23 +752,23 @@ void LLVMIRGenerator::Visit(const IdExprNode& id_expr) {
   val_recorder.Record(res);
 }
 
-void LLVMIRGenerator::Visit(const IntConstExprNode& int_expr) {
+void LlvmIrGenerator::Visit(const IntConstExprNode& int_expr) {
   // NOTE: LLVM Constant does not generate IR code, it can be used directly.
   auto* val = llvm::ConstantInt::get(
       builder_helper_.GetOrCreateLLVMType(*int_expr.type), int_expr.val, true);
   val_recorder.Record(val);
 }
 
-void LLVMIRGenerator::Visit(const StrLiteralExprNode& str_expr) {
+void LlvmIrGenerator::Visit(const StrLiteralExprNode& str_expr) {
   val_recorder.Record(
       builder_.CreateGlobalString(str_expr.val + '\0', "", 0, &module_));
 }
 
-void LLVMIRGenerator::Visit(const ArgExprNode& arg_expr) {
+void LlvmIrGenerator::Visit(const ArgExprNode& arg_expr) {
   arg_expr.arg->Accept(*this);
 }
 
-void LLVMIRGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
+void LlvmIrGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
   auto* res_addr = GenerateLValueAddress_(arr_sub_expr);
   if (arr_sub_expr.type->Is<ArrType, FuncType>()) {
     val_recorder.Record(res_addr);
@@ -786,7 +786,7 @@ void LLVMIRGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
   val_recorder.Record(res_val);
 }
 
-void LLVMIRGenerator::Visit(const CondExprNode& cond_expr) {
+void LlvmIrGenerator::Visit(const CondExprNode& cond_expr) {
   cond_expr.predicate->Accept(*this);
   auto* predicate_val = val_recorder.ValOfPrevExpr();
   auto* func = builder_helper_.CurrFunc();
@@ -825,7 +825,7 @@ void LLVMIRGenerator::Visit(const CondExprNode& cond_expr) {
   }
 }
 
-void LLVMIRGenerator::Visit(const FuncCallExprNode& call_expr) {
+void LlvmIrGenerator::Visit(const FuncCallExprNode& call_expr) {
   // Evaluate the arguments.
   std::vector<llvm::Value*> arg_vals{};
   for (const auto& arg : call_expr.args) {
@@ -877,7 +877,7 @@ void LLVMIRGenerator::Visit(const FuncCallExprNode& call_expr) {
   }
 }
 
-void LLVMIRGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
+void LlvmIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   // Equivalent to ({tmp = i; i +- = 1; tmp;}).
   postfix_expr.operand->Accept(*this);
   auto* operand = val_recorder.ValOfPrevExpr();
@@ -900,7 +900,7 @@ void LLVMIRGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   val_recorder.Record(operand);
 }
 
-void LLVMIRGenerator::Visit(const RecordMemExprNode& mem_expr) {
+void LlvmIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
   auto* res_addr = GenerateLValueAddress_(mem_expr);
   if (mem_expr.type->Is<ArrType, FuncType>()) {
     val_recorder.Record(res_addr);
@@ -911,7 +911,7 @@ void LLVMIRGenerator::Visit(const RecordMemExprNode& mem_expr) {
   val_recorder.Record(res_val);
 }
 
-void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
+void LlvmIrGenerator::Visit(const UnaryExprNode& unary_expr) {
   if (const auto* operand =
           std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand);
       operand && unary_expr.op != UnaryOperator::kAddr) {
@@ -1004,7 +1004,7 @@ void LLVMIRGenerator::Visit(const UnaryExprNode& unary_expr) {
   }
 }
 
-void LLVMIRGenerator::Visit(const CastExprNode& cast_expr) {
+void LlvmIrGenerator::Visit(const CastExprNode& cast_expr) {
   cast_expr.expr->Accept(*this);
   if (cast_expr.type->Is<VoidType>()) {
     if (!cast_expr.expr->type->Is<VoidType>()) {
@@ -1049,7 +1049,7 @@ void LLVMIRGenerator::Visit(const CastExprNode& cast_expr) {
   assert(false);
 }
 
-void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
+void LlvmIrGenerator::Visit(const BinaryExprNode& bin_expr) {
   auto lhs_binop_rhs = [&]() {
     bin_expr.lhs->Accept(*this);
     auto* lhs_val = val_recorder.ValOfPrevExpr();
@@ -1199,7 +1199,7 @@ void LLVMIRGenerator::Visit(const BinaryExprNode& bin_expr) {
   }
 }
 
-void LLVMIRGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
+void LlvmIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
   auto* lhs_addr = GenerateLValueAddress_(*assign_expr.lhs);
   if (assign_expr.type->Is<RecordType>()) {
     // C structs are trivially copyable through memcpy.
@@ -1216,7 +1216,7 @@ void LLVMIRGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
   }
 }
 
-llvm::Value* LLVMIRGenerator::GenerateLValueAddress_(const ExprNode& expr) {
+llvm::Value* LlvmIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
   if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
     if (id_expr->type->Is<FuncType>()) {
       auto* func = module_.getFunction(id_expr->id);

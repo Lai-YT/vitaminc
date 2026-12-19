@@ -265,7 +265,7 @@ class CompileCommand : public Command {
       }
 
       case Target::kLlvm: {
-        LLVMIRGenerator code_generator{output_ir, input_.stem().string()};
+        LlvmIrGenerator code_generator{output_ir, input_.stem().string()};
         trans_unit->Accept(code_generator);
         code_generator.PrintIR();
         break;
@@ -282,9 +282,9 @@ class CompileCommand : public Command {
 };
 
 /// @brief Generates an assembly file from the target IR.
-class CodegenCommand : public Command {
+class CodeGenCommand : public Command {
  public:
-  CodegenCommand(std::filesystem::path input, std::filesystem::path output,
+  CodeGenCommand(std::filesystem::path input, std::filesystem::path output,
                  Target target)
       : input_{std::move(input)}, output_{std::move(output)}, target_{target} {}
 
@@ -417,7 +417,7 @@ std::optional<CompilePipeline> CreatePipeline(
     if (options.stage >= EmitStage::kAsm) {
       if (input.extension() == get_target_ir_ext()) {
         auto output_path = make_output_path(EmitStage::kAsm, stem, ".s");
-        pipeline.Add(std::make_unique<CodegenCommand>(input, output_path,
+        pipeline.Add(std::make_unique<CodeGenCommand>(input, output_path,
                                                       options.target));
         input = output_path;
       } else if (options.stage == EmitStage::kAsm) {

@@ -17,7 +17,7 @@
 #include "ast/visitor.hpp"
 #include "codegen/llvm/ir_builder_helper.hpp"
 
-class LLVMIRGenerator : public NonModifyingVisitor {
+class LlvmIrGenerator : public NonModifyingVisitor {
  public:
   void Visit(const DeclStmtNode&) override;
   void Visit(const LoopInitNode&) override;
@@ -59,7 +59,7 @@ class LLVMIRGenerator : public NonModifyingVisitor {
   void Visit(const BinaryExprNode&) override;
   void Visit(const SimpleAssignmentExprNode&) override;
 
-  LLVMIRGenerator(std::ostream& output, const std::string& filename)
+  LlvmIrGenerator(std::ostream& output, const std::string& filename)
       : output_{output},
         context_{},
         builder_{llvm::IRBuilder<>(context_)},

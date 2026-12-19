@@ -15,7 +15,7 @@
 class QbeContext;
 
 // NOLINTBEGIN(cppcoreguidelines-special-member-functions):
-// The base class `CodeGenerator` already deletes copy and move operations.
+// The base class already deletes copy and move operations.
 // The destructor is defined out-of-class using `= default` because
 // `QbeContext` is an incomplete type in this header; it is not a custom
 // destructor.
