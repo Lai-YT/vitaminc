@@ -545,14 +545,17 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
       auto func_type = std::make_unique<FuncType>(
           std::make_unique<UnknownType>(), CloneParamTypes(param_list.params),
           param_list.is_variadic);
-      // If the direct declarator has a pointer type, this is a declaration of a
-      // function pointer, not a function.
-      if (decl->type->Is<PtrType>()) {
-        decl->type = ResolveType(std::move(func_type), std::move(decl->type));
+
+      auto type = ResolveType(std::move(func_type), std::move(decl->type));
+
+      // A function declaration must have a function type at its outermost
+      // level.
+      if (type->Is<FuncType>()) {
+        decl = std::make_unique<FuncDeclNode>(decl->loc, std::move(decl->id),
+                                              std::move(param_list.params),
+                                              std::move(type), nullptr, false);
       } else {
-        decl = std::make_unique<FuncDeclNode>(
-            decl->loc, std::move(decl->id), std::move(param_list.params),
-            std::move(func_type), nullptr, false);
+        decl->type = std::move(type);
       }
     }
   }

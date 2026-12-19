@@ -39,5 +39,14 @@ TransUnit <invalid loc>
                 IntConstExpr <10:16> 1: int
               ArgExpr <10:19> int
                 IntConstExpr <10:19> 2: int
-        ReturnStmt <11:3>
-          IntConstExpr <11:10> 0: int
+        DeclStmt <13:3>
+          ArrDecl <13:9> ap: int (*)(int, int)[4]
+            InitListExpr <invalid loc> int (*)(int, int)[4]
+        ExprStmt <14:3>
+          SimpleAssignmentExpr <14:9> int (*)(int, int)
+            ArrSubExpr <14:3> int (*)(int, int)
+              IdExpr <14:3> ap: int (*)(int, int)[4]
+              IntConstExpr <14:6> 0: int
+            IdExpr <14:11> add: int (int, int)
+        ReturnStmt <16:3>
+          IntConstExpr <16:10> 0: int
