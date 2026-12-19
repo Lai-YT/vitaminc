@@ -3,14 +3,17 @@
 
 #include <fmt/core.h>
 
+#include <cstddef>
 #include <iosfwd>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "ast/ast.hpp"
 #include "ast/visitor.hpp"
 #include "codegen/qbe/sigil.hpp"
+#include "support/type.hpp"
 
 class QbeContext;
 

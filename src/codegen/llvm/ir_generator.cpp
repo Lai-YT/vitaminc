@@ -1,6 +1,5 @@
 #include "codegen/llvm/ir_generator.hpp"
 
-#include <llvm/ADT/ArrayRef.h>
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/Twine.h>
 #include <llvm/IR/Argument.h>
@@ -20,11 +19,13 @@
 #include <llvm/IR/Value.h>
 #include <llvm/Support/Alignment.h>
 #include <llvm/Support/Casting.h>
+#include <llvm/TargetParser/Host.h>
 
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <functional>
+#include <iosfwd>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -35,6 +36,7 @@
 #include <vector>
 
 #include "ast/ast.hpp"
+#include "codegen/llvm/ir_builder_helper.hpp"
 #include "support/operator.hpp"
 #include "support/type.hpp"
 
@@ -160,6 +162,16 @@ auto
     = std::vector<LabelInfo>{};
 
 }  // namespace
+
+LlvmIrGenerator::LlvmIrGenerator(std::ostream& output,
+                                 const std::string& filename)
+    : output_{output},
+      context_{},
+      builder_{llvm::IRBuilder<>(context_)},
+      module_{llvm::Module(filename, context_)},
+      builder_helper_{LLVMIRBuilderHelper(builder_)} {
+  module_.setTargetTriple(llvm::sys::getDefaultTargetTriple());
+}
 
 void LlvmIrGenerator::Visit(const DeclStmtNode& decl_stmt) {
   for (const auto& decl : decl_stmt.decls) {

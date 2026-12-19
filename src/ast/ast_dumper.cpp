@@ -7,6 +7,7 @@
 #include <variant>
 
 #include "ast/ast.hpp"
+#include "frontend/location.hpp"
 #include "support/operator.hpp"
 #include "support/type.hpp"
 

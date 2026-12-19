@@ -5,17 +5,16 @@
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
-#include <llvm/IR/Type.h>
 #include <llvm/IR/Value.h>
 #include <llvm/Support/raw_os_ostream.h>
-#include <llvm/TargetParser/Host.h>
 
-#include <ostream>
+#include <iosfwd>
 #include <string>
 
 #include "ast/ast.hpp"
 #include "ast/visitor.hpp"
 #include "codegen/llvm/ir_builder_helper.hpp"
+#include "support/type.hpp"
 
 class LlvmIrGenerator : public NonModifyingVisitor {
  public:
@@ -59,14 +58,7 @@ class LlvmIrGenerator : public NonModifyingVisitor {
   void Visit(const BinaryExprNode&) override;
   void Visit(const SimpleAssignmentExprNode&) override;
 
-  LlvmIrGenerator(std::ostream& output, const std::string& filename)
-      : output_{output},
-        context_{},
-        builder_{llvm::IRBuilder<>(context_)},
-        module_{llvm::Module(filename, context_)},
-        builder_helper_{LLVMIRBuilderHelper(builder_)} {
-    module_.setTargetTriple(llvm::sys::getDefaultTargetTriple());
-  }
+  LlvmIrGenerator(std::ostream& output, const std::string& filename);
 
   /// @brief Print LLVM IR to output.
   void PrintIR() {
