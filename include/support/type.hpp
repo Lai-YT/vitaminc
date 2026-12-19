@@ -1,5 +1,5 @@
-#ifndef TYPE_HPP_
-#define TYPE_HPP_
+#ifndef VITAMINC_INCLUDE_SUPPORT_TYPE_HPP_
+#define VITAMINC_INCLUDE_SUPPORT_TYPE_HPP_
 
 #include <cstddef>
 #include <memory>
@@ -397,4 +397,4 @@ class EnumType : public Type {
   bool ConvertibleHook_(const Type& that) const noexcept override;
 };
 
-#endif  // TYPE_HPP_
+#endif  // VITAMINC_INCLUDE_SUPPORT_TYPE_HPP_

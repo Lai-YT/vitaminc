@@ -1,5 +1,5 @@
-#ifndef OPERATOR_HPP_
-#define OPERATOR_HPP_
+#ifndef VITAMINC_INCLUDE_SUPPORT_OPERATOR_HPP_
+#define VITAMINC_INCLUDE_SUPPORT_OPERATOR_HPP_
 
 #include <cstdint>
 
@@ -44,4 +44,4 @@ enum class PostfixOperator : std::uint8_t {
   kArrow,
 };
 
-#endif
+#endif  // VITAMINC_INCLUDE_SUPPORT_OPERATOR_HPP_

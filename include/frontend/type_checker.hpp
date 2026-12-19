@@ -1,5 +1,5 @@
-#ifndef TYPE_CHECKER_HPP_
-#define TYPE_CHECKER_HPP_
+#ifndef VITAMINC_INCLUDE_FRONTEND_TYPE_CHECKER_HPP_
+#define VITAMINC_INCLUDE_FRONTEND_TYPE_CHECKER_HPP_
 
 #include <fmt/core.h>
 
@@ -14,7 +14,7 @@
 #include "ast/ast.hpp"
 #include "ast/visitor.hpp"
 #include "frontend/error.hpp"
-#include "support/location.hpp"
+#include "frontend/location.hpp"
 #include "support/scope.hpp"
 #include "support/type.hpp"
 
@@ -142,4 +142,4 @@ class TypeChecker : public ModifyingVisitor {
   }
 };
 
-#endif  // TYPE_CHECKER_HPP_
+#endif  // VITAMINC_INCLUDE_FRONTEND_TYPE_CHECKER_HPP_

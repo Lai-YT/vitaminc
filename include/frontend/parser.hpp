@@ -1,5 +1,5 @@
-#ifndef PARSER_HPP_
-#define PARSER_HPP_
+#ifndef VITAMINC_INCLUDE_FRONTEND_PARSER_HPP_
+#define VITAMINC_INCLUDE_FRONTEND_PARSER_HPP_
 
 #include <cstddef>
 #include <deque>
@@ -10,7 +10,7 @@
 
 #include "ast/ast.hpp"
 #include "frontend/lexer.hpp"
-#include "support/location.hpp"
+#include "frontend/location.hpp"
 #include "support/type.hpp"
 
 class Parser {
@@ -136,4 +136,4 @@ class Parser {
   [[noreturn]] void ErrorAt_(const Location& loc, std::string_view msg) const;
 };
 
-#endif  // PARSER_HPP_
+#endif  // VITAMINC_INCLUDE_FRONTEND_PARSER_HPP_

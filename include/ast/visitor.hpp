@@ -1,5 +1,5 @@
-#ifndef VISITOR_HPP_
-#define VISITOR_HPP_
+#ifndef VITAMINC_INCLUDE_AST_VISITOR_HPP_
+#define VITAMINC_INCLUDE_AST_VISITOR_HPP_
 
 #include <type_traits>
 
@@ -142,4 +142,4 @@ Visitor<is_modifying>::~Visitor() = default;
 using ModifyingVisitor = Visitor<true>;
 using NonModifyingVisitor = Visitor<false>;
 
-#endif  // VISITOR_HPP_
+#endif  // VITAMINC_INCLUDE_AST_VISITOR_HPP_

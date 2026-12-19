@@ -1,5 +1,5 @@
-#ifndef AST_DUMPER_HPP_
-#define AST_DUMPER_HPP_
+#ifndef VITAMINC_INCLUDE_AST_AST_DUMPER_HPP_
+#define VITAMINC_INCLUDE_AST_AST_DUMPER_HPP_
 
 #include "ast/ast.hpp"
 #include "ast/visitor.hpp"
@@ -55,4 +55,4 @@ class AstDumper : public NonModifyingVisitor {
   Indenter indenter_;
 };
 
-#endif  // AST_DUMPER_HPP_
+#endif  // VITAMINC_INCLUDE_AST_AST_DUMPER_HPP_

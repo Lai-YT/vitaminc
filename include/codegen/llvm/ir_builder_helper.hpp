@@ -1,5 +1,5 @@
-#ifndef LLVM_IR_BUILDER_HELPER_HPP_
-#define LLVM_IR_BUILDER_HELPER_HPP_
+#ifndef VITAMINC_INCLUDE_CODEGEN_LLVM_IR_BUILDER_HELPER_HPP_
+#define VITAMINC_INCLUDE_CODEGEN_LLVM_IR_BUILDER_HELPER_HPP_
 
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Function.h>
@@ -52,4 +52,4 @@ class LLVMIRBuilderHelper {
       builder_;  // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
 };
 
-#endif  // LLVM_IR_BUILDER_HELPER_HPP_
+#endif  // VITAMINC_INCLUDE_CODEGEN_LLVM_IR_BUILDER_HELPER_HPP_

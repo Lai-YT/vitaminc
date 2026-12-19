@@ -15,7 +15,7 @@
 #include <utility>
 
 #include "frontend/error.hpp"
-#include "support/location.hpp"
+#include "frontend/location.hpp"
 
 Lexer::Lexer(std::string filename, std::string content)
     : filename_{std::move(filename)}, content_{std::move(content)} {

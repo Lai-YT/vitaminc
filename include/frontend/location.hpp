@@ -1,5 +1,5 @@
-#ifndef LOCATION_HPP_
-#define LOCATION_HPP_
+#ifndef VITAMINC_INCLUDE_FRONTEND_LOCATION_HPP_
+#define VITAMINC_INCLUDE_FRONTEND_LOCATION_HPP_
 
 #include <ostream>
 
@@ -33,4 +33,4 @@ struct Location {
   }
 };
 
-#endif /* LOCATION_HPP_ */
+#endif  // VITAMINC_INCLUDE_FRONTEND_LOCATION_HPP_

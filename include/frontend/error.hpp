@@ -1,5 +1,5 @@
-#ifndef FRONTEND_ERROR_HPP_
-#define FRONTEND_ERROR_HPP_
+#ifndef VITAMINC_INCLUDE_FRONTEND_ERROR_HPP_
+#define VITAMINC_INCLUDE_FRONTEND_ERROR_HPP_
 
 #include <fmt/core.h>
 
@@ -11,7 +11,7 @@
 #include <string_view>
 #include <utility>
 
-#include "support/location.hpp"
+#include "frontend/location.hpp"
 
 // @brief Report an error message in the following format and exit.
 //
@@ -45,4 +45,4 @@ template <typename... Args>
   std::exit(1);
 }
 
-#endif  // FRONTEND_ERROR_HPP_
+#endif  // VITAMINC_INCLUDE_FRONTEND_ERROR_HPP_

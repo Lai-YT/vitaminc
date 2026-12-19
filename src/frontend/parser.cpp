@@ -15,7 +15,7 @@
 #include "ast/ast.hpp"
 #include "frontend/error.hpp"
 #include "frontend/lexer.hpp"
-#include "support/location.hpp"
+#include "frontend/location.hpp"
 #include "support/operator.hpp"
 #include "support/type.hpp"
 

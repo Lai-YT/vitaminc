@@ -1,5 +1,5 @@
-#ifndef LLVM_IR_GENERATOR_HPP_
-#define LLVM_IR_GENERATOR_HPP_
+#ifndef VITAMINC_INCLUDE_CODEGEN_LLVM_IR_GENERATOR_HPP_
+#define VITAMINC_INCLUDE_CODEGEN_LLVM_IR_GENERATOR_HPP_
 
 #include <llvm/IR/Constant.h>
 #include <llvm/IR/IRBuilder.h>
@@ -102,4 +102,4 @@ class LlvmIrGenerator : public NonModifyingVisitor {
                                         llvm::Value* addr);
 };
 
-#endif  // LLVM_IR_GENERATOR_HPP_
+#endif  // VITAMINC_INCLUDE_CODEGEN_LLVM_IR_GENERATOR_HPP_

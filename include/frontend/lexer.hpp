@@ -1,12 +1,12 @@
-#ifndef LEXER_HPP_
-#define LEXER_HPP_
+#ifndef VITAMINC_INCLUDE_FRONTEND_LEXER_HPP_
+#define VITAMINC_INCLUDE_FRONTEND_LEXER_HPP_
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 
-#include "support/location.hpp"
+#include "frontend/location.hpp"
 
 enum class TokenKind : std::uint8_t {
   kIdentifier,
@@ -68,4 +68,4 @@ class Lexer {
   Location loc_ = {1, 1};
 };
 
-#endif  // LEXER_HPP_
+#endif  // VITAMINC_INCLUDE_FRONTEND_LEXER_HPP_

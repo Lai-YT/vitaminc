@@ -1,5 +1,5 @@
-#ifndef AST_HPP_
-#define AST_HPP_
+#ifndef VITAMINC_INCLUDE_AST_AST_HPP_
+#define VITAMINC_INCLUDE_AST_AST_HPP_
 
 #include <cassert>
 #include <cstdint>
@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "ast/visitor.hpp"
-#include "support/location.hpp"
+#include "frontend/location.hpp"
 #include "support/operator.hpp"
 #include "support/type.hpp"
 
@@ -659,4 +659,4 @@ struct SimpleAssignmentExprNode : public AssignmentExprNode {
   std::unique_ptr<ExprNode> rhs;
 };
 
-#endif  // AST_HPP_
+#endif  // VITAMINC_INCLUDE_AST_AST_HPP_

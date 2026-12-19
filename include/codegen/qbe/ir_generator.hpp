@@ -1,5 +1,5 @@
-#ifndef QBE_IR_GENERATOR_HPP_
-#define QBE_IR_GENERATOR_HPP_
+#ifndef VITAMINC_INCLUDE_CODEGEN_QBE_IR_GENERATOR_HPP_
+#define VITAMINC_INCLUDE_CODEGEN_QBE_IR_GENERATOR_HPP_
 
 #include <fmt/core.h>
 
@@ -159,4 +159,4 @@ class QbeIrGenerator : public NonModifyingVisitor {
   void WriteGlobalZero_(std::size_t size, std::size_t& offset);
 };
 
-#endif  // QBE_IR_GENERATOR_HPP_
+#endif  // VITAMINC_INCLUDE_CODEGEN_QBE_IR_GENERATOR_HPP_

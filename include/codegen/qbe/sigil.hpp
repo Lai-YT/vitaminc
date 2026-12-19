@@ -1,5 +1,5 @@
-#ifndef QBE_SIGIL_HPP_
-#define QBE_SIGIL_HPP_
+#ifndef VITAMINC_INCLUDE_CODEGEN_QBE_SIGIL_HPP_
+#define VITAMINC_INCLUDE_CODEGEN_QBE_SIGIL_HPP_
 
 #include <fmt/core.h>
 #include <fmt/format.h>
@@ -98,4 +98,4 @@ struct fmt::formatter<qbe::compiler_generated::Sigil<prefix>>
   }
 };
 
-#endif  // QBE_SIGIL_HPP_
+#endif  // VITAMINC_INCLUDE_CODEGEN_QBE_SIGIL_HPP_

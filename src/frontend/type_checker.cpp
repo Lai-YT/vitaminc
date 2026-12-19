@@ -13,7 +13,7 @@
 #include <vector>
 
 #include "ast/ast.hpp"
-#include "support/location.hpp"
+#include "frontend/location.hpp"
 #include "support/operator.hpp"
 #include "support/scope.hpp"
 #include "support/symbol.hpp"

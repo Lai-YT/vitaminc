@@ -1,5 +1,5 @@
-#ifndef SCOPE_HPP_
-#define SCOPE_HPP_
+#ifndef VITAMINC_INCLUDE_SUPPORT_SCOPE_HPP_
+#define VITAMINC_INCLUDE_SUPPORT_SCOPE_HPP_
 
 #include <cstdint>
 #include <memory>
@@ -146,4 +146,4 @@ class ScopeStack {
       std::unique_ptr<TableTemplate<Entry>> Scope::*table) const;
 };
 
-#endif  // SCOPE_HPP_
+#endif  // VITAMINC_INCLUDE_SUPPORT_SCOPE_HPP_
