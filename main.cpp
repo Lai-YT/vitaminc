@@ -14,9 +14,23 @@
 #include "driver/command.hpp"
 #include "driver/option.hpp"
 
+namespace {
+
 std::optional<CompilePipeline> CreatePipeline(
     const std::vector<std::filesystem::path>& inputs,
     const std::optional<std::filesystem::path>& output, CompileOptions);
+
+/// @brief Outputs error to unbuffered standard error.
+std::ostream& ErrOut() {
+  return std::cerr << "error: ";
+}
+
+/// @brief Outputs warning to buffered standard error.
+std::ostream& WarnOut() {
+  return std::clog << "warning: ";
+}
+
+}  // namespace
 
 int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
            // catch all exceptions isn't reasonable.
@@ -43,12 +57,12 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
   try {
     opts = cmd_options.parse(argc, argv);
   } catch (const cxxopts::exceptions::exception& e) {
-    std::cerr << e.what() << '\n';
+    ErrOut() << e.what() << '\n';
     std::exit(1);
   }
 
   if (opts.count("help")) {
-    std::cerr << cmd_options.help() << '\n';
+    std::cout << cmd_options.help() << '\n';
     std::exit(0);
   }
 
@@ -69,14 +83,13 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
   } else if (opts["target"].as<std::string>() == "llvm") {
     target = Target::kLlvm;
   } else {
-    std::cerr << "error: unknown target: " << opts["target"].as<std::string>()
-              << "'\n";
+    ErrOut() << "unknown target: " << opts["target"].as<std::string>() << "'\n";
     std::exit(1);
   }
 
   const auto& args = opts.unmatched();
   if (args.empty()) {
-    std::cerr << "error: no input files\n";
+    ErrOut() << "no input files\n";
     std::exit(1);
   }
 
@@ -98,6 +111,8 @@ int main(  // NOLINT(bugprone-exception-escape): Using a big try-catch block to
   return pipeline->Execute();
 }
 
+namespace {
+
 std::optional<CompilePipeline> CreatePipeline(
     const std::vector<std::filesystem::path>& inputs,
     const std::optional<std::filesystem::path>& output,
@@ -109,7 +124,7 @@ std::optional<CompilePipeline> CreatePipeline(
       if (input.extension() == ".c") {
         pipeline.Add(std::make_unique<DumpAstCommand>(input));
       } else {
-        std::cerr << "warning: " << input.string() << ": input unused\n";
+        WarnOut() << input.string() << ": input unused\n";
       }
     }
 
@@ -117,8 +132,7 @@ std::optional<CompilePipeline> CreatePipeline(
   }
 
   if (options.stage != EmitStage::kExec && output && inputs.size() > 1) {
-    std::cerr
-        << "error: cannot specify -o when generating multiple output files\n";
+    ErrOut() << "cannot specify -o when generating multiple output files\n";
     return std::nullopt;
   }
 
@@ -157,8 +171,7 @@ std::optional<CompilePipeline> CreatePipeline(
                                                       options.target));
         input = output_path;
       } else if (options.stage == EmitStage::kIr) {
-        std::cerr << "warning: " << input.string()
-                  << ": 'compiler' input unused\n";
+        WarnOut() << input.string() << ": 'compiler' input unused\n";
       }
     }
 
@@ -169,8 +182,7 @@ std::optional<CompilePipeline> CreatePipeline(
                                                       options.target));
         input = output_path;
       } else if (options.stage == EmitStage::kAsm) {
-        std::cerr << "warning: " << input.string()
-                  << ": 'backend' input unused\n";
+        WarnOut() << input.string() << ": 'backend' input unused\n";
       }
     }
 
@@ -180,15 +192,13 @@ std::optional<CompilePipeline> CreatePipeline(
         pipeline.Add(std::make_unique<AssembleCommand>(input, output_path));
         input = output_path;
       } else if (options.stage == EmitStage::kObj) {
-        std::cerr << "warning: " << input.string()
-                  << ": 'assembler' input unused\n";
+        WarnOut() << input.string() << ": 'assembler' input unused\n";
       }
 
       if (input.extension() == ".o") {
         objs.push_back(input);
       } else {
-        std::cerr << "error: " << input.string()
-                  << ": file format not recognized\n";
+        ErrOut() << input.string() << ": file format not recognized\n";
         return std::nullopt;
       }
     }
@@ -201,3 +211,5 @@ std::optional<CompilePipeline> CreatePipeline(
 
   return pipeline;
 }
+
+}  // namespace
