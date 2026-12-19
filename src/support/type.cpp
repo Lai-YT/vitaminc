@@ -190,10 +190,21 @@ std::unique_ptr<Type> VoidType::Clone() const {
 }
 
 bool PtrType::IsEqual(const Type& that) const noexcept {
-  if (const auto* that_ptr = that.As<PtrType>()) {
-    return that_ptr->base_type_->IsEqual(*base_type_);
+  const auto* that_ptr = that.As<PtrType>();
+  if (!that_ptr) {
+    return false;
   }
-  return false;
+
+  const auto& lhs = *base_type_;
+  const auto& rhs = *that_ptr->base_type_;
+
+  if (lhs.IsIncomplete() || rhs.IsIncomplete()) {
+    return lhs.IsIncomplete() && rhs.IsIncomplete() &&
+           // XXX: Same struct/union type, same id.
+           lhs.ToString() == rhs.ToString();
+  }
+
+  return lhs.IsEqual(rhs);
 }
 
 std::size_t PtrType::size() const {
@@ -233,15 +244,24 @@ bool PtrType::ConvertibleHook_(const Type& that) const noexcept {
 }
 
 bool ArrType::IsEqual(const Type& that) const noexcept {
-  if (const auto* that_arr = that.As<ArrType>()) {
-    // For two array types to be compatible, both shall have compatible element
-    // types, and if both size specifiers are present, and are integer constant
-    // expressions, then both size specifiers shall have the same constant
-    // value.
-    return that_arr->element_type_->IsEqual(*element_type_) &&
-           that_arr->len_ == len_;
+  const auto* that_arr = that.As<ArrType>();
+  if (!that_arr) {
+    return false;
   }
-  return false;
+
+  // For two array types to be compatible, both shall have compatible element
+  // types, and if both size specifiers are present, and are integer constant
+  // expressions, then both size specifiers shall have the same constant
+  // value.
+
+  const auto& lhs = *element_type_;
+  const auto& rhs = *that_arr->element_type_;
+
+  if (lhs.IsIncomplete() || rhs.IsIncomplete()) {
+    return lhs.IsEqual(rhs);
+  }
+
+  return lhs.IsEqual(rhs) && len_ == that_arr->len_;
 }
 
 std::unique_ptr<Type> ArrType::Decay() const noexcept {
@@ -400,18 +420,39 @@ std::size_t StructType::SlotCount() const noexcept {
 }
 
 bool StructType::IsEqual(const Type& that) const noexcept {
-  if (const auto* that_struct = that.As<StructType>()) {
-    if (that_struct->size() != size()) {
+  // 6.2.7 Moreover, two structure, union, or enumerated types declared in
+  // separate translation units are compatible if their tags and members satisfy
+  // the following requirements: If one is declared with a tag, the other shall
+  // be declared with the same tag. If both are complete types, then the
+  // following additional requirements apply: there shall be a one-to-one
+  // correspondence between their members such that each pair of corresponding
+  // members are declared with compatible types, and such that if one member of
+  // a corresponding pair is declared with a name, the other member is declared
+  // with the same name. For two structures, corresponding members shall be
+  // declared in the same order. For two structures or unions, corresponding
+  // bit-fields shall have the same widths.
+  const auto* that_struct = that.As<StructType>();
+  if (!that_struct) {
+    return false;
+  }
+
+  if (that_struct->id_ != id_) {
+    return false;
+  }
+
+  if (that_struct->fields_.size() != fields_.size()) {
+    return false;
+  }
+
+  for (auto i = std::size_t{0}, e = fields_.size(); i < e; ++i) {
+    const auto& that_field = that_struct->fields_.at(i);
+    const auto& field = fields_.at(i);
+    if (that_field->id != field->id ||
+        !that_field->type->IsEqual(*field->type)) {
       return false;
     }
-    for (auto i = std::size_t{0}, e = fields_.size(); i < e; ++i) {
-      if (!that_struct->fields_.at(i)->type->IsEqual(*fields_.at(i)->type)) {
-        return false;
-      }
-    }
-    return true;
   }
-  return false;
+  return true;
 }
 
 std::size_t StructType::size() const {
@@ -490,10 +531,39 @@ std::size_t UnionType::SlotCount() const noexcept {
 }
 
 bool UnionType::IsEqual(const Type& that) const noexcept {
-  if (const auto* that_union = that.As<UnionType>()) {
-    return that_union->size() == size();
+  // 6.2.7 Moreover, two structure, union, or enumerated types declared in
+  // separate translation units are compatible if their tags and members satisfy
+  // the following requirements: If one is declared with a tag, the other shall
+  // be declared with the same tag. If both are complete types, then the
+  // following additional requirements apply: there shall be a one-to-one
+  // correspondence between their members such that each pair of corresponding
+  // members are declared with compatible types, and such that if one member of
+  // a corresponding pair is declared with a name, the other member is declared
+  // with the same name. For two structures, corresponding members shall be
+  // declared in the same order. For two structures or unions, corresponding
+  // bit-fields shall have the same widths.
+  const auto* that_union = that.As<UnionType>();
+  if (!that_union) {
+    return false;
   }
-  return false;
+
+  if (that_union->id_ != id_) {
+    return false;
+  }
+
+  if (that_union->fields_.size() != fields_.size()) {
+    return false;
+  }
+
+  for (auto i = std::size_t{0}, e = fields_.size(); i < e; ++i) {
+    const auto& that_field = that_union->fields_.at(i);
+    const auto& field = fields_.at(i);
+    if (that_field->id != field->id ||
+        !that_field->type->IsEqual(*field->type)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 std::size_t UnionType::size() const {
@@ -529,9 +599,20 @@ std::string EnumType::id() const noexcept {
 }
 
 bool EnumType::IsEqual(const Type& that) const noexcept {
+  // 6.2.7 Moreover, two structure, union, or enumerated types declared in
+  // separate translation units are compatible if their tags and members satisfy
+  // the following requirements: If one is declared with a tag, the other shall
+  // be declared with the same tag. If both are complete types, then the
+  // following additional requirements apply: there shall be a one-to-one
+  // correspondence between their members such that each pair of corresponding
+  // members are declared with compatible types, and such that if one member of
+  // a corresponding pair is declared with a name, the other member is declared
+  // with the same name. ... For two enumerations, corresponding members shall
+  // have the same values.
   if (const auto* that_enum = that.As<EnumType>()) {
     return that_enum->id_ == id_;
   }
+  // TODO: compare enumerator values
   return false;
 }
 

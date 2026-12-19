@@ -488,17 +488,18 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
 }
 
 void TypeChecker::Visit(FuncDeclNode& func_decl) {
+  func_decl.type = ResolveType_(*func_decl.type);
+
   if (auto symbol = env_.ProbeSymbol(func_decl.id)) {
     if (symbol->is_function_definition) {
       ErrorAt_(func_decl.loc, "redefinition of '{}'", func_decl.id);
     }
+    // The function type must be resolved at this point.
     if (!func_decl.type->IsEqual(*symbol->type)) {
       ErrorAt_(func_decl.loc, "conflicting types for '{}'; was '{}'",
                func_decl.id, symbol->type->ToString());
     }
   }
-
-  func_decl.type = ResolveType_(*func_decl.type);
 
   if (func_decl.is_definition) {
     env_.PushScope(ScopeKind::kFunc);
