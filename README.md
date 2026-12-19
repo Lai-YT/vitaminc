@@ -82,6 +82,12 @@ Usage:
   -h, --help               Display available options
 ```
 
+## Examples
+
+The [`examples/`](examples/) directory contains sample programs demonstrating the compiler's language support and compilation capabilities.
+
+- [Conway's Game of Life](examples/life/): A multi-file implementation demonstrating structures, arrays, function pointers, and linking multiple translation units.
+
 ## Design
 
 The compiler frontend consists of four main stages:
