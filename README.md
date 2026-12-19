@@ -6,21 +6,41 @@ VitaminC 🍋 is an educational C compiler frontend written in C++. As a fronten
 
 ## Features
 
-> [!WARNING]
-> This project is still under development. Many features are not yet implemented. Currently, we do not support preprocessor directives, and only the `int` type and its pointer, as well as object types, are supported.
+This project demonstrates the implementation of a C compiler frontend. It currently supports generating both [QBE IR](https://c9x.me/compile/) and [LLVM IR](https://llvm.org/docs/LangRef.html).
 
-The main goal of this project is to demonstrate how a compiler frontend works with [the LLVM compiler infrastructure](https://llvm.org/) and generates LLVM IR. Currently, this compiler can generate [QBE](https://c9x.me/compile/) IR and [LLVM](https://llvm.org/docs/LangRef.html) IR.
+The compiler primarily targets C99, with the goal of ensuring that programs accepted by this compiler are also valid C99 programs. It is not intended to be a fully conforming C implementation, but aims to support the core language features and common programming patterns.
 
-We are not aiming to be a fully compliant C compiler, although we strive to be as compliant as possible with C89 and support common C99 features.[^designator]
+### Supported Features
 
-[^designator]: Designated initializers are not supported. Although simple cases were previously implemented, supporting nested designators involving structs, unions, and arrays would substantially increase implementation complexity, so we decided to drop the feature.
+- **Expressions:** Arithmetic, relational, logical, bitwise, assignment, conditional (`?:`), comma, and cast expressions, with integer promotions and the usual arithmetic conversions.
+- **Statements** Complete support for C99 statement forms, including `switch`, `do-while`, `goto`, and nested compound statements.
+- **Type system:**
+  - Integer types: `char`, `signed char`, `unsigned char`, `int`, `unsigned int`, and enumerations.
+  - Derived types: pointers, arrays, functions, structures, and unions.
+  - Arbitrarily nested combinations of supported derived types, including function pointers and pointers to arrays.
+- **Declarations:** Variables, function declarations and definitions, and structure, union, and enumeration types.
+- **Initialization:** Scalar and string initializers, as well as nested initializer lists for arrays, structures, and unions.
+- **Constants:** Integer constants, character constants, and string literals.
+
+### Limitations
+
+- **Preprocessing:** Preprocessor directives such as `#include` and `#define` are not supported; source files must be preprocessed separately.[^preprocess]
+- **Types:** Floating-point types and operations are not supported. Type qualifiers (`const`, `volatile`) and function specifiers (`inline`) are also unsupported.
+- **Declarations:** `typedef` and storage class specifiers are not supported. In-place structure and union type declarations within other structures or unions are unsupported, although previously declared types can be used as members.
+- **Constants:** Integer and string literal suffixes are unsupported. Character constants do not support octal or hexadecimal escape sequences, except for `\0`.
+- **Initializers:** Designated initializers are not supported.[^designator]
+- **Memory layout:** Structure and union members are laid out without padding; they are effectively packed.
+- **Optimization:** The compiler frontend does not perform optimization passes on the generated IR.
+
+[^preprocess]: When using Clang for preprocessing, pass `-P` together with `-E` to suppress `#line` directives in the preprocessed output.
+[^designator]: Designated initializers were previously implemented for simple cases. However, supporting nested designators involving structures, unions, and arrays would substantially increase implementation complexity, so the feature was dropped.
 
 ## Prerequisites
 
 - A C++ compiler that supports C++17.
 - [GNU Make](https://www.gnu.org/software/make/): for building the project.
 - [QBE](https://c9x.me/compile/releases.html): for compiling QBE IR to assembly.
-- [LLVM-18](https://releases.llvm.org/): for generating LLVM IR and compiling it to assembly.
+- [LLVM-18 and Clang-18](https://releases.llvm.org/): for generating LLVM IR, compiling it to assembly, and driving the assembler and linker.
 - [cxxopts](https://github.com/jarro2783/cxxopts): for command-line argument parsing.
 - [fmt](https://fmt.dev/latest/index.html): for modern C++ formatting.
 - (test-only) [turnt](https://github.com/cucapra/turnt): for snapshot testing.
@@ -61,6 +81,22 @@ Usage:
   -o, --output <file>      Write output to <file>
   -h, --help               Display available options
 ```
+
+## Design
+
+The compiler frontend consists of four main stages:
+
+1. **Lexical Analysis:** A lexer scans the source code and produces a sequence of tokens.
+2. **Syntax Analysis:** A hand-written recursive-descent parser consumes the tokens and constructs an Abstract Syntax Tree (AST).
+3. **Semantic Analysis:** The type checker resolves types, manages scopes and symbol tables, and verifies that declarations and expressions satisfy the language's type constraints.
+4. **IR Generation:** The IR generator traverses the AST and emits the selected intermediate representation (QBE IR or LLVM IR).
+
+The compiler frontend does not perform optimization passes on the generated IR.
+The remaining compilation stages are handled by external tools invoked through the compiler driver:
+
+- **Backend Code Generation:** QBE or Clang/LLVM compiles the generated IR into assembly.
+- **Assembly:** The assembler translates assembly code into object files.
+- **Linking:** The linker combines object files and resolves external symbols to produce the final executable.
 
 ## License
 
