@@ -66,6 +66,7 @@ Token Lexer::NextToken() {
       "break",  "continue", "switch", "case",   "default",  "else",   "for",
       "do",     "if",       "int",    "char",   "unsigned", "signed", "void",
       "return", "while",    "goto",   "struct", "union",    "enum",   "sizeof",
+      "auto",   "register", "static", "extern",
   };
   for (auto& kw : keywords) {
     auto len = std::strlen(kw);

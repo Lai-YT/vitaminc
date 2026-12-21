@@ -25,8 +25,13 @@ class Parser {
     bool is_variadic = false;
   };
 
-  using DeclSpecResult =
+  using TypeSpec =
       std::variant<std::unique_ptr<Type>, std::unique_ptr<DeclNode>>;
+
+  struct DeclSpec {
+    TypeSpec type_spec;
+    StorageClass storage_class;
+  };
 
   /// @brief Keeps a parsed initializer separate until the declarator type is
   /// resolved.
@@ -64,19 +69,19 @@ class Parser {
   /// @brief Resolve declarator types against `decl_specifiers` and build a
   /// `DeclStmtNode` (shared by `Declaration_` and `ExternalDecl_`).
   std::unique_ptr<DeclStmtNode> BuildDeclStmt_(
-      Location loc, DeclSpecResult decl_specifiers,
+      Location loc, DeclSpec decl_specifiers,
       std::vector<InitDeclarator> init_decl_list);
   void PromoteRecordVarDecl_(InitDeclarator&);
   /// @brief Apply the initializer to the declaration. The declarator type
   /// should already be resolved.
   void ApplyInitializer_(InitDeclarator&);
-  DeclSpecResult DeclarationSpecifiers_();
-  DeclSpecResult TypeSpecifier_();
+  DeclSpec DeclarationSpecifiers_();
+  TypeSpec TypeSpecifier_();
   std::unique_ptr<RecordDeclNode> StructOrUnionSpecifier_();
   std::vector<std::unique_ptr<FieldNode>> StructDeclarationList_();
   std::vector<std::unique_ptr<FieldNode>> StructDeclaration_();
   std::unique_ptr<Type> SpecifierQualifierList_();
-  DeclSpecResult EnumSpecifier_();
+  TypeSpec EnumSpecifier_();
   std::vector<std::unique_ptr<EnumConstDeclNode>> EnumeratorList_();
   std::unique_ptr<EnumConstDeclNode> Enumerator_();
 

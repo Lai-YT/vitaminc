@@ -2,6 +2,8 @@
 
 #include <fmt/core.h>
 
+#include <algorithm>
+#include <array>
 #include <cassert>
 #include <cstddef>
 #include <memory>
@@ -64,11 +66,14 @@ std::vector<std::unique_ptr<Type>> CloneParamTypes(
   return param_types;
 }
 
-bool IsTypeSpecifierStart(const Token& tok) {
+bool IsDeclarationSpecifierStart(const Token& tok) {
+  static auto decl_specs = std::array{
+      "void",  "int",  "char",   "unsigned", "struct",
+      "union", "enum", "extern", "static",
+  };
   return tok.kind == TokenKind::kKeyword &&
-         (tok.lex == "void" || tok.lex == "int" || tok.lex == "char" ||
-          tok.lex == "unsigned" || tok.lex == "struct" || tok.lex == "union" ||
-          tok.lex == "enum");
+         std::find(decl_specs.begin(), decl_specs.end(), tok.lex) !=
+             decl_specs.end();
 }
 
 bool IsAbstractDeclaratorStart(const Token& tok) {
@@ -150,11 +155,11 @@ std::unique_ptr<TransUnitNode> Parser::TranslationUnit_() {
 //                 init_declarator_initializer ("," init_declarator)* ";"))
 std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
   const auto start_loc = Peek_().loc;
-  auto decl_specifiers = DeclarationSpecifiers_();
+  auto decl_spec = DeclarationSpecifiers_();
 
   if (Match_(";")) {
     return std::make_unique<ExternDeclNode>(
-        start_loc, BuildDeclStmt_(start_loc, std::move(decl_specifiers), {}));
+        start_loc, BuildDeclStmt_(start_loc, std::move(decl_spec), {}));
   }
 
   auto decl = Declarator_();
@@ -167,13 +172,16 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
       ErrorToken_(Peek_(), "expected function declarator before '{'");
     }
     auto body = CompoundStmt_(lbrace_loc);
-    auto base_type = std::unique_ptr<Type>{};
-    if (std::holds_alternative<std::unique_ptr<Type>>(decl_specifiers)) {
-      base_type = std::move(std::get<std::unique_ptr<Type>>(decl_specifiers));
-    } else {
-      base_type =
-          std::get<std::unique_ptr<DeclNode>>(decl_specifiers)->type->Clone();
-    }
+    auto base_type = std::visit(
+        [](auto& spec) -> std::unique_ptr<Type> {
+          if constexpr (std::is_same_v<std::decay_t<decltype(spec)>,
+                                       std::unique_ptr<Type>>) {
+            return std::move(spec);
+          } else {
+            assert(false);
+          }
+        },
+        decl_spec.type_spec);
     const auto* func_type = func_decl->type->As<FuncType>();
     assert(func_type);
     auto resolved_return_type =
@@ -189,6 +197,7 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
         func_decl->loc, std::move(func_decl->id),
         std::move(func_decl->parameters), std::move(resolved_type),
         std::move(body), true);
+    func_def->storage_class = decl_spec.storage_class;
     return std::make_unique<ExternDeclNode>(start_loc, std::move(func_def));
   }
   // Is a declaration.
@@ -200,7 +209,7 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
   Expect_(";");
 
   return std::make_unique<ExternDeclNode>(
-      start_loc, BuildDeclStmt_(start_loc, std::move(decl_specifiers),
+      start_loc, BuildDeclStmt_(start_loc, std::move(decl_spec),
                                 std::move(init_decl_list)));
 }
 
@@ -220,32 +229,34 @@ std::unique_ptr<DeclStmtNode> Parser::Declaration_() {
 }
 
 std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
-    Location loc, DeclSpecResult decl_specifiers,
+    Location loc, DeclSpec decl_specifiers,
     std::vector<InitDeclarator> init_decl_list) {
   // A single declaration may declare multiple identifiers.
   auto decl_list = std::vector<std::unique_ptr<DeclNode>>{};
-  if (std::holds_alternative<std::unique_ptr<Type>>(decl_specifiers)) {
-    auto type = std::move(std::get<std::unique_ptr<Type>>(decl_specifiers));
+  if (auto* type =
+          std::get_if<std::unique_ptr<Type>>(&decl_specifiers.type_spec)) {
     if (init_decl_list.empty()) {
       // A stand-alone type that doesn't declare any identifier, e.g., `int;`.
-      decl_list.push_back(
-          std::make_unique<VarDeclNode>(loc, "", type->Clone()));
+      auto decl = std::make_unique<VarDeclNode>(loc, "", (*type)->Clone());
+      decl->storage_class = decl_specifiers.storage_class;
+      decl_list.push_back(std::move(decl));
     }
     for (auto& init_declarator : init_decl_list) {
       auto& init_decl = init_declarator.decl;
       if (init_decl) {
         init_decl->type =
-            ResolveType(type->Clone(), std::move(init_decl->type));
+            ResolveType((*type)->Clone(), std::move(init_decl->type));
       } else {  // unnamed primitive type
-        init_decl = std::make_unique<VarDeclNode>(loc, "", type->Clone());
+        init_decl = std::make_unique<VarDeclNode>(loc, "", (*type)->Clone());
       }
+      init_decl->storage_class = decl_specifiers.storage_class;
       PromoteRecordVarDecl_(init_declarator);
       ApplyInitializer_(init_declarator);
       decl_list.push_back(std::move(init_decl));
     }
   } else {
     // A struct, union, or enum specifier was parsed.
-    auto decl = std::move(std::get<std::unique_ptr<DeclNode>>(decl_specifiers));
+    auto& decl = std::get<std::unique_ptr<DeclNode>>(decl_specifiers.type_spec);
     const bool is_enum = !!dynamic_cast<const EnumDeclNode*>(decl.get());
 
     for (auto& init_declarator : init_decl_list) {
@@ -254,6 +265,7 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
         init_decl->type =
             ResolveType(decl->type->Clone(), std::move(init_decl->type));
       }
+      init_decl->storage_class = decl_specifiers.storage_class;
       PromoteRecordVarDecl_(init_declarator);
       ApplyInitializer_(init_declarator);
       decl_list.push_back(std::move(init_decl));
@@ -273,17 +285,26 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
   return std::make_unique<DeclStmtNode>(loc, std::move(decl_list));
 }
 
-// declaration_specifiers = type_specifier
-/* TODO: storage class specifier, type qualifier, function specifier */
-Parser::DeclSpecResult Parser::DeclarationSpecifiers_() {
-  return TypeSpecifier_();
+// declaration_specifiers = (extern | static) type_specifier
+/* TODO: type qualifier, function specifier */
+Parser::DeclSpec Parser::DeclarationSpecifiers_() {
+  auto storage_class = StorageClass::kNone;
+  if (Match_("extern")) {
+    storage_class = StorageClass::kExtern;
+  } else if (Match_("static")) {
+    storage_class = StorageClass::kStatic;
+  }
+
+  auto type_spec = TypeSpecifier_();
+
+  return {std::move(type_spec), storage_class};
 }
 
 // type_specifier = "void" | "char" ("unsigned" | "signed")? |
 //                  "int" ("unsigned" | "signed")? |
 //                  "unsigned" ("char" | "int"?) |
 //                  struct_or_union_specifier | enum_specifier
-Parser::DeclSpecResult Parser::TypeSpecifier_() {
+Parser::TypeSpec Parser::TypeSpecifier_() {
   if (Match_("void")) {
     return std::make_unique<VoidType>();
   }
@@ -386,15 +407,22 @@ std::vector<std::unique_ptr<FieldNode>> Parser::StructDeclaration_() {
 // specifier_qualifier_list = type_specifier
 std::unique_ptr<Type> Parser::SpecifierQualifierList_() {
   auto spec = TypeSpecifier_();
-  if (std::holds_alternative<std::unique_ptr<Type>>(spec)) {
-    return std::move(std::get<std::unique_ptr<Type>>(spec));
-  }
-  return std::get<std::unique_ptr<DeclNode>>(spec)->type->Clone();
+
+  return std::visit(
+      [](auto& spec) -> std::unique_ptr<Type> {
+        if constexpr (std::is_same_v<std::decay_t<decltype(spec)>,
+                                     std::unique_ptr<Type>>) {
+          return std::move(spec);
+        } else {
+          return std::move(spec->type);
+        }
+      },
+      spec);
 }
 
 // enum_specifier =
 //    "enum" (id ("{" enumerator_list)? | "{" enumerator_list)
-Parser::DeclSpecResult Parser::EnumSpecifier_() {
+Parser::TypeSpec Parser::EnumSpecifier_() {
   const Token kw = Consume_();  // "enum"
   auto loc =
       Location{kw.loc.line, kw.loc.column + static_cast<int>(kw.lex.size())};
@@ -464,6 +492,7 @@ void Parser::PromoteRecordVarDecl_(InitDeclarator& init_declarator) {
   init_declarator.decl = std::make_unique<RecordVarDeclNode>(
       var_decl->loc, std::move(var_decl->id), std::move(var_decl->type),
       nullptr);
+  init_declarator.decl->storage_class = var_decl->storage_class;
 }
 
 void Parser::ApplyInitializer_(InitDeclarator& init_declarator) {
@@ -607,17 +636,24 @@ Parser::ParameterList Parser::ParameterTypeList_() {
 std::unique_ptr<ParamNode> Parser::ParameterDeclaration_() {
   const auto spec_loc = Peek_().loc;
   auto decl_spec = DeclarationSpecifiers_();
-  auto base_type = std::unique_ptr<Type>{};
-  if (std::holds_alternative<std::unique_ptr<Type>>(decl_spec)) {
-    base_type = std::move(std::get<std::unique_ptr<Type>>(decl_spec));
-  } else {
-    base_type = std::get<std::unique_ptr<DeclNode>>(decl_spec)->type->Clone();
-  }
+  auto base_type = std::visit(
+      [](auto& spec) -> std::unique_ptr<Type> {
+        if constexpr (std::is_same_v<std::decay_t<decltype(spec)>,
+                                     std::unique_ptr<Type>>) {
+          return std::move(spec);
+        } else {
+          return std::move(spec->type);
+        }
+      },
+      decl_spec.type_spec);
 
   // Determine whether this parameter has a named declarator or an abstract
   // declarator (or none).
   if (Check_(",") || Check_(")")) {
-    return std::make_unique<ParamNode>(spec_loc, "", std::move(base_type));
+    auto param =
+        std::make_unique<ParamNode>(spec_loc, "", std::move(base_type));
+    param->storage_class = decl_spec.storage_class;
+    return param;
   }
 
   // Scan ahead past '*', '(' to see if an identifier appears at the core.
@@ -629,7 +665,8 @@ std::unique_ptr<ParamNode> Parser::ParameterDeclaration_() {
       ++idx;
     } else if (tok.lex == "(") {
       const auto& next = Peek_(idx + 1);
-      if (next.lex == ")" || next.lex == "..." || IsTypeSpecifierStart(next)) {
+      if (next.lex == ")" || next.lex == "..." ||
+          IsDeclarationSpecifierStart(next)) {
         // Function parameter list of an abstract declarator.
         has_id = false;
         break;
@@ -645,13 +682,17 @@ std::unique_ptr<ParamNode> Parser::ParameterDeclaration_() {
     auto decl = Declarator_();
     auto resolved_type =
         ResolveType(std::move(base_type), std::move(decl->type));
-    return std::make_unique<ParamNode>(decl->loc, std::move(decl->id),
-                                       std::move(resolved_type));
+    auto param = std::make_unique<ParamNode>(decl->loc, std::move(decl->id),
+                                             std::move(resolved_type));
+    param->storage_class = decl_spec.storage_class;
+    return param;
   }
 
   auto abs_type = AbstractDeclaratorOpt_();
-  return std::make_unique<ParamNode>(
+  auto param = std::make_unique<ParamNode>(
       spec_loc, "", ResolveType(std::move(base_type), std::move(abs_type)));
+  param->storage_class = decl_spec.storage_class;
+  return param;
 }
 
 // type_name = specifier_qualifier_list abstract_declarator_opt
@@ -738,7 +779,7 @@ std::unique_ptr<InitListExprNode> Parser::InitializerList_(Location lbrace) {
 std::unique_ptr<CompoundStmtNode> Parser::CompoundStmt_(Location loc) {
   auto stmts = std::vector<std::unique_ptr<StmtNode>>{};
   while (!Check_("}") && Peek_().kind != TokenKind::kEOF) {
-    if (IsTypeSpecifierStart(Peek_())) {
+    if (IsDeclarationSpecifierStart(Peek_())) {
       stmts.push_back(Declaration_());
     } else {
       stmts.push_back(Stmt_());
@@ -873,7 +914,7 @@ std::unique_ptr<StmtNode> Parser::Stmt_() {
 
 // loop_init = decl | expr_opt ";"
 std::unique_ptr<LoopInitNode> Parser::LoopInit_() {
-  if (IsTypeSpecifierStart(Peek_())) {
+  if (IsDeclarationSpecifierStart(Peek_())) {
     auto decl = Declaration_();
     const auto loc = decl->loc;
     return std::make_unique<LoopInitNode>(loc, std::move(decl));
@@ -1095,7 +1136,7 @@ std::unique_ptr<ExprNode> Parser::MulExpr_() {
 // cast_expr = "(" type_name ")" cast_expr
 //           | unary_expr
 std::unique_ptr<ExprNode> Parser::CastExpr_() {
-  if (Check_("(") && IsTypeSpecifierStart(Peek_(1))) {
+  if (Check_("(") && IsDeclarationSpecifierStart(Peek_(1))) {
     const Token lparen = Consume_();
     auto type = TypeName_();
     Expect_(")");
@@ -1145,7 +1186,7 @@ std::unique_ptr<ExprNode> Parser::UnaryExpr_() {
 
   if (Check_("sizeof")) {
     const Token kw = Consume_();
-    if (Check_("(") && IsTypeSpecifierStart(Peek_(1))) {
+    if (Check_("(") && IsDeclarationSpecifierStart(Peek_(1))) {
       Consume_();  // "("
       auto type = TypeName_();
       Expect_(")");

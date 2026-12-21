@@ -61,6 +61,13 @@ struct StmtNode : public AstNode {
 
 // NOLINTEND(cppcoreguidelines-special-member-functions)
 
+/// @brief The storage-class specifiers.
+enum class StorageClass : std::uint8_t {
+  kNone,
+  kExtern,
+  kStatic,
+};
+
 /// @note This is an abstract class.
 struct DeclNode  // NOLINT(cppcoreguidelines-special-member-functions)
     : public AstNode {
@@ -75,7 +82,9 @@ struct DeclNode  // NOLINT(cppcoreguidelines-special-member-functions)
 
   std::string id;
   std::unique_ptr<Type> type;
+
   bool is_global{false};
+  StorageClass storage_class = StorageClass::kNone;
 };
 
 /// @note This is an abstract class.
