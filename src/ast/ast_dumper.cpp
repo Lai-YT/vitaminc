@@ -98,6 +98,20 @@ std::string GetPostfixOperator(PostfixOperator op) {
   }
 }
 
+/// @note Includes a leading space if `decl` has an explicit storage class.
+std::string GetStorageClass(const DeclNode& decl) {
+  switch (decl.storage_class) {
+    case StorageClass::kNone:
+      return "";
+    case StorageClass::kExtern:
+      return " extern";
+    case StorageClass::kStatic:
+      return " static";
+    default:
+      assert(false);
+  }
+}
+
 }  // namespace
 
 void AstDumper::Visit(const DeclStmtNode& decl_stmt) {
@@ -111,7 +125,7 @@ void AstDumper::Visit(const DeclStmtNode& decl_stmt) {
 
 void AstDumper::Visit(const VarDeclNode& decl) {
   std::cout << indenter_.Indent() << "VarDecl <" << decl.loc << "> " << decl.id
-            << ": " << decl.type->ToString() << '\n';
+            << ": " << decl.type->ToString() << GetStorageClass(decl) << '\n';
 
   if (decl.init) {
     indenter_.IncreaseLevel();
@@ -122,7 +136,8 @@ void AstDumper::Visit(const VarDeclNode& decl) {
 
 void AstDumper::Visit(const ArrDeclNode& arr_decl) {
   std::cout << indenter_.Indent() << "ArrDecl <" << arr_decl.loc << "> "
-            << arr_decl.id << ": " << arr_decl.type->ToString() << '\n';
+            << arr_decl.id << ": " << arr_decl.type->ToString()
+            << GetStorageClass(arr_decl) << '\n';
 
   if (arr_decl.init) {
     indenter_.IncreaseLevel();
@@ -133,7 +148,7 @@ void AstDumper::Visit(const ArrDeclNode& arr_decl) {
 
 void AstDumper::Visit(const RecordDeclNode& record_decl) {
   std::cout << indenter_.Indent() << "RecordDecl <" << record_decl.loc << "> "
-            << record_decl.type->ToString();
+            << record_decl.type->ToString() << GetStorageClass(record_decl);
   if (record_decl.is_definition) {
     std::cout << " definition";
   }
@@ -149,7 +164,7 @@ void AstDumper::Visit(const RecordDeclNode& record_decl) {
 void AstDumper::Visit(const RecordVarDeclNode& record_decl) {
   std::cout << indenter_.Indent() << "RecordVarDecl <" << record_decl.loc
             << "> " << record_decl.id << ": " << record_decl.type->ToString()
-            << '\n';
+            << GetStorageClass(record_decl) << '\n';
 
   if (record_decl.init) {
     indenter_.IncreaseLevel();
@@ -186,7 +201,8 @@ void AstDumper::Visit(const EnumConstDeclNode& enum_const_decl) {
 
 void AstDumper::Visit(const FuncDeclNode& func_decl) {
   std::cout << indenter_.Indent() << "FuncDecl <" << func_decl.loc << "> "
-            << func_decl.id << ": " << func_decl.type->ToString();
+            << func_decl.id << ": " << func_decl.type->ToString()
+            << GetStorageClass(func_decl);
   if (func_decl.is_definition) {
     std::cout << " definition";
   }
