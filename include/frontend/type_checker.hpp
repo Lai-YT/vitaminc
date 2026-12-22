@@ -27,10 +27,8 @@ class TypeChecker : public ModifyingVisitor {
   void Visit(DeclStmtNode&) override;
   void Visit(LoopInitNode&) override;
   void Visit(VarDeclNode&) override;
-  void Visit(ArrDeclNode&) override;
   void Visit(RecordDeclNode&) override;
   void Visit(FieldNode&) override;
-  void Visit(RecordVarDeclNode&) override;
   void Visit(EnumConstDeclNode&) override;
   void Visit(EnumDeclNode&) override;
   void Visit(FuncDeclNode&) override;

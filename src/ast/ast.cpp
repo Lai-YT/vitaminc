@@ -58,14 +58,6 @@ void VarDeclNode::Accept(ModifyingVisitor& v) {
   v.Visit(*this);
 }
 
-void ArrDeclNode::Accept(NonModifyingVisitor& v) const {
-  v.Visit(*this);
-}
-
-void ArrDeclNode::Accept(ModifyingVisitor& v) {
-  v.Visit(*this);
-}
-
 void RecordDeclNode::Accept(NonModifyingVisitor& v) const {
   v.Visit(*this);
 }
@@ -79,14 +71,6 @@ void FieldNode::Accept(NonModifyingVisitor& v) const {
 }
 
 void FieldNode::Accept(ModifyingVisitor& v) {
-  v.Visit(*this);
-}
-
-void RecordVarDeclNode::Accept(NonModifyingVisitor& v) const {
-  v.Visit(*this);
-}
-
-void RecordVarDeclNode::Accept(ModifyingVisitor& v) {
   v.Visit(*this);
 }
 

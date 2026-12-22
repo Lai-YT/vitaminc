@@ -10,7 +10,7 @@ TransUnit <invalid loc>
           RecordDecl <5:10> struct T definition
             Field <6:14> s: struct S
             Field <7:9> z: int
-          RecordVarDecl <8:5> t: struct T
+          VarDecl <8:5> t: struct T
             InitListExpr <8:9> struct T
               InitListExpr <8:10> struct S
                 InitListExpr <8:11> int
@@ -18,12 +18,12 @@ TransUnit <invalid loc>
                 IntConstExpr <8:16> 2: int
               IntConstExpr <8:20> 3: int
         DeclStmt <9:3>
-          ArrDecl <9:7> a: int[1][1]
+          VarDecl <9:7> a: int[1][1]
             InitListExpr <9:17> int[1][1]
               InitListExpr <9:18> int[1]
                 IntConstExpr <9:19> 1: int
         DeclStmt <10:3>
-          ArrDecl <10:12> as: struct S[2]
+          VarDecl <10:12> as: struct S[2]
             InitListExpr <10:20> struct S[2]
               InitListExpr <10:21> struct S
                 IntConstExpr <10:22> 1: int
@@ -35,7 +35,7 @@ TransUnit <invalid loc>
           RecordDecl <11:8> union (unnamed) definition
             Field <12:9> x: int
             Field <13:10> p: int*
-          ArrDecl <14:5> au: union (unnamed)[2]
+          VarDecl <14:5> au: union (unnamed)[2]
             InitListExpr <14:13> union (unnamed)[2]
               InitListExpr <14:14> union (unnamed)
                 IntConstExpr <14:15> 1: int

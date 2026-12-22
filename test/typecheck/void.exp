@@ -79,7 +79,7 @@ TransUnit <invalid loc>
                   UnaryExpr <39:19> int* &
                     IdExpr <39:20> x: int
         DeclStmt <42:3>
-          ArrDecl <42:8> arr: char[4]
+          VarDecl <42:8> arr: char[4]
             StrLiteralExpr <42:17> "abc": char[4]
         DeclStmt <43:3>
           VarDecl <43:9> arr_vp: void*
@@ -115,7 +115,7 @@ TransUnit <invalid loc>
           FuncCallExpr <53:3> void
             IdExpr <53:3> fp: void (*)()
         DeclStmt <55:3>
-          RecordVarDecl <55:18> d: struct Derived
+          VarDecl <55:18> d: struct Derived
             InitListExpr <invalid loc> struct Derived
         ExprStmt <56:3>
           SimpleAssignmentExpr <56:9> int

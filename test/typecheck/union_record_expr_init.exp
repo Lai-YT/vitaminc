@@ -13,12 +13,12 @@ TransUnit <invalid loc>
     FuncDecl <11:5> main: int () definition
       CompoundStmt <11:12>
         DeclStmt <12:3>
-          RecordVarDecl <12:12> source: struct S
+          VarDecl <12:12> source: struct S
             InitListExpr <12:21> struct S
               IntConstExpr <12:22> 2: int
               IntConstExpr <12:25> 3: int
         DeclStmt <13:3>
-          RecordVarDecl <13:16> value: union ValOrS
+          VarDecl <13:16> value: union ValOrS
             InitListExpr <13:24> union ValOrS
               IntConstExpr <13:25> 0: int
               IdExpr <13:28> source: struct S

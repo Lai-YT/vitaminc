@@ -10,7 +10,7 @@ TransUnit <invalid loc>
     FuncDecl <7:5> main: int () definition
       CompoundStmt <7:12>
         DeclStmt <8:3>
-          RecordVarDecl <8:12> s: struct S
+          VarDecl <8:12> s: struct S
             InitListExpr <invalid loc> struct S
         ExprStmt <9:3>
           SimpleAssignmentExpr <9:12> int

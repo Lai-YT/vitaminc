@@ -7,11 +7,11 @@ TransUnit <invalid loc>
     FuncDecl <5:5> main: int () definition
       CompoundStmt <5:12>
         DeclStmt <6:3>
-          RecordVarDecl <6:12> source: struct S
+          VarDecl <6:12> source: struct S
             InitListExpr <6:21> struct S
               IntConstExpr <6:22> 42: int
         DeclStmt <7:3>
-          RecordVarDecl <7:12> copy1: struct S
+          VarDecl <7:12> copy1: struct S
             IdExpr <7:20> source: struct S
         ReturnStmt <8:3>
           RecordMemExpr <8:10> .member: int

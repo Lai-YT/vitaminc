@@ -15,16 +15,16 @@ TransUnit <invalid loc>
             Field <12:9> dime: int
             Field <13:9> penny: int
         DeclStmt <16:3>
-          RecordVarDecl <16:16> bd: struct birth
+          VarDecl <16:16> bd: struct birth
             InitListExpr <16:21> struct birth
               IntConstExpr <16:22> 1: int
               IntConstExpr <16:25> 1: int
               IntConstExpr <16:28> 1995: int
         DeclStmt <18:3>
-          RecordVarDecl <18:16> a: struct birth
+          VarDecl <18:16> a: struct birth
             InitListExpr <invalid loc> struct birth
           VarDecl <18:20> b: struct birth*
-          ArrDecl <18:23> c: struct birth[3]
+          VarDecl <18:23> c: struct birth[3]
             InitListExpr <invalid loc> struct birth[3]
         ExprStmt <20:3>
           RecordMemExpr <20:3> .date: int
@@ -34,14 +34,14 @@ TransUnit <invalid loc>
             Field <23:9> lion: int
             Field <24:9> tiger: int
             Field <25:9> giraffe: int
-          RecordVarDecl <26:5> zoo: struct animal
+          VarDecl <26:5> zoo: struct animal
             InitListExpr <invalid loc> struct animal
         DeclStmt <28:3>
           RecordDecl <28:10> struct book definition
             Field <29:9> fiction: int
             Field <30:9> sci_fi: int
             Field <31:9> history: int
-          RecordVarDecl <32:5> library: struct book
+          VarDecl <32:5> library: struct book
             InitListExpr <32:15> struct book
               IntConstExpr <32:16> 100: int
               IntConstExpr <32:21> 50: int
@@ -50,7 +50,7 @@ TransUnit <invalid loc>
           RecordDecl <34:9> struct (unnamed) definition
             Field <35:9> x: int
             Field <36:9> y: int
-          RecordVarDecl <37:5> p1: struct (unnamed)
+          VarDecl <37:5> p1: struct (unnamed)
             InitListExpr <invalid loc> struct (unnamed)
         ExprStmt <38:3>
           SimpleAssignmentExpr <38:8> int
@@ -66,7 +66,7 @@ TransUnit <invalid loc>
           RecordDecl <41:9> struct (unnamed) definition
             Field <42:9> x: int
             Field <42:12> y: int
-          RecordVarDecl <43:5> p2: struct (unnamed)
+          VarDecl <43:5> p2: struct (unnamed)
             InitListExpr <43:10> struct (unnamed)
               IntConstExpr <43:11> 2: int
               IntConstExpr <43:14> 2: int

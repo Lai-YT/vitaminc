@@ -134,22 +134,10 @@ void AstDumper::Visit(const VarDeclNode& decl) {
   }
 }
 
-void AstDumper::Visit(const ArrDeclNode& arr_decl) {
-  std::cout << indenter_.Indent() << "ArrDecl <" << arr_decl.loc << "> "
-            << arr_decl.id << ": " << arr_decl.type->ToString()
-            << GetStorageClass(arr_decl) << '\n';
-
-  if (arr_decl.init) {
-    indenter_.IncreaseLevel();
-    arr_decl.init->Accept(*this);
-    indenter_.DecreaseLevel();
-  }
-}
-
 void AstDumper::Visit(const RecordDeclNode& record_decl) {
   std::cout << indenter_.Indent() << "RecordDecl <" << record_decl.loc << "> "
             << record_decl.type->ToString() << GetStorageClass(record_decl);
-  if (record_decl.is_definition) {
+  if (record_decl.IsDefinition()) {
     std::cout << " definition";
   }
   std::cout << '\n';
@@ -159,18 +147,6 @@ void AstDumper::Visit(const RecordDeclNode& record_decl) {
     field->Accept(*this);
   }
   indenter_.DecreaseLevel();
-}
-
-void AstDumper::Visit(const RecordVarDeclNode& record_decl) {
-  std::cout << indenter_.Indent() << "RecordVarDecl <" << record_decl.loc
-            << "> " << record_decl.id << ": " << record_decl.type->ToString()
-            << GetStorageClass(record_decl) << '\n';
-
-  if (record_decl.init) {
-    indenter_.IncreaseLevel();
-    record_decl.init->Accept(*this);
-    indenter_.DecreaseLevel();
-  }
 }
 
 void AstDumper::Visit(const FieldNode& field) {
@@ -203,7 +179,7 @@ void AstDumper::Visit(const FuncDeclNode& func_decl) {
   std::cout << indenter_.Indent() << "FuncDecl <" << func_decl.loc << "> "
             << func_decl.id << ": " << func_decl.type->ToString()
             << GetStorageClass(func_decl);
-  if (func_decl.is_definition) {
+  if (func_decl.IsDefinition()) {
     std::cout << " definition";
   }
   std::cout << '\n';
@@ -212,7 +188,7 @@ void AstDumper::Visit(const FuncDeclNode& func_decl) {
   for (const auto& parameter : func_decl.parameters) {
     parameter->Accept(*this);
   }
-  if (func_decl.is_definition) {
+  if (func_decl.IsDefinition()) {
     func_decl.body->Accept(*this);
   }
   indenter_.DecreaseLevel();

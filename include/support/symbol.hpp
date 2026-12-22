@@ -1,7 +1,6 @@
 #ifndef SYMBOL_HPP_
 #define SYMBOL_HPP_
 
-#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -16,7 +15,7 @@ struct SymbolEntry {
   std::unique_ptr<Type> type;
   /// @brief The value, when this symbol is an enumeration constant.
   std::optional<int> enum_const_value;
-  IdentifierReference id_ref;
+  const VarDeclNode* decl_ref = nullptr;
 
   /// @brief Whether the symbol belongs to a function that is defined.
   bool is_function_definition;
@@ -24,14 +23,12 @@ struct SymbolEntry {
   SymbolEntry(DeclNode& decl, bool is_function_definition = false)
       : id{decl.id},
         type{decl.type->Clone()},
-        id_ref{std::cref(decl)},
+        decl_ref{dynamic_cast<VarDeclNode*>(&decl)},
         is_function_definition{is_function_definition} {}
 
-  SymbolEntry(std::string id, std::unique_ptr<Type> type,
-              BuiltinKind builtin_kind)
+  SymbolEntry(std::string id, std::unique_ptr<Type> type)
       : id{std::move(id)},
         type{std::move(type)},
-        id_ref{builtin_kind},
         is_function_definition{false} {}
 };
 

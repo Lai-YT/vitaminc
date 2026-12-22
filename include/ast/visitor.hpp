@@ -12,10 +12,8 @@ struct ExprNode;
 struct DeclNode;
 struct DeclStmtNode;
 struct VarDeclNode;
-struct ArrDeclNode;
 struct RecordDeclNode;
 struct FieldNode;
-struct RecordVarDeclNode;
 struct EnumConstDeclNode;
 struct EnumDeclNode;
 struct FuncDeclNode;
@@ -77,10 +75,8 @@ class Visitor {
   virtual void Visit(CondMut<DeclStmtNode>&) {}
   virtual void Visit(CondMut<DeclNode>&) {}
   virtual void Visit(CondMut<VarDeclNode>&) {}
-  virtual void Visit(CondMut<ArrDeclNode>&) {}
   virtual void Visit(CondMut<RecordDeclNode>&) {}
   virtual void Visit(CondMut<FieldNode>&) {}
-  virtual void Visit(CondMut<RecordVarDeclNode>&) {}
   virtual void Visit(CondMut<EnumConstDeclNode>&) {}
   virtual void Visit(CondMut<EnumDeclNode>&) {}
   virtual void Visit(CondMut<FuncDeclNode>&) {}

@@ -290,86 +290,82 @@ void TypeChecker::Visit(VarDeclNode& decl) {
   }
 
   decl.type = ResolveType_(*decl.type);
-  if (decl.type->IsIncomplete()) {
-    ErrorTypeAt_(decl.loc, "variable has incomplete type '{}'", *decl.type);
-  }
   decl.is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
+
+  if (auto* arr_type = decl.type->As<ArrType>()) {
+    if (arr_type->element_type().IsIncomplete()) {
+      ErrorTypeAt_(decl.loc, "array has incomplete element type '{}'",
+                   arr_type->element_type());
+    }
+
+    if (arr_type->IsIncomplete()) {
+      if (!decl.init) {
+        ErrorAt_(decl.loc, "array size missing in '{}'", decl.id);
+      }
+      // Determine the array size from its initializer.
+      std::size_t size = 0;
+
+      // 6.7.8 An array of character type may be initialized by a character
+      // string literal, optionally enclosed in braces.
+      if (const auto* str_lit =
+              dynamic_cast<const StrLiteralExprNode*>(decl.init.get());
+          str_lit && arr_type->element_type().IsCharacter()) {
+        size = str_lit->val.size() + 1;
+      } else if (const auto* init_list =
+                     dynamic_cast<const InitListExprNode*>(decl.init.get())) {
+        size = init_list->inits.size();
+        // A string literal in {}.
+        if (arr_type->element_type().IsCharacter() && size == 1) {
+          if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(
+                  init_list->inits.front().get())) {
+            size = str_lit->val.size() + 1 /* '\0' */;
+          }
+        }
+      } else {
+        ErrorAt_(decl.init->loc,
+                 "array initializer must be an initializer list");
+      }
+
+      decl.type =
+          std::make_unique<ArrType>(arr_type->element_type().Clone(), size);
+    }
+
+    if (!decl.init) {
+      // Append an empty initializer list as normalization.
+      decl.init = std::make_unique<InitListExprNode>(
+          Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
+    }
+  } else if (decl.type->Is<RecordType>()) {
+    if (!decl.init) {
+      // Append an empty initializer list as normalization.
+      decl.init = std::make_unique<InitListExprNode>(
+          Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
+    }
+
+  } else {
+    if (decl.type->IsIncomplete()) {
+      ErrorTypeAt_(decl.loc, "variable has incomplete type '{}'", *decl.type);
+    }
+  }
 
   if (decl.init) {
     CheckInitializer_(*decl.type, decl.init, decl.is_global);
   }
 
-  auto symbol = std::make_unique<SymbolEntry>(decl);
-  env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
-}
-
-void TypeChecker::Visit(ArrDeclNode& arr_decl) {
-  if (env_.ProbeSymbol(arr_decl.id)) {
-    ErrorAt_(arr_decl.loc, "redefinition of '{}'", arr_decl.id);
+  if (!decl.id.empty()) {
+    auto symbol = std::make_unique<SymbolEntry>(decl);
+    env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
   }
-
-  arr_decl.type = ResolveType_(*arr_decl.type);
-  arr_decl.is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
-
-  if (const auto& arr_type = *arr_decl.type->As<ArrType>();
-      arr_type.element_type().IsIncomplete()) {
-    ErrorTypeAt_(arr_decl.loc, "array has incomplete element type '{}'",
-                 arr_type.element_type());
-  }
-
-  if (const auto& arr_type = *arr_decl.type->As<ArrType>();
-      arr_type.IsIncomplete()) {
-    if (!arr_decl.init) {
-      ErrorAt_(arr_decl.loc, "array size missing in '{}'", arr_decl.id);
-    }
-    // Determine the array size from its initializer.
-    std::size_t size = 0;
-
-    // 6.7.8 An array of character type may be initialized by a character string
-    // literal, optionally enclosed in braces.
-    if (const auto* str_lit =
-            dynamic_cast<const StrLiteralExprNode*>(arr_decl.init.get());
-        str_lit && arr_type.element_type().IsCharacter()) {
-      size = str_lit->val.size() + 1;
-    } else if (const auto* init_list =
-                   dynamic_cast<const InitListExprNode*>(arr_decl.init.get())) {
-      size = init_list->inits.size();
-      // A string literal in {}.
-      if (arr_type.element_type().IsCharacter() && size == 1) {
-        if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(
-                init_list->inits.front().get())) {
-          size = str_lit->val.size() + 1 /* '\0' */;
-        }
-      }
-    } else {
-      ErrorAt_(arr_decl.init->loc,
-               "array initializer must be an initializer list");
-    }
-
-    arr_decl.type =
-        std::make_unique<ArrType>(arr_type.element_type().Clone(), size);
-  }
-
-  if (!arr_decl.init) {
-    // Append an empty initializer list as normalization.
-    arr_decl.init = std::make_unique<InitListExprNode>(
-        Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
-  }
-
-  CheckInitializer_(*arr_decl.type, arr_decl.init, arr_decl.is_global);
-
-  auto symbol = std::make_unique<SymbolEntry>(arr_decl);
-  env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
 }
 
 void TypeChecker::Visit(RecordDeclNode& record_decl) {
   if (auto type = env_.ProbeType(record_decl.id);
-      type && type->is_definition && record_decl.is_definition) {
+      type && type->is_definition && record_decl.IsDefinition()) {
     ErrorAt_(record_decl.loc, "redefinition of '{}'", record_decl.id);
   }
 
   // For definitions, resolve the fields' type.
-  if (record_decl.is_definition) {
+  if (record_decl.IsDefinition()) {
     auto fields = std::vector<std::unique_ptr<Field>>{};
     fields.reserve(record_decl.fields.size());
     for (auto& field : record_decl.fields) {
@@ -393,7 +389,7 @@ void TypeChecker::Visit(RecordDeclNode& record_decl) {
       type->type = record_decl.type->Clone();
     } else {
       auto decl_type =
-          std::make_unique<TypeEntry>(record_decl, record_decl.is_definition);
+          std::make_unique<TypeEntry>(record_decl, record_decl.IsDefinition());
       env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
     }
   }
@@ -404,27 +400,6 @@ void TypeChecker::Visit(FieldNode& field) {
   if (field.type->IsIncomplete()) {
     ErrorTypeAt_(field.loc, "field has incomplete type '{}'", *field.type);
   }
-}
-
-void TypeChecker::Visit(RecordVarDeclNode& record_var_decl) {
-  if (env_.ProbeSymbol(record_var_decl.id)) {
-    ErrorAt_(record_var_decl.loc, "redefinition of '{}'", record_var_decl.id);
-  }
-
-  record_var_decl.type = ResolveType_(*record_var_decl.type);
-  record_var_decl.is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
-
-  if (!record_var_decl.init) {
-    // Append an empty initializer list as normalization.
-    record_var_decl.init = std::make_unique<InitListExprNode>(
-        Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
-  }
-
-  CheckInitializer_(*record_var_decl.type, record_var_decl.init,
-                    record_var_decl.is_global);
-
-  auto symbol = std::make_unique<SymbolEntry>(record_var_decl);
-  env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
 }
 
 void TypeChecker::Visit(EnumConstDeclNode& enum_const_decl) {
@@ -502,7 +477,7 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
   }
 
   auto func_symbol_scope = ScopeKind::kFile;
-  if (func_decl.is_definition) {
+  if (func_decl.IsDefinition()) {
     // This invariant is enforced by the grammar.
     assert(env_.CurrentScopeKind() == ScopeKind::kFile);
   } else {
@@ -517,7 +492,7 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
     }
   }
 
-  if (func_decl.is_definition) {
+  if (func_decl.IsDefinition()) {
     env_.PushScope(ScopeKind::kFunc);
     // NOTE: This block scope will be merged with the function body.
     // Don't pop it.
@@ -541,10 +516,10 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
                                               std::move(decayed_param_types),
                                               func_type->IsVariadic());
   auto symbol =
-      std::make_unique<SymbolEntry>(func_decl, func_decl.is_definition);
+      std::make_unique<SymbolEntry>(func_decl, func_decl.IsDefinition());
   env_.AddSymbol(std::move(symbol), func_symbol_scope);
 
-  if (func_decl.is_definition) {
+  if (func_decl.IsDefinition()) {
     defined_labels_.clear();
     pending_gotos_.clear();
     current_func_return_type_ = &func_decl.type->As<FuncType>()->return_type();
@@ -773,7 +748,7 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
     ErrorAt_(id_expr.loc, "'{}' undeclared", id_expr.id);
   }
   id_expr.type = symbol->type->Clone();
-  id_expr.id_ref = symbol->id_ref;
+  id_expr.decl_ref = symbol->decl_ref;
   // This identifier is one of the following:
   // 1. An enumeration constant.
   // 2. A variable.

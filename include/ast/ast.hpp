@@ -3,7 +3,6 @@
 
 #include <cassert>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -82,8 +81,6 @@ struct DeclNode  // NOLINT(cppcoreguidelines-special-member-functions)
 
   std::string id;
   std::unique_ptr<Type> type;
-
-  bool is_global{false};
   StorageClass storage_class = StorageClass::kNone;
 };
 
@@ -115,6 +112,7 @@ struct DeclStmtNode : public StmtNode {
   std::vector<std::unique_ptr<DeclNode>> decls;
 };
 
+/// @brief A variable declaration or definition.
 struct VarDeclNode : public DeclNode {
   VarDeclNode(Location loc, std::string id, std::unique_ptr<Type> type,
               std::unique_ptr<ExprNode> init = {})
@@ -123,34 +121,29 @@ struct VarDeclNode : public DeclNode {
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
-  std::unique_ptr<ExprNode> init;
-};
-
-struct ArrDeclNode : public DeclNode {
-  ArrDeclNode(Location loc, std::string id, std::unique_ptr<Type> type,
-              std::unique_ptr<ExprNode> init)
-      : DeclNode{loc, std::move(id), std::move(type)}, init{std::move(init)} {}
-
-  void Accept(NonModifyingVisitor&) const override;
-  void Accept(ModifyingVisitor&) override;
+  bool IsDefinition() const noexcept {
+    return !!init;
+  }
 
   std::unique_ptr<ExprNode> init;
+  bool is_global = false;
 };
 
 /// @brief This holds the declaration of struct or union type.
 struct RecordDeclNode : public DeclNode {
   RecordDeclNode(Location loc, std::string id, std::unique_ptr<Type> type,
-                 std::vector<std::unique_ptr<FieldNode>> fields,
-                 bool is_definition)
+                 std::vector<std::unique_ptr<FieldNode>> fields)
       : DeclNode{loc, std::move(id), std::move(type)},
-        fields{std::move(fields)},
-        is_definition{is_definition} {}
+        fields{std::move(fields)} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
+  bool IsDefinition() const noexcept {
+    return !fields.empty();
+  }
+
   std::vector<std::unique_ptr<FieldNode>> fields;
-  bool is_definition;
 };
 
 /// @brief A field in a struct or an union.
@@ -159,18 +152,6 @@ struct FieldNode : public DeclNode {
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
-};
-
-/// @brief This holds the declaration of struct or union variable.
-struct RecordVarDeclNode : public DeclNode {
-  RecordVarDeclNode(Location loc, std::string id, std::unique_ptr<Type> type,
-                    std::unique_ptr<ExprNode> init)
-      : DeclNode{loc, std::move(id), std::move(type)}, init{std::move(init)} {}
-
-  void Accept(NonModifyingVisitor&) const override;
-  void Accept(ModifyingVisitor&) override;
-
-  std::unique_ptr<ExprNode> init;
 };
 
 /// @brief An enumeration constant in an enumeration.
@@ -204,22 +185,26 @@ struct FuncDeclNode : public DeclNode {
   FuncDeclNode(Location loc, std::string id,
                std::vector<std::unique_ptr<ParamNode>> parameters,
                std::unique_ptr<Type> type,
-               std::unique_ptr<CompoundStmtNode> body, bool is_definition)
+               std::unique_ptr<CompoundStmtNode> body)
       : DeclNode{loc, std::move(id), std::move(type)},
         parameters{std::move(parameters)},
-        body{std::move(body)},
-        is_definition{is_definition} {}
+        body{std::move(body)} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
+  bool IsDefinition() const noexcept {
+    return !!body;
+  }
+
   std::vector<std::unique_ptr<ParamNode>> parameters;
   std::unique_ptr<CompoundStmtNode> body;
-  bool is_definition;
 };
 
-struct ParamNode : public DeclNode {
-  using DeclNode::DeclNode;
+struct ParamNode : public VarDeclNode {
+  /// @note A parameter cannot have an initializer.
+  ParamNode(Location loc, std::string id, std::unique_ptr<Type> type)
+      : VarDeclNode{loc, std::move(id), std::move(type)} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
@@ -468,16 +453,6 @@ struct ConstExprNode  // NOLINT(cppcoreguidelines-special-member-functions)
   ~ConstExprNode() override = 0;
 };
 
-enum class BuiltinKind : std::uint8_t {
-  /// @brief Identifier reference has not been resolved yet.
-  kUnknown,
-  kPrint,
-};
-
-/// @brief An identifier reference resolves to a declaration or a builtin.
-using IdentifierReference =
-    std::variant<std::reference_wrapper<const DeclNode>, BuiltinKind>;
-
 struct IdExprNode : public ExprNode {
   IdExprNode(Location loc, std::string id) : ExprNode{loc}, id{std::move(id)} {}
 
@@ -488,15 +463,8 @@ struct IdExprNode : public ExprNode {
   /// @brief Not null if it is a constant expression such as an enumeration
   /// constant.
   std::unique_ptr<ConstExprNode> const_expr;
-  /// @brief The resolved declaration or builtin, or kUnknown before checking.
-  IdentifierReference id_ref{BuiltinKind::kUnknown};
-
-  bool IsBuiltin(BuiltinKind kind) const noexcept {
-    if (const auto* builtin = std::get_if<BuiltinKind>(&id_ref)) {
-      return *builtin == kind;
-    }
-    return false;
-  }
+  /// @brief The declaration that declares this id.
+  const VarDeclNode* decl_ref = nullptr;
 };
 
 struct IntConstExprNode : public ConstExprNode {

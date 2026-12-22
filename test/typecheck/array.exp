@@ -3,7 +3,7 @@ TransUnit <invalid loc>
     FuncDecl <1:5> main: int () definition
       CompoundStmt <1:12>
         DeclStmt <2:3>
-          ArrDecl <2:7> a: int[3]
+          VarDecl <2:7> a: int[3]
             InitListExpr <invalid loc> int[3]
         ExprStmt <4:3>
           SimpleAssignmentExpr <4:8> int
@@ -30,7 +30,7 @@ TransUnit <invalid loc>
         DeclStmt <8:3>
           VarDecl <8:7> b: int
             IntConstExpr <8:11> 0: int
-          ArrDecl <8:14> c: int[4]
+          VarDecl <8:14> c: int[4]
             InitListExpr <8:21> int[4]
               IntConstExpr <8:22> 1: int
               SimpleAssignmentExpr <8:27> int

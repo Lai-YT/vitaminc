@@ -14,11 +14,11 @@ TransUnit <invalid loc>
     DeclStmt <8:1>
       RecordDecl <8:14> struct (unnamed) definition
         Field <9:7> x: int
-      RecordVarDecl <10:3> s: struct (unnamed) static
+      VarDecl <10:3> s: struct (unnamed) static
         InitListExpr <invalid loc> struct (unnamed)
   ExternDecl <12:1>
     DeclStmt <12:1>
-      ArrDecl <12:12> arr: int[4] extern
+      VarDecl <12:12> arr: int[4] extern
         InitListExpr <invalid loc> int[4]
   ExternDecl <14:1>
     FuncDecl <14:5> main: int (int, char**) definition

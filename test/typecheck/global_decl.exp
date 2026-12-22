@@ -4,7 +4,7 @@ TransUnit <invalid loc>
       VarDecl <1:5> c: int
   ExternDecl <2:1>
     DeclStmt <2:1>
-      ArrDecl <2:5> a: int[3]
+      VarDecl <2:5> a: int[3]
         InitListExpr <2:12> int[3]
           IntConstExpr <2:13> 1: int
           IntConstExpr <2:16> 2: int
@@ -26,7 +26,7 @@ TransUnit <invalid loc>
               IntConstExpr <11:5> 0: int
             IntConstExpr <11:10> 2: int
         DeclStmt <12:3>
-          RecordVarDecl <12:17> cat: struct animal
+          VarDecl <12:17> cat: struct animal
             InitListExpr <12:23> struct animal
               IntConstExpr <12:24> 1: int
               IntConstExpr <12:27> 1: int

@@ -21,10 +21,8 @@ class LlvmIrGenerator : public NonModifyingVisitor {
   void Visit(const DeclStmtNode&) override;
   void Visit(const LoopInitNode&) override;
   void Visit(const VarDeclNode&) override;
-  void Visit(const ArrDeclNode&) override;
   void Visit(const RecordDeclNode&) override;
   void Visit(const FieldNode&) override;
-  void Visit(const RecordVarDeclNode&) override;
   void Visit(const FuncDeclNode&) override;
   void Visit(const ParamNode&) override;
   void Visit(const CompoundStmtNode&) override;

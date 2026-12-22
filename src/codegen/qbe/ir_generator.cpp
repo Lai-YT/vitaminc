@@ -7,7 +7,6 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <iosfwd>
 #include <map>
 #include <memory>
@@ -193,12 +192,6 @@ struct SwitchBlock {
         exit_label{std::move(exit_label)} {}
 };
 
-bool IsGlobalObject(const IdentifierReference& id_ref) {
-  const auto* declaration =
-      std::get_if<std::reference_wrapper<const DeclNode>>(&id_ref);
-  return declaration && declaration->get().is_global;
-}
-
 }  // namespace
 
 class QbeContext {
@@ -220,13 +213,6 @@ class QbeContext {
 
   int GetNumOfDecl(const DeclNode& decl) const {
     return decl_to_num_.at(&decl);
-  }
-
-  int GetNumOfId(const IdentifierReference& id_ref) const {
-    const auto* decl =
-        std::get_if<std::reference_wrapper<const DeclNode>>(&id_ref);
-    assert(decl);
-    return GetNumOfDecl(decl->get());
   }
 
   void SetNumOfDecl(const DeclNode& decl, int num) {
@@ -563,55 +549,39 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
 }
 
 void QbeIrGenerator::Visit(const VarDeclNode& decl) {
+  const auto type_size = decl.type->size();
+  auto alignment = type_size;
+  if (const auto* arr_type = decl.type->As<ArrType>()) {
+    alignment = arr_type->element_type().size();
+  } else if (decl.type->Is<RecordType>()) {
+    // NOTE: packed
+    alignment = 1;
+  }
+
   if (decl.is_global) {
     Write_("export data {} = align {} {{ ",
-           user_defined::GlobalPointer{decl.id}, decl.type->size());
+           user_defined::GlobalPointer{decl.id}, alignment);
 
     if (decl.init) {
       std::size_t offset = 0;
-
       GenerateGlobalInitializers_(*decl.type, *decl.init, offset);
-      assert(offset <= decl.type->size());
-
-      WriteGlobalZero_(decl.type->size() - offset, offset);
+      assert(offset <= type_size);
+      WriteGlobalZero_(type_size - offset, offset);
     } else {
-      Write_("z {}", decl.type->size());
+      Write_("z {}", type_size);
     }
 
     Write_(" }}\n");
   } else {
     const int base_addr = ctx_->NextLocalNum();
-    WriteInstr_("{0} =l alloc{1} {1}", FuncScopeTemp{base_addr},
-                decl.type->size());
+    WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr}, alignment,
+                type_size);
+
     if (decl.init) {
       GenerateLocalInitializers_(*decl.type, *decl.init, base_addr, 0);
     }
+
     ctx_->SetNumOfDecl(decl, base_addr);
-  }
-}
-
-void QbeIrGenerator::Visit(const ArrDeclNode& arr_decl) {
-  const auto* arr_type = arr_decl.type->As<ArrType>();
-  assert(arr_type);
-  assert(arr_decl.init);
-
-  if (arr_decl.is_global) {
-    Write_("export data {} = align {} {{ ",
-           user_defined::GlobalPointer{arr_decl.id},
-           arr_type->element_type().size());
-
-    std::size_t offset = 0;
-    GenerateGlobalInitializers_(*arr_decl.type, *arr_decl.init, offset);
-    assert(offset <= arr_decl.type->size());
-    WriteGlobalZero_(arr_decl.type->size() - offset, offset);
-
-    Write_(" }}\n");
-  } else {
-    const int base_addr = ctx_->NextLocalNum();
-    WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr},
-                arr_type->element_type().size(), arr_decl.type->size());
-    GenerateLocalInitializers_(*arr_decl.type, *arr_decl.init, base_addr, 0);
-    ctx_->SetNumOfDecl(arr_decl, base_addr);
   }
 }
 
@@ -629,32 +599,8 @@ void QbeIrGenerator::Memcpy_(int dst_addr_num, const ExprNode& expr) {
           expr.type->size());
 }
 
-void QbeIrGenerator::Visit(const RecordVarDeclNode& record_var_decl) {
-  const auto* record_type = record_var_decl.type->As<RecordType>();
-  assert(record_type);
-  if (record_var_decl.is_global) {
-    Write_("export data {} = align 4 {{ ",
-           user_defined::GlobalPointer{record_var_decl.id});
-
-    std::size_t offset = 0;
-    GenerateGlobalInitializers_(*record_var_decl.type, *record_var_decl.init,
-                                offset);
-    assert(offset <= record_var_decl.type->size());
-    WriteGlobalZero_(record_var_decl.type->size() - offset, offset);
-
-    Write_(" }}\n");
-  } else {
-    const int base_addr = ctx_->NextLocalNum();
-    WriteInstr_("{} =l alloc4 {}", FuncScopeTemp{base_addr},
-                record_var_decl.type->size());
-    GenerateLocalInitializers_(*record_var_decl.type, *record_var_decl.init,
-                               base_addr, 0);
-    ctx_->SetNumOfDecl(record_var_decl, base_addr);
-  }
-}
-
 void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
-  if (!func_decl.is_definition) {
+  if (!func_decl.IsDefinition()) {
     // Function declaration is not required in QBE IR.
     return;
   }
@@ -1056,7 +1002,7 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
     return;
   }
 
-  if (IsGlobalObject(id_expr.id_ref)) {
+  if (id_expr.decl_ref && id_expr.decl_ref->is_global) {
     int reg_num = ctx_->NextLocalNum();
     WriteInstr_("{} ={} {} {}", FuncScopeTemp{reg_num},
                 GetRegType(*id_expr.type), GetLoadOp(*id_expr.type),
@@ -1065,7 +1011,7 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
   } else {
     /// @brief Plays the role of a "pointer". Its value has to be loaded to
     /// the register before use.
-    int id_num = ctx_->GetNumOfId(id_expr.id_ref);
+    int id_num = ctx_->GetNumOfDecl(*id_expr.decl_ref);
     int reg_num = ctx_->NextLocalNum();
     WriteInstr_("{} ={} {} {}", FuncScopeTemp{reg_num},
                 GetRegType(*id_expr.type), GetLoadOp(*id_expr.type),
@@ -1167,12 +1113,7 @@ void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
   const bool is_void = call_expr.type->Is<VoidType>();
   const int res_num = is_void ? ctx_->InvalidNum() : ctx_->NextLocalNum();
   Write_(kIndentStr);
-  if (const auto* id_expr =
-          dynamic_cast<IdExprNode*>(call_expr.func_expr.get());
-      id_expr && id_expr->IsBuiltin(BuiltinKind::kPrint)) {
-    Write_("{} =w call $printf(", FuncScopeTemp{res_num});
-    Write_("l {}, ", user_defined::GlobalPointer{"__builtin_print_format"});
-  } else if (is_void) {
+  if (is_void) {
     // Call the void function through its address.
     Write_("call {}(", FuncScopeTemp{func_num});
   } else {
@@ -1590,7 +1531,8 @@ void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
 
 int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
   if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
-    if (IsGlobalObject(id_expr->id_ref) || id_expr->type->Is<FuncType>()) {
+    if ((id_expr->decl_ref && id_expr->decl_ref->is_global) ||
+        id_expr->type->Is<FuncType>()) {
       const int addr_num = ctx_->NextLocalNum();
       WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
                   user_defined::GlobalPointer{id_expr->id});
@@ -1600,11 +1542,11 @@ int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
     if (id_expr->type->Is<ArrType>()) {
       const int addr_num = ctx_->NextLocalNum();
       WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
-                  FuncScopeTemp{ctx_->GetNumOfId(id_expr->id_ref)});
+                  FuncScopeTemp{ctx_->GetNumOfDecl(*id_expr->decl_ref)});
       return addr_num;
     }
 
-    return ctx_->GetNumOfId(id_expr->id_ref);
+    return ctx_->GetNumOfDecl(*id_expr->decl_ref);
   }
 
   if (const auto* str_expr = dynamic_cast<const StrLiteralExprNode*>(&expr)) {

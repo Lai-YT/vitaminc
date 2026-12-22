@@ -13,7 +13,7 @@ TransUnit <invalid loc>
             UnaryExpr <5:10> int* &
               IdExpr <5:11> x: int
         DeclStmt <6:3>
-          ArrDecl <6:7> a: int[3]
+          VarDecl <6:7> a: int[3]
             InitListExpr <invalid loc> int[3]
         ExprStmt <7:3>
           UnaryExpr <7:3> unsigned int sizeof

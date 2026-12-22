@@ -196,7 +196,7 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
     auto func_def = std::make_unique<FuncDeclNode>(
         func_decl->loc, std::move(func_decl->id),
         std::move(func_decl->parameters), std::move(resolved_type),
-        std::move(body), true);
+        std::move(body));
     func_def->storage_class = decl_spec.storage_class;
     return std::make_unique<ExternDeclNode>(start_loc, std::move(func_def));
   }
@@ -250,7 +250,6 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
         init_decl = std::make_unique<VarDeclNode>(loc, "", (*type)->Clone());
       }
       init_decl->storage_class = decl_specifiers.storage_class;
-      PromoteRecordVarDecl_(init_declarator);
       ApplyInitializer_(init_declarator);
       decl_list.push_back(std::move(init_decl));
     }
@@ -266,17 +265,16 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
             ResolveType(decl->type->Clone(), std::move(init_decl->type));
       }
       init_decl->storage_class = decl_specifiers.storage_class;
-      PromoteRecordVarDecl_(init_declarator);
       ApplyInitializer_(init_declarator);
       decl_list.push_back(std::move(init_decl));
     }
 
     const auto* record_decl = dynamic_cast<const RecordDeclNode*>(decl.get());
     const bool is_forward_decl =
-        record_decl && !record_decl->is_definition && init_decl_list.empty();
+        record_decl && !record_decl->IsDefinition() && init_decl_list.empty();
     // Emit type definitions and stand-alone forward declarations (`struct S;`),
     // but not tag references in variable declarations (`struct S x;`).
-    if (is_enum || (record_decl && record_decl->is_definition) ||
+    if (is_enum || (record_decl && record_decl->IsDefinition()) ||
         is_forward_decl) {
       // Insert the type declaration before any variable declarations.
       decl_list.insert(decl_list.begin(), std::move(decl));
@@ -372,9 +370,8 @@ std::unique_ptr<RecordDeclNode> Parser::StructOrUnionSpecifier_() {
                       type_id, std::move(fields))}
                 : std::unique_ptr<Type>{
                       std::make_unique<UnionType>(type_id, std::move(fields))};
-  return std::make_unique<RecordDeclNode>(loc, std::move(type_id),
-                                          std::move(type),
-                                          std::move(field_list), is_definition);
+  return std::make_unique<RecordDeclNode>(
+      loc, std::move(type_id), std::move(type), std::move(field_list));
 }
 
 // struct_declaration_list = struct_declaration+ "}"
@@ -483,18 +480,6 @@ std::unique_ptr<ExprNode> Parser::InitDeclaratorInitializer_() {
   return Initializer_();
 }
 
-void Parser::PromoteRecordVarDecl_(InitDeclarator& init_declarator) {
-  auto* var_decl = dynamic_cast<VarDeclNode*>(init_declarator.decl.get());
-  if (!var_decl || (!var_decl->type->Is<RecordType>())) {
-    return;
-  }
-
-  init_declarator.decl = std::make_unique<RecordVarDeclNode>(
-      var_decl->loc, std::move(var_decl->id), std::move(var_decl->type),
-      nullptr);
-  init_declarator.decl->storage_class = var_decl->storage_class;
-}
-
 void Parser::ApplyInitializer_(InitDeclarator& init_declarator) {
   if (!init_declarator.initializer) {
     return;
@@ -502,11 +487,7 @@ void Parser::ApplyInitializer_(InitDeclarator& init_declarator) {
 
   auto& decl = init_declarator.decl;
 
-  if (auto* arr_decl = dynamic_cast<ArrDeclNode*>(decl.get())) {
-    arr_decl->init = std::move(init_declarator.initializer);
-  } else if (auto* record_decl = dynamic_cast<RecordVarDeclNode*>(decl.get())) {
-    record_decl->init = std::move(init_declarator.initializer);
-  } else if (auto* var_decl = dynamic_cast<VarDeclNode*>(decl.get())) {
+  if (auto* var_decl = dynamic_cast<VarDeclNode*>(decl.get())) {
     var_decl->init = std::move(init_declarator.initializer);
   } else {
     ErrorAt_(init_declarator.initializer->loc, "invalid initializer");
@@ -562,13 +543,7 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
       auto arr_type =
           std::make_unique<ArrType>(std::make_unique<UnknownType>(), len);
       auto type = ResolveType(std::move(arr_type), std::move(decl->type));
-      if (!dynamic_cast<ArrDeclNode*>(decl.get()) && type->Is<ArrType>()) {
-        decl = std::make_unique<ArrDeclNode>(decl->loc, decl->id,
-                                             std::move(type), nullptr);
-      } else {
-        assert(type->Is<PtrType>() || type->Is<ArrType>());
-        decl->type = std::move(type);
-      }
+      decl->type = std::move(type);
     } else if (Match_("(")) {
       auto param_list = ParameterTypeListOpt_();
       auto func_type = std::make_unique<FuncType>(
@@ -582,7 +557,7 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
       if (type->Is<FuncType>()) {
         decl = std::make_unique<FuncDeclNode>(decl->loc, std::move(decl->id),
                                               std::move(param_list.params),
-                                              std::move(type), nullptr, false);
+                                              std::move(type), nullptr);
       } else {
         decl->type = std::move(type);
       }

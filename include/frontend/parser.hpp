@@ -71,7 +71,6 @@ class Parser {
   std::unique_ptr<DeclStmtNode> BuildDeclStmt_(
       Location loc, DeclSpec decl_specifiers,
       std::vector<InitDeclarator> init_decl_list);
-  void PromoteRecordVarDecl_(InitDeclarator&);
   /// @brief Apply the initializer to the declaration. The declarator type
   /// should already be resolved.
   void ApplyInitializer_(InitDeclarator&);

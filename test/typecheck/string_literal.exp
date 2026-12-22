@@ -5,7 +5,7 @@ TransUnit <invalid loc>
         StrLiteralExpr <1:12> "global": char[7]
   ExternDecl <2:1>
     DeclStmt <2:1>
-      ArrDecl <2:6> ga: char[4]
+      VarDecl <2:6> ga: char[4]
         StrLiteralExpr <2:13> "abc": char[4]
   ExternDecl <4:1>
     FuncDecl <4:5> main: int () definition
@@ -14,10 +14,10 @@ TransUnit <invalid loc>
           VarDecl <5:9> lp: char*
             StrLiteralExpr <5:14> "local": char[6]
         DeclStmt <6:3>
-          ArrDecl <6:8> la: char[3]
+          VarDecl <6:8> la: char[3]
             StrLiteralExpr <6:15> "hi": char[3]
         DeclStmt <7:3>
-          ArrDecl <7:8> la2: char[5]
+          VarDecl <7:8> la2: char[5]
             InitListExpr <7:17> char[5]
               StrLiteralExpr <7:18> "yo": char[3]
         DeclStmt <8:3>

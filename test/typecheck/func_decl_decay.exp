@@ -17,7 +17,7 @@ TransUnit <invalid loc>
     FuncDecl <7:5> main: int () definition
       CompoundStmt <7:12>
         DeclStmt <8:3>
-          ArrDecl <8:7> arr: int[4]
+          VarDecl <8:7> arr: int[4]
             InitListExpr <8:16> int[4]
               IntConstExpr <8:17> 1: int
               IntConstExpr <8:20> 2: int

@@ -17,20 +17,20 @@ TransUnit <invalid loc>
             Field <14:9> d: int
             Field <15:9> e: int
         DeclStmt <20:3>
-          RecordVarDecl <20:15> s: union shape
+          VarDecl <20:15> s: union shape
             InitListExpr <20:19> union shape
               IntConstExpr <20:20> 3: int
               IntConstExpr <20:23> 4: int
               IntConstExpr <20:26> 5: int
         DeclStmt <22:3>
-          RecordVarDecl <22:15> circle: union shape
+          VarDecl <22:15> circle: union shape
             InitListExpr <22:24> union shape
               IntConstExpr <22:25> 1: int
         DeclStmt <24:3>
-          RecordVarDecl <24:15> a: union shape
+          VarDecl <24:15> a: union shape
             InitListExpr <invalid loc> union shape
           VarDecl <24:19> b: union shape*
-          ArrDecl <24:22> c: union shape[3]
+          VarDecl <24:22> c: union shape[3]
             InitListExpr <invalid loc> union shape[3]
         ExprStmt <26:3>
           RecordMemExpr <26:3> .circle: int
@@ -39,7 +39,7 @@ TransUnit <invalid loc>
           RecordDecl <28:9> union birth_place definition
             Field <29:9> tw: int
             Field <30:9> us: int
-          RecordVarDecl <31:5> yt: union birth_place
+          VarDecl <31:5> yt: union birth_place
             InitListExpr <31:10> union birth_place
               IntConstExpr <31:11> 1: int
         ReturnStmt <33:3>
