@@ -1,0 +1,2 @@
+func_decl_block_static.c:2:14: error:   static int foo();
+                                                   ^ function declared in block scope cannot have explicit storage class other than 'extern'

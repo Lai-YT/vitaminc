@@ -501,10 +501,26 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
     }
   }
 
+  auto func_symbol_scope = ScopeKind::kFile;
+  if (func_decl.is_definition) {
+    // This invariant is enforced by the grammar.
+    assert(env_.CurrentScopeKind() == ScopeKind::kFile);
+  } else {
+    // A function declaration can have either file scope or block scope.
+    func_symbol_scope = env_.CurrentScopeKind();
+    if (func_symbol_scope == ScopeKind::kBlock &&
+        func_decl.storage_class != StorageClass::kNone &&
+        func_decl.storage_class != StorageClass::kExtern) {
+      ErrorAt_(func_decl.loc,
+               "function declared in block scope cannot have explicit storage "
+               "class other than 'extern'");
+    }
+  }
+
   if (func_decl.is_definition) {
     env_.PushScope(ScopeKind::kFunc);
-    // NOTE: This block scope will be merged with the function body. Don't pop
-    // it.
+    // NOTE: This block scope will be merged with the function body.
+    // Don't pop it.
     env_.PushScope(ScopeKind::kBlock);
     env_.MergeWithNextScope();
   } else {
@@ -526,7 +542,7 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
                                               func_type->IsVariadic());
   auto symbol =
       std::make_unique<SymbolEntry>(func_decl, func_decl.is_definition);
-  env_.AddSymbol(std::move(symbol), ScopeKind::kFile);
+  env_.AddSymbol(std::move(symbol), func_symbol_scope);
 
   if (func_decl.is_definition) {
     defined_labels_.clear();
