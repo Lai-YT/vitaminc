@@ -1,5 +1,6 @@
 #include "ast/ast_dumper.hpp"
 
+#include <cassert>
 #include <iostream>
 #include <memory>
 #include <string>
