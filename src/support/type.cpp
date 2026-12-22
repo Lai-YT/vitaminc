@@ -467,7 +467,7 @@ std::size_t StructType::size() const {
 }
 
 std::string StructType::ToString() const {
-  if (id_.empty()) {
+  if (IsUnnamed()) {
     return "struct (unnamed)";
   }
   return "struct " + id_;
@@ -578,7 +578,7 @@ std::size_t UnionType::size() const {
 }
 
 std::string UnionType::ToString() const {
-  if (id_.empty()) {
+  if (IsUnnamed()) {
     return "union (unnamed)";
   }
   return "union " + id_;
@@ -621,7 +621,7 @@ std::size_t EnumType::size() const {
 }
 
 std::string EnumType::ToString() const {
-  if (id_.empty()) {
+  if (IsUnnamed()) {
     return "enum (unnamed)";
   }
   return "enum " + id_;

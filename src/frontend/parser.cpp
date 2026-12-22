@@ -600,7 +600,7 @@ Parser::ParameterList Parser::ParameterTypeList_() {
   // 6.7.5.3 The special case of an unnamed parameter of type void as the only
   // item in the list specifies that the function has no parameters.
   if (list.params.size() == 1 && list.params.front()->type->Is<VoidType>() &&
-      list.params.front()->id.empty() && !list.is_variadic) {
+      list.params.front()->IsUnnamed() && !list.is_variadic) {
     list.params.clear();
   }
   return list;

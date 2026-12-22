@@ -76,6 +76,11 @@ struct DeclNode  // NOLINT(cppcoreguidelines-special-member-functions)
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
+  /// @brief A declaration is unnamed if an id is absent (i.e., is empty).
+  bool IsUnnamed() const noexcept {
+    return id.empty();
+  }
+
   /// @note To make the class abstract.
   ~DeclNode() override = 0;
 

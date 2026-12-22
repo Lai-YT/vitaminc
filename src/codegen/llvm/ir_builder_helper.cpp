@@ -68,7 +68,7 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
   } else if (const auto* struct_type = type.As<StructType>()) {
     // A prefix is needed to distinguish struct and union with the same name.
     const auto name =
-        "struct." + (struct_type->id().empty() ? "anon" : struct_type->id());
+        "struct." + (struct_type->IsUnnamed() ? "anon" : struct_type->id());
     if (auto* struct_type =
             llvm::StructType::getTypeByName(builder_.getContext(), name)) {
       // Names should be unique; not checking field types.
@@ -84,7 +84,7 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
   } else if (const auto* union_type = type.As<UnionType>()) {
     // A prefix is needed to distinguish struct and union with the same name.
     const auto name =
-        "union." + (union_type->id().empty() ? "anon" : union_type->id());
+        "union." + (union_type->IsUnnamed() ? "anon" : union_type->id());
     if (auto* struct_type =
             llvm::StructType::getTypeByName(builder_.getContext(), name)) {
       // Names should be unique; not checking field types.

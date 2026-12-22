@@ -87,7 +87,7 @@ std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
   // required.
 
   if (const auto* record_type = type.As<RecordType>()) {
-    if (record_type->id().empty()) {
+    if (record_type->IsUnnamed()) {
       return record_type->Clone();
     }
     return env_.LookUpType(record_type->id())->type->Clone();
@@ -352,7 +352,7 @@ void TypeChecker::Visit(VarDeclNode& decl) {
     CheckInitializer_(*decl.type, decl.init, decl.is_global);
   }
 
-  if (!decl.id.empty()) {
+  if (!decl.IsUnnamed()) {
     auto symbol = std::make_unique<SymbolEntry>(decl);
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
   }
@@ -383,7 +383,7 @@ void TypeChecker::Visit(RecordDeclNode& record_decl) {
     }
   }
 
-  if (!record_decl.id.empty()) {
+  if (!record_decl.IsUnnamed()) {
     // If there's already a declaration; update its type.
     if (auto type = env_.ProbeType(record_decl.id)) {
       type->type = record_decl.type->Clone();
@@ -456,7 +456,7 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
     next_value = value + 1;
   }
-  if (!enum_decl.id.empty()) {
+  if (!enum_decl.IsUnnamed()) {
     auto decl_type = std::make_unique<TypeEntry>(enum_decl, true);
     env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
   }
@@ -556,7 +556,7 @@ void TypeChecker::Visit(ParamNode& parameter) {
              "invalid storage-class specifier in function declarator");
   }
 
-  if (!parameter.id.empty()) {
+  if (!parameter.IsUnnamed()) {
     auto symbol = std::make_unique<SymbolEntry>(parameter);
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
   }

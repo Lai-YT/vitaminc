@@ -283,6 +283,9 @@ class RecordType : public Type {
   /// @return The type id.
   virtual std::string id()  // NOLINT(readability-identifier-naming)
       const noexcept = 0;
+  bool IsUnnamed() const noexcept {
+    return id().empty();
+  }
   /// @return The fields of a record type.
   virtual const std::vector<std::unique_ptr<Field>>&
   fields()  // NOLINT(readability-identifier-naming)
@@ -383,6 +386,9 @@ class EnumType : public Type {
 
   /// @return The type id.
   std::string id() const noexcept;  // NOLINT(readability-identifier-naming);
+  bool IsUnnamed() const noexcept {
+    return id().empty();
+  }
   /// @brief Checks if `id` is an enumeration constant of the enumeration.
   bool IsEnumConst(const std::string& id) const noexcept;
 
