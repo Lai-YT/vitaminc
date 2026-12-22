@@ -574,6 +574,13 @@ void TypeChecker::Visit(ParamNode& parameter) {
     ErrorAt_(parameter.loc, "argument may not have 'void' type");
   }
 
+  // 6.9.1 The declarations in the declaration list shall contain no
+  // storage-class specifier other than register ...
+  if (parameter.storage_class != StorageClass::kNone) {
+    ErrorAt_(parameter.loc,
+             "invalid storage-class specifier in function declarator");
+  }
+
   if (!parameter.id.empty()) {
     auto symbol = std::make_unique<SymbolEntry>(parameter);
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
