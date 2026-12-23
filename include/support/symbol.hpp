@@ -52,7 +52,10 @@ class TableTemplate {
   /// @brief Probes the entry with the `id` from the table.
   /// @returns The entry with the `id` if it exists; otherwise, `nullptr`.
   std::shared_ptr<Entry> Probe(const std::string& id) const;
-  const std::map<std::string, std::shared_ptr<Entry>>& entries() const noexcept {
+
+  const std::map<std::string, std::shared_ptr<Entry>>&
+  entries()  // NOLINT(readability-identifier-naming)
+      const noexcept {
     return entries_;
   }
 
