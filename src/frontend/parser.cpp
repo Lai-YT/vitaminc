@@ -290,7 +290,7 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
   return std::make_unique<DeclStmtNode>(loc, std::move(decl_list));
 }
 
-// declaration_specifiers = (extern | static) type_specifier
+// declaration_specifiers = (extern | static | auto | register) type_specifier
 /* TODO: type qualifier, function specifier */
 Parser::DeclSpec Parser::DeclarationSpecifiers_() {
   auto storage_class = StorageClass::kNone;
@@ -299,6 +299,11 @@ Parser::DeclSpec Parser::DeclarationSpecifiers_() {
   } else if (Match_("static")) {
     storage_class = StorageClass::kStatic;
   }
+  // NOTE: `auto` has no effect on storage duration or linkage, while
+  // `register` suggests register storage but does not require it.
+  // Both are ignored.
+  (void)Match_("auto");
+  (void)Match_("register");
 
   auto type_spec = TypeSpecifier_();
 
