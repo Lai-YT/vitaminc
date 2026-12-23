@@ -14,12 +14,12 @@ The compiler primarily targets C99, with the goal of ensuring that programs acce
 ### Supported Features
 
 - **Expressions:** Arithmetic, relational, logical, bitwise, assignment, conditional (`?:`), comma, and cast expressions, with integer promotions and the usual arithmetic conversions.
-- **Statements:** Complete support for C99 statement forms, including `switch`, `do-while`, `goto`, and nested compound statements.
+- **Statements:** C99 statement forms, including `switch`, `do-while`, `goto`, and nested compound statements.
 - **Type system:**
   - Integer types: `char`, `signed char`, `unsigned char`, `int`, `unsigned int`, and enumerations.
   - Derived types: pointers, arrays, functions, structures, and unions.
-  - Arbitrarily nested combinations of supported derived types, including function pointers and pointers to arrays.
-- **Declarations:** Variable and function declarations and definitions, as well as structure, union, and enumeration types. Supports `extern` and `static` storage-class specifiers[^auto-register], including linkage and storage-duration semantics.
+  - Arbitrarily nested combinations of derived types, including function pointers and pointers to arrays.
+- **Declarations:** Variable and function declarations and definitions, as well as structure, union, and enumeration types. `extern` and `static` storage-class specifiers[^auto-register], with linkage and storage-duration semantics.
 - **Initialization:** Scalar and string initializers, as well as nested initializer lists for arrays, structures, and unions.
 - **Constants:** Integer constants, character constants, and string literals.
 
@@ -27,13 +27,13 @@ The compiler primarily targets C99, with the goal of ensuring that programs acce
 
 ### Limitations
 
-- **Preprocessing:** Preprocessor directives such as `#include` and `#define` are not supported; source files must be preprocessed separately.[^preprocess]
-- **Types:** Floating-point types and operations are not supported. Type qualifiers (`const`, `volatile`) and function specifiers (`inline`) are also unsupported.
-- **Declarations:** `typedef` are unsupported. Tentative definitions are not supported. In-place structure and union type declarations within other structures or unions are unsupported, although previously declared types can be used as members.
-- **Constants:** Integer and string literal suffixes are unsupported. Character constants do not support octal or hexadecimal escape sequences, except for `\0`.
-- **Initializers:** Designated initializers are not supported.[^designator]
-- **Memory layout:** Structure and union members are laid out without padding; they are effectively packed.
-- **Optimization:** The compiler frontend does not perform optimization passes on the generated IR.
+- **Preprocessing:** Preprocessor directives such as `#include` and `#define`; source files must be preprocessed separately.[^preprocess]
+- **Types:** Floating-point types and operations, type qualifiers (`const`, `volatile`), and function specifiers (`inline`).
+- **Declarations:** `typedef`, tentative definitions, and in-place structure and union type declarations within other structures or unions. Previously declared structure and union types can be used as members.
+- **Constants:** Integer and string literal suffixes. Character constants are limited to standard characters and simple escape sequences, with `\0` as the only supported numeric escape.
+- **Initializers:** Designated initializers.[^designator]
+- **Memory layout:** Structure and union members are laid out without padding (effectively packed).
+- **Optimization:** No optimization passes on the generated IR.
 
 [^preprocess]: When using Clang for preprocessing, pass `-P` together with `-E` to suppress `#line` directives in the preprocessed output.
 [^designator]: Designated initializers were previously implemented for simple cases. However, supporting nested designators involving structures, unions, and arrays would substantially increase implementation complexity, so the feature was dropped.
