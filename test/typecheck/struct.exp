@@ -2,73 +2,75 @@ TransUnit <invalid loc>
   ExternDecl <1:1>
     FuncDecl <1:5> main: int () definition
       CompoundStmt <1:12>
-        DeclStmt <2:3>
-          RecordDecl <2:10> struct ss
-        DeclStmt <4:3>
-          RecordDecl <4:10> struct birth definition
-            Field <5:9> date: int
-            Field <6:9> month: int
-            Field <7:9> year: int
-        DeclStmt <10:3>
-          RecordDecl <10:9> struct (unnamed) definition
-            Field <11:9> quarter: int
-            Field <12:9> dime: int
-            Field <13:9> penny: int
-        DeclStmt <16:3>
-          VarDecl <16:16> bd: struct birth
-            InitListExpr <16:21> struct birth
-              IntConstExpr <16:22> 1: int
-              IntConstExpr <16:25> 1: int
-              IntConstExpr <16:28> 1995: int
-        DeclStmt <18:3>
-          VarDecl <18:16> a: struct birth
-            InitListExpr <invalid loc> struct birth
-          VarDecl <18:20> b: struct birth*
-          VarDecl <18:23> c: struct birth[3]
-            InitListExpr <invalid loc> struct birth[3]
-        ExprStmt <20:3>
-          RecordMemExpr <20:3> .date: int
-            IdExpr <20:3> bd: struct birth
-        DeclStmt <22:3>
-          RecordDecl <22:10> struct animal definition
-            Field <23:9> lion: int
-            Field <24:9> tiger: int
-            Field <25:9> giraffe: int
-          VarDecl <26:5> zoo: struct animal
-            InitListExpr <invalid loc> struct animal
-        DeclStmt <28:3>
-          RecordDecl <28:10> struct book definition
-            Field <29:9> fiction: int
-            Field <30:9> sci_fi: int
-            Field <31:9> history: int
-          VarDecl <32:5> library: struct book
-            InitListExpr <32:15> struct book
-              IntConstExpr <32:16> 100: int
-              IntConstExpr <32:21> 50: int
-              IntConstExpr <32:25> 500: int
-        DeclStmt <34:3>
-          RecordDecl <34:9> struct (unnamed) definition
-            Field <35:9> x: int
-            Field <36:9> y: int
-          VarDecl <37:5> p1: struct (unnamed)
+        DeclStmt <3:3>
+          RecordDecl <3:10> struct ss
+        DeclStmt <5:3>
+          RecordDecl <5:10> struct birth definition
+            Field <6:9> date: int
+            Field <7:9> month: int
+            Field <8:9> year: int
+        DeclStmt <11:3>
+          RecordDecl <11:9> struct (unnamed) definition
+            Field <12:9> quarter: int
+            Field <13:9> dime: int
+            Field <14:9> penny: int
+          VarDecl <15:5> s: struct (unnamed)
             InitListExpr <invalid loc> struct (unnamed)
-        ExprStmt <38:3>
-          SimpleAssignmentExpr <38:8> int
-            RecordMemExpr <38:3> .x: int
-              IdExpr <38:3> p1: struct (unnamed)
-            IntConstExpr <38:10> 1: int
+        DeclStmt <17:3>
+          VarDecl <17:16> bd: struct birth
+            InitListExpr <17:21> struct birth
+              IntConstExpr <17:22> 1: int
+              IntConstExpr <17:25> 1: int
+              IntConstExpr <17:28> 1995: int
+        DeclStmt <19:3>
+          VarDecl <19:16> a: struct birth
+            InitListExpr <invalid loc> struct birth
+          VarDecl <19:20> b: struct birth*
+          VarDecl <19:23> c: struct birth[3]
+            InitListExpr <invalid loc> struct birth[3]
+        ExprStmt <21:3>
+          RecordMemExpr <21:3> .date: int
+            IdExpr <21:3> bd: struct birth
+        DeclStmt <23:3>
+          RecordDecl <23:10> struct animal definition
+            Field <24:9> lion: int
+            Field <25:9> tiger: int
+            Field <26:9> giraffe: int
+          VarDecl <27:5> zoo: struct animal
+            InitListExpr <invalid loc> struct animal
+        DeclStmt <29:3>
+          RecordDecl <29:10> struct book definition
+            Field <30:9> fiction: int
+            Field <31:9> sci_fi: int
+            Field <32:9> history: int
+          VarDecl <33:5> library: struct book
+            InitListExpr <33:15> struct book
+              IntConstExpr <33:16> 100: int
+              IntConstExpr <33:21> 50: int
+              IntConstExpr <33:25> 500: int
+        DeclStmt <35:3>
+          RecordDecl <35:9> struct (unnamed) definition
+            Field <36:9> x: int
+            Field <37:9> y: int
+          VarDecl <38:5> p1: struct (unnamed)
+            InitListExpr <invalid loc> struct (unnamed)
         ExprStmt <39:3>
           SimpleAssignmentExpr <39:8> int
-            RecordMemExpr <39:3> .y: int
+            RecordMemExpr <39:3> .x: int
               IdExpr <39:3> p1: struct (unnamed)
             IntConstExpr <39:10> 1: int
-        DeclStmt <41:3>
-          RecordDecl <41:9> struct (unnamed) definition
-            Field <42:9> x: int
-            Field <42:12> y: int
-          VarDecl <43:5> p2: struct (unnamed)
-            InitListExpr <43:10> struct (unnamed)
-              IntConstExpr <43:11> 2: int
-              IntConstExpr <43:14> 2: int
-        ReturnStmt <45:3>
-          IntConstExpr <45:10> 0: int
+        ExprStmt <40:3>
+          SimpleAssignmentExpr <40:8> int
+            RecordMemExpr <40:3> .y: int
+              IdExpr <40:3> p1: struct (unnamed)
+            IntConstExpr <40:10> 1: int
+        DeclStmt <42:3>
+          RecordDecl <42:9> struct (unnamed) definition
+            Field <43:9> x: int
+            Field <43:12> y: int
+          VarDecl <44:5> p2: struct (unnamed)
+            InitListExpr <44:10> struct (unnamed)
+              IntConstExpr <44:11> 2: int
+              IntConstExpr <44:14> 2: int
+        ReturnStmt <46:3>
+          IntConstExpr <46:10> 0: int

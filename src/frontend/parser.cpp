@@ -238,17 +238,16 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
           std::get_if<std::unique_ptr<Type>>(&decl_specifiers.type_spec)) {
     if (init_decl_list.empty()) {
       // A stand-alone type that doesn't declare any identifier, e.g., `int;`.
-      auto decl = std::make_unique<VarDeclNode>(loc, "", (*type)->Clone());
-      decl->storage_class = decl_specifiers.storage_class;
-      decl_list.push_back(std::move(decl));
+      // 6.7 A declaration shall declare at least a declarator (other than the
+      // parameters of a function or the members of a structure or union), a
+      // tag, or the members of an enumeration.
+      ErrorAt_(loc, "declaration does not declare anything");
     }
     for (auto& init_declarator : init_decl_list) {
       auto& init_decl = init_declarator.decl;
       if (init_decl) {
         init_decl->type =
             ResolveType((*type)->Clone(), std::move(init_decl->type));
-      } else {  // unnamed primitive type
-        init_decl = std::make_unique<VarDeclNode>(loc, "", (*type)->Clone());
       }
       init_decl->storage_class = decl_specifiers.storage_class;
       ApplyInitializer_(init_declarator);
@@ -258,6 +257,13 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
     // A struct, union, or enum specifier was parsed.
     auto& decl = std::get<std::unique_ptr<DeclNode>>(decl_specifiers.type_spec);
     const bool is_enum = !!dynamic_cast<const EnumDeclNode*>(decl.get());
+
+    // 6.7 A declaration shall declare at least a declarator (other than the
+    // parameters of a function or the members of a structure or union), a tag,
+    // or the members of an enumeration.
+    if (decl->IsUnnamed() && !is_enum && init_decl_list.empty()) {
+      ErrorAt_(loc, "unnamed struct/union does not define anything");
+    }
 
     for (auto& init_declarator : init_decl_list) {
       auto& init_decl = init_declarator.decl;

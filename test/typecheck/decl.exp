@@ -8,11 +8,9 @@ TransUnit <invalid loc>
         DeclStmt <3:3>
           VarDecl <3:7> j: int
         DeclStmt <4:3>
-          VarDecl <4:3> : int
-        DeclStmt <5:3>
-          VarDecl <5:7> a: int
-          VarDecl <5:10> b: int
-            IntConstExpr <5:14> 1: int
-          VarDecl <5:17> c: int
-          VarDecl <5:20> d: int
-            IntConstExpr <5:24> 0: int
+          VarDecl <4:7> a: int
+          VarDecl <4:10> b: int
+            IntConstExpr <4:14> 1: int
+          VarDecl <4:17> c: int
+          VarDecl <4:20> d: int
+            IntConstExpr <4:24> 0: int

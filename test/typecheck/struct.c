@@ -1,4 +1,5 @@
 int main() {
+  // forward declaration
   struct ss;
 
   struct birth {
@@ -7,11 +8,11 @@ int main() {
     int year;
   };
 
-  struct {
+  struct /* unnamed */ {
     int quarter;
     int dime;
     int penny;
-  };
+  } s;
 
   struct birth bd = {1, 1, 1995};
 

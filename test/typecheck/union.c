@@ -1,4 +1,5 @@
 int main() {
+  // forward declaration
   union u;
 
   union shape {
@@ -7,13 +8,13 @@ int main() {
     int triangle;
   };
 
-  union {
+  union /* unnamed */ {
     int a;
     int b;
     int c;
     int d;
     int e;
-  };
+  } u;
 
   // It's a legal case, but compilers like GCC may show warning of excessing elements.
   // The value of the members is 3.

@@ -7,25 +7,22 @@ TransUnit <invalid loc>
   ExternDecl <5:1>
     DeclStmt <5:1>
       VarDecl <5:12> a: int extern
-  ExternDecl <6:1>
-    DeclStmt <6:1>
-      VarDecl <6:1> : int extern
-  ExternDecl <8:1>
-    DeclStmt <8:1>
-      RecordDecl <8:14> struct (unnamed) definition
-        Field <9:7> x: int
-      VarDecl <10:3> s: struct (unnamed) static
+  ExternDecl <7:1>
+    DeclStmt <7:1>
+      RecordDecl <7:14> struct (unnamed) definition
+        Field <8:7> x: int
+      VarDecl <9:3> s: struct (unnamed) static
         InitListExpr <invalid loc> struct (unnamed)
-  ExternDecl <12:1>
-    DeclStmt <12:1>
-      VarDecl <12:12> arr: int[4] extern
+  ExternDecl <11:1>
+    DeclStmt <11:1>
+      VarDecl <11:12> arr: int[4] extern
         InitListExpr <invalid loc> int[4]
-  ExternDecl <14:1>
-    FuncDecl <14:5> main: int (int, char**) definition
-      Param <14:14> argc: int
-      Param <14:26> argv: char**
-      CompoundStmt <14:34>
-        DeclStmt <15:3>
-          FuncDecl <15:14> bar: int () extern
-        ReturnStmt <16:3>
-          IntConstExpr <16:10> 0: int
+  ExternDecl <13:1>
+    FuncDecl <13:5> main: int (int, char**) definition
+      Param <13:14> argc: int
+      Param <13:26> argv: char**
+      CompoundStmt <13:34>
+        DeclStmt <14:3>
+          FuncDecl <14:14> bar: int () extern
+        ReturnStmt <15:3>
+          IntConstExpr <15:10> 0: int

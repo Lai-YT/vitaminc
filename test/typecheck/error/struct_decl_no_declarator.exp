@@ -1,0 +1,2 @@
+struct_decl_no_declarator.c:1:1: error: struct {
+                                        ^ unnamed struct/union does not define anything

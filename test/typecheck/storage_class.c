@@ -3,7 +3,6 @@ static int foo() {
 }
 
 extern int a;
-extern int;
 
 static struct {
   int x;
