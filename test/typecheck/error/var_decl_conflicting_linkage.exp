@@ -1,0 +1,2 @@
+var_decl_conflicting_linkage.c:2:12: error: static int x;
+                                                       ^ conflicting linkage for 'x'

@@ -96,6 +96,16 @@ std::string GetRegType(const Type& type) {
   return type.Is<PtrType, ArrType, FuncType>() ? "l" : "w";
 }
 
+std::size_t GetAlignment(const Type& type) {
+  if (const auto* arr_type = type.As<ArrType>()) {
+    return arr_type->element_type().size();
+  } else if (type.Is<RecordType>()) {
+    // NOTE: packed
+    return 1;
+  }
+  return type.size();
+}
+
 /// @brief Every expression generates a temporary. The local number of such
 /// temporary should be stored, so can propagate to later uses.
 class PrevExprNumRecorder {
@@ -323,7 +333,7 @@ GlobalPointer QbeIrGenerator::RegisterStrLiteral_(std::string val) {
   return GlobalPointer{"str", id};
 }
 
-void QbeIrGenerator::WriteGlobalZero_(std::size_t size, std::size_t& offset) {
+void QbeIrGenerator::WriteStaticZero_(std::size_t size, std::size_t& offset) {
   if (size == 0) {
     return;
   }
@@ -333,7 +343,7 @@ void QbeIrGenerator::WriteGlobalZero_(std::size_t size, std::size_t& offset) {
   offset += size;
 }
 
-void QbeIrGenerator::GenerateGlobalInitializers_(const Type& type,
+void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
                                                  ExprNode& init,
                                                  std::size_t& offset) {
   if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
@@ -342,17 +352,17 @@ void QbeIrGenerator::GenerateGlobalInitializers_(const Type& type,
 
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
-        return GenerateGlobalInitializers_(type, *inits.front(), offset);
+        return GenerateStaticInitializers_(type, *inits.front(), offset);
       }
 
       const auto elem_size = arr_type->element_type().size();
 
       for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
         if (i < inits.size()) {
-          GenerateGlobalInitializers_(arr_type->element_type(), *inits.at(i),
+          GenerateStaticInitializers_(arr_type->element_type(), *inits.at(i),
                                       offset);
         } else {
-          WriteGlobalZero_(elem_size, offset);
+          WriteStaticZero_(elem_size, offset);
         }
       }
 
@@ -369,13 +379,13 @@ void QbeIrGenerator::GenerateGlobalInitializers_(const Type& type,
         const auto& field = fields.front();
 
         if (!inits.empty()) {
-          GenerateGlobalInitializers_(*field->type, *inits.front(), offset);
+          GenerateStaticInitializers_(*field->type, *inits.front(), offset);
         } else {
-          WriteGlobalZero_(field->type->size(), offset);
+          WriteStaticZero_(field->type->size(), offset);
         }
 
         // Fill the remaining union storage.
-        WriteGlobalZero_(record_type->size() - offset, offset);
+        WriteStaticZero_(record_type->size() - offset, offset);
         return;
       }
 
@@ -383,9 +393,9 @@ void QbeIrGenerator::GenerateGlobalInitializers_(const Type& type,
       for (auto i = std::size_t{0}; i < record_type->SlotCount(); ++i) {
         const auto& field = fields.at(i);
         if (i < inits.size()) {
-          GenerateGlobalInitializers_(*field->type, *inits.at(i), offset);
+          GenerateStaticInitializers_(*field->type, *inits.at(i), offset);
         } else {
-          WriteGlobalZero_(field->type->size(), offset);
+          WriteStaticZero_(field->type->size(), offset);
         }
       }
 
@@ -394,7 +404,7 @@ void QbeIrGenerator::GenerateGlobalInitializers_(const Type& type,
 
     // Support brace-enclosed scalar initialization, e.g. int x = {1}.
     assert(init_list->inits.size() == 1);
-    GenerateGlobalInitializers_(type, *init_list->inits.front(), offset);
+    GenerateStaticInitializers_(type, *init_list->inits.front(), offset);
     return;
   }
 
@@ -407,7 +417,7 @@ void QbeIrGenerator::GenerateGlobalInitializers_(const Type& type,
              EscapeString(std::string_view{bytes}.substr(0, write_len)));
       offset += write_len;
       if (arr_type->len() > write_len) {
-        WriteGlobalZero_(arr_type->len() - write_len, offset);
+        WriteStaticZero_(arr_type->len() - write_len, offset);
       }
       return;
     }
@@ -424,9 +434,9 @@ void QbeIrGenerator::GenerateGlobalInitializers_(const Type& type,
   offset += type.size();
 }
 
-void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
-                                                ExprNode& init, int base_addr,
-                                                std::size_t offset) {
+void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
+                                               int base_addr,
+                                               std::size_t offset) {
   auto get_addr = [&](std::size_t offset) {
     if (offset == 0) {
       return base_addr;
@@ -444,8 +454,8 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
 
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
-        return GenerateLocalInitializers_(type, *inits.front(), base_addr,
-                                          offset);
+        return GenerateAutoInitializers_(type, *inits.front(), base_addr,
+                                         offset);
       }
 
       // 6.7.9 Initialization
@@ -459,8 +469,8 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
         const auto elem_offset = offset + i * arr_type->element_type().size();
 
         if (i < inits.size()) {
-          GenerateLocalInitializers_(arr_type->element_type(), *inits.at(i),
-                                     base_addr, elem_offset);
+          GenerateAutoInitializers_(arr_type->element_type(), *inits.at(i),
+                                    base_addr, elem_offset);
         } else {
           // Zero-initialize omitted elements.
           const int elem_addr = get_addr(elem_offset);
@@ -485,9 +495,9 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
         assert(!fields.empty());
 
         if (!inits.empty()) {
-          GenerateLocalInitializers_(*fields.front()->type, *inits.front(),
-                                     base_addr,
-                                     offset + record_type->OffsetOf(0));
+          GenerateAutoInitializers_(*fields.front()->type, *inits.front(),
+                                    base_addr,
+                                    offset + record_type->OffsetOf(0));
         }
 
         return;
@@ -499,8 +509,8 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
         const auto field_offset = offset + record_type->OffsetOf(i);
 
         if (i < inits.size()) {
-          GenerateLocalInitializers_(*field->type, *inits.at(i), base_addr,
-                                     field_offset);
+          GenerateAutoInitializers_(*field->type, *inits.at(i), base_addr,
+                                    field_offset);
         } else {
           // Zero-initialize omitted fields.
           const int field_addr = get_addr(field_offset);
@@ -514,8 +524,8 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
 
     // Support brace-enclosed scalar initialization.
     assert(init_list->inits.size() == 1);
-    GenerateLocalInitializers_(type, *init_list->inits.front(), base_addr,
-                               offset);
+    GenerateAutoInitializers_(type, *init_list->inits.front(), base_addr,
+                              offset);
     return;
   }
 
@@ -548,41 +558,52 @@ void QbeIrGenerator::GenerateLocalInitializers_(const Type& type,
   }
 }
 
-void QbeIrGenerator::Visit(const VarDeclNode& decl) {
+void QbeIrGenerator::EmitStaticVarData_(const VarDeclNode& decl) {
+  if (decl.linkage == Linkage::kExternal) {
+    Write_("export ");
+  }
+  Write_("data {} = align {} {{ ",
+         user_defined::GlobalPointer{GetStaticVarName_(decl)},
+         GetAlignment(*decl.type));
+
   const auto type_size = decl.type->size();
-  auto alignment = type_size;
-  if (const auto* arr_type = decl.type->As<ArrType>()) {
-    alignment = arr_type->element_type().size();
-  } else if (decl.type->Is<RecordType>()) {
-    // NOTE: packed
-    alignment = 1;
-  }
-
-  if (decl.is_global) {
-    Write_("export data {} = align {} {{ ",
-           user_defined::GlobalPointer{decl.id}, alignment);
-
-    if (decl.init) {
-      std::size_t offset = 0;
-      GenerateGlobalInitializers_(*decl.type, *decl.init, offset);
-      assert(offset <= type_size);
-      WriteGlobalZero_(type_size - offset, offset);
-    } else {
-      Write_("z {}", type_size);
-    }
-
-    Write_(" }}\n");
+  if (decl.init) {
+    std::size_t offset = 0;
+    GenerateStaticInitializers_(*decl.type, *decl.init, offset);
+    assert(offset <= type_size);
+    WriteStaticZero_(type_size - offset, offset);
   } else {
-    const int base_addr = ctx_->NextLocalNum();
-    WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr}, alignment,
-                type_size);
-
-    if (decl.init) {
-      GenerateLocalInitializers_(*decl.type, *decl.init, base_addr, 0);
-    }
-
-    ctx_->SetNumOfDecl(decl, base_addr);
+    Write_("z {}", type_size);
   }
+
+  Write_(" }}\n");
+}
+
+void QbeIrGenerator::Visit(const VarDeclNode& decl) {
+  if (decl.storage_duration == StorageDuration::kStatic) {
+    if (!decl.IsDefinition()) {
+      return;
+    }
+    if (decl.linkage == Linkage::kNone) {
+      // Block-scope static variables cannot be emitted inside a function body.
+      static_var_names_.emplace(
+          &decl, fmt::format("{}.{}", decl.id, static_var_counter_++));
+      deferred_static_vars_.push_back(&decl);
+    } else {
+      EmitStaticVarData_(decl);
+    }
+    return;
+  }
+
+  const int base_addr = ctx_->NextLocalNum();
+  WriteInstr_("{} =l alloc{} {}", FuncScopeTemp{base_addr},
+              GetAlignment(*decl.type), decl.type->size());
+
+  if (decl.init) {
+    GenerateAutoInitializers_(*decl.type, *decl.init, base_addr, 0);
+  }
+
+  ctx_->SetNumOfDecl(decl, base_addr);
 }
 
 void QbeIrGenerator::Visit(const RecordDeclNode& record_decl) {
@@ -615,7 +636,9 @@ void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
   auto ret_label = BlockLabel{"ret", label_num};
 
   const auto& ret_type = func_decl.type->As<FuncType>()->return_type();
-  Write_("export\n");
+  if (func_decl.linkage == Linkage::kExternal) {
+    Write_("export\n");
+  }
   if (ret_type.Is<VoidType>()) {
     Write_("function ${}(", func_decl.id);
   } else {
@@ -701,6 +724,10 @@ void QbeIrGenerator::Visit(const ExternDeclNode& extern_decl) {
 void QbeIrGenerator::Visit(const TransUnitNode& trans_unit) {
   for (const auto& extern_decl : trans_unit.extern_decls) {
     extern_decl->Accept(*this);
+  }
+
+  for (const auto* var_decl : deferred_static_vars_) {
+    EmitStaticVarData_(*var_decl);
   }
 
   for (auto i = std::size_t{0}; i < str_literals_.size(); ++i) {
@@ -1002,11 +1029,12 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
     return;
   }
 
-  if (id_expr.decl_ref && id_expr.decl_ref->is_global) {
+  if (id_expr.decl_ref->storage_duration == StorageDuration::kStatic) {
     int reg_num = ctx_->NextLocalNum();
-    WriteInstr_("{} ={} {} {}", FuncScopeTemp{reg_num},
-                GetRegType(*id_expr.type), GetLoadOp(*id_expr.type),
-                user_defined::GlobalPointer{id_expr.id});
+    WriteInstr_(
+        "{} ={} {} {}", FuncScopeTemp{reg_num}, GetRegType(*id_expr.type),
+        GetLoadOp(*id_expr.type),
+        user_defined::GlobalPointer{GetStaticVarName_(*id_expr.decl_ref)});
     ctx_->RecordPrevExprNum(reg_num);
   } else {
     /// @brief Plays the role of a "pointer". Its value has to be loaded to
@@ -1531,11 +1559,18 @@ void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
 
 int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
   if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
-    if ((id_expr->decl_ref && id_expr->decl_ref->is_global) ||
-        id_expr->type->Is<FuncType>()) {
+    if (id_expr->type->Is<FuncType>()) {
       const int addr_num = ctx_->NextLocalNum();
       WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
                   user_defined::GlobalPointer{id_expr->id});
+      return addr_num;
+    }
+
+    if (id_expr->decl_ref->storage_duration == StorageDuration::kStatic) {
+      const int addr_num = ctx_->NextLocalNum();
+      WriteInstr_(
+          "{} =l copy {}", FuncScopeTemp{addr_num},
+          user_defined::GlobalPointer{GetStaticVarName_(*id_expr->decl_ref)});
       return addr_num;
     }
 

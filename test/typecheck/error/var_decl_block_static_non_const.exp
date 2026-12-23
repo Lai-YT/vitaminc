@@ -1,0 +1,2 @@
+var_decl_block_static_non_const.c:3:18: error:   static int b = a;
+                                                                ^ initializer element is not a compile-time constant

@@ -7,6 +7,7 @@
 #include <iosfwd>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -70,6 +71,18 @@ class QbeIrGenerator : public NonModifyingVisitor {
   std::ostream& output_;
   std::unique_ptr<QbeContext> ctx_;
   std::vector<std::string> str_literals_;
+  /// @brief Block-scope static variables whose `data` emission is deferred
+  /// until the end of the translation unit (outside any function body).
+  std::vector<const VarDeclNode*> deferred_static_vars_;
+  /// @brief Unique IR names for block-scope static variables
+  /// (`Linkage::kNone`).
+  std::unordered_map<const VarDeclNode*, std::string> static_var_names_;
+  std::size_t static_var_counter_ = 0;
+
+  const std::string& GetStaticVarName_(const VarDeclNode& decl) const {
+    return (decl.linkage == Linkage::kNone) ? static_var_names_.at(&decl)
+                                            : decl.id;
+  }
 
   qbe::compiler_generated::GlobalPointer RegisterStrLiteral_(std::string val);
 
@@ -142,22 +155,26 @@ class QbeIrGenerator : public NonModifyingVisitor {
     WriteInstr_("blit {}, {}, {}", src_addr_num, dst_addr_num, len);
   }
 
-  /// @brief Generates initializers recursively for a local variable.
+  /// @brief Generates initializers recursively for a automatic-duration
+  /// variable.
   /// @param base_addr Base address of the variable.
   /// @param offset Offset of the current subobject from the base address.
-  void GenerateLocalInitializers_(const Type& type, ExprNode& init,
-                                  int base_addr, std::size_t offset);
-  /// @brief Generates initializers recursively for a global variable.
+  void GenerateAutoInitializers_(const Type& type, ExprNode& init,
+                                 int base_addr, std::size_t offset);
+  /// @brief Generates initializers recursively for a static-duration variable.
   /// @param offset Offset of the next position in the global data, updated
   /// during generation.
-  void GenerateGlobalInitializers_(const Type& type, ExprNode& init,
+  void GenerateStaticInitializers_(const Type& type, ExprNode& init,
                                    std::size_t& offset);
 
-  /// @brief Emits zero-initialized storage for a global variable.
+  /// @brief Emits the QBE `data` definition for a static-duration variable.
+  void EmitStaticVarData_(const VarDeclNode&);
+
+  /// @brief Emits zero-initialized storage for a static-duration variable.
   /// @param size Size of the storage to zero-initialize.
-  /// @param offset Offset of the next position in the global data, updated
+  /// @param offset Offset of the next position in the static data, updated
   /// during emission.
-  void WriteGlobalZero_(std::size_t size, std::size_t& offset);
+  void WriteStaticZero_(std::size_t size, std::size_t& offset);
 };
 
 #endif  // VITAMINC_INCLUDE_CODEGEN_QBE_IR_GENERATOR_HPP_

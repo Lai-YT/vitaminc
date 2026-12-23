@@ -25,7 +25,6 @@
 #include <cassert>
 #include <cstddef>
 #include <iosfwd>
-#include <map>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -101,11 +100,6 @@ llvm::CmpInst::Predicate GetCmpPredicate(BinaryOperator op, bool is_unsigned) {
       throw std::runtime_error{"unrecognized comparison operator!"};
   }
 }
-
-auto decl_to_val  // NOLINT(cppcoreguidelines-avoid-non-const-global-variables):
-                  // Accessible only within this translation unit; declaring as
-                  // a data member introduces unnecessary dependency.
-    = std::map<const DeclNode*, llvm::Value*>{};
 
 /// @brief Every expression generates a LLVM object that is the subclass of
 /// `llvm::Value`. This object is stored, so we can propagate to later use.
@@ -376,16 +370,42 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
 void LlvmIrGenerator::Visit(const VarDeclNode& decl) {
   auto* type = builder_helper_.GetOrCreateLLVMType(*decl.type);
 
-  if (decl.is_global) {
-    auto* init = decl.init
-                     ? GenerateInitializers_(*decl.type, *decl.init, nullptr)
-                     : llvm::Constant::getNullValue(type);
+  if (decl.storage_duration == StorageDuration::kStatic) {
+    const auto linkage = (decl.linkage == Linkage::kExternal)
+                             ? llvm::GlobalValue::ExternalLinkage
+                             : llvm::GlobalValue::InternalLinkage;
+    const std::string ir_name =
+        (decl.linkage == Linkage::kNone)
+            ? decl.id + "." + std::to_string(static_var_counter_++)
+            : decl.id;
 
-    // The initializer may have a different storage type for unions.
-    auto* global = llvm::dyn_cast<llvm::GlobalVariable>(
-        module_.getOrInsertGlobal(decl.id, init->getType()));
-    global->setInitializer(init);
-    decl_to_val[&decl] = global;
+    if (decl.IsDefinition()) {
+      auto* init = decl.init
+                       ? GenerateInitializers_(*decl.type, *decl.init, nullptr)
+                       : llvm::Constant::getNullValue(type);
+
+      auto* global = llvm::dyn_cast<llvm::GlobalVariable>(
+          module_.getOrInsertGlobal(ir_name, init->getType()));
+      // The initializer may have a different storage type for unions, or an
+      // earlier `extern` declaration may have used an incomplete array type.
+      if (global->getValueType() != init->getType()) {
+        auto* new_global = new llvm::GlobalVariable(module_, init->getType(),
+                                                    false, linkage, init);
+        new_global->takeName(global);
+        global->replaceAllUsesWith(new_global);
+        global->eraseFromParent();
+        global = new_global;
+      } else {
+        global->setInitializer(init);
+        global->setLinkage(linkage);
+      }
+      decl_to_val_[&decl] = global;
+    } else {
+      auto* global = llvm::dyn_cast<llvm::GlobalVariable>(
+          module_.getOrInsertGlobal(ir_name, type));
+      global->setLinkage(linkage);
+      decl_to_val_[&decl] = global;
+    }
   } else {
     auto* addr = builder_.CreateAlloca(type);
 
@@ -393,7 +413,7 @@ void LlvmIrGenerator::Visit(const VarDeclNode& decl) {
       (void)GenerateInitializers_(*decl.type, *decl.init, addr);
     }
 
-    decl_to_val[&decl] = addr;
+    decl_to_val_[&decl] = addr;
   }
 }
 
@@ -413,8 +433,10 @@ void LlvmIrGenerator::Visit(const FuncDeclNode& func_decl) {
     // Explicit cast to llvm::FunctionType to avoid compiler error.
     auto* func_type = llvm::dyn_cast<llvm::FunctionType>(
         builder_helper_.GetOrCreateLLVMType(*(func_decl.type)));
-    func = llvm::Function::Create(func_type, llvm::GlobalValue::ExternalLinkage,
-                                  func_decl.id, module_);
+    const auto linkage = (func_decl.linkage == Linkage::kInternal)
+                             ? llvm::GlobalValue::InternalLinkage
+                             : llvm::GlobalValue::ExternalLinkage;
+    func = llvm::Function::Create(func_type, linkage, func_decl.id, module_);
   }
 
   if (!func_decl.IsDefinition()) {
@@ -430,7 +452,7 @@ void LlvmIrGenerator::Visit(const FuncDeclNode& func_decl) {
 
     auto* addr = builder_.CreateAlloca(arg.getType());
     builder_.CreateStore(&arg, addr);
-    decl_to_val[parameter.get()] = addr;
+    decl_to_val_[parameter.get()] = addr;
   }
 
   func_decl.body->Accept(*this);
@@ -701,7 +723,7 @@ void LlvmIrGenerator::Visit(const IdExprNode& id_expr) {
     return;
   }
 
-  auto* id_val = decl_to_val.at(id_expr.decl_ref);
+  llvm::Value* id_val = decl_to_val_.at(id_expr.decl_ref);
   auto* id_type = builder_helper_.GetOrCreateLLVMType(*(id_expr.type));
   auto* res = builder_.CreateLoad(id_type, id_val);
   val_recorder.Record(res);
@@ -1166,18 +1188,18 @@ llvm::Value* LlvmIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
       return func;
     }
 
-    if (id_expr->decl_ref->is_global) {
-      return module_.getGlobalVariable(id_expr->id);
+    if (id_expr->decl_ref->storage_duration == StorageDuration::kStatic) {
+      return decl_to_val_.at(id_expr->decl_ref);
     }
 
     if (const auto* arr_type = id_expr->type->As<ArrType>()) {
-      auto* alloca = decl_to_val.at(id_expr->decl_ref);
+      llvm::Value* val = decl_to_val_.at(id_expr->decl_ref);
       auto* gep_type = builder_helper_.GetOrCreateLLVMType(*arr_type);
       auto* zero = builder_.getInt32(0);
-      return builder_.CreateGEP(gep_type, alloca, {zero, zero});
+      return builder_.CreateGEP(gep_type, val, {zero, zero});
     }
 
-    return decl_to_val.at(id_expr->decl_ref);
+    return decl_to_val_.at(id_expr->decl_ref);
   }
 
   if (const auto* str_expr = dynamic_cast<const StrLiteralExprNode*>(&expr)) {

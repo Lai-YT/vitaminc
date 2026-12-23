@@ -257,7 +257,7 @@ bool ArrType::IsEqual(const Type& that) const noexcept {
   const auto& lhs = *element_type_;
   const auto& rhs = *that_arr->element_type_;
 
-  if (lhs.IsIncomplete() || rhs.IsIncomplete()) {
+  if (IsIncomplete() || that_arr->IsIncomplete()) {
     return lhs.IsEqual(rhs);
   }
 

@@ -69,6 +69,9 @@ class TypeChecker : public ModifyingVisitor {
   std::string content_;
 
   ScopeStack env_{};
+  /// @brief Tracks symbols with internal or external linkage across the
+  /// translation unit (including block-scope `extern` declarations).
+  SymbolTable linkage_symbols_{};
 
   /// @brief Some statements can only appear in body of certain constructs,
   /// namely the return, break, and continue astatements.
@@ -108,7 +111,7 @@ class TypeChecker : public ModifyingVisitor {
   /// necessary casts around `init`.
   void CheckInitializer_(const Type& object_type,
                          std::unique_ptr<ExprNode>& init,
-                         bool is_global = false);
+                         bool is_static_storage = false);
 
   /// @brief Wraps `expr` in a `CastExprNode` if its type differs from
   /// `target_type`.

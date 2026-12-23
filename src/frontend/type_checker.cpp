@@ -222,7 +222,7 @@ std::unique_ptr<Type> TypeChecker::UsualArithmeticConvert_(
 
 void TypeChecker::CheckInitializer_(const Type& object_type,
                                     std::unique_ptr<ExprNode>& init,
-                                    bool is_global) {
+                                    bool is_static_storage) {
   assert(init);
   init->Accept(*this);
   if (auto* init_list = dynamic_cast<InitListExprNode*>(init.get())) {
@@ -230,10 +230,11 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
       if (arr_type->element_type().IsCharacter() &&
           init_list->inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(init_list->inits.front().get())) {
-        CheckInitializer_(object_type, init_list->inits.front(), is_global);
+        CheckInitializer_(object_type, init_list->inits.front(),
+                          is_static_storage);
       } else {
         for (auto& elem : init_list->inits) {
-          CheckInitializer_(arr_type->element_type(), elem, is_global);
+          CheckInitializer_(arr_type->element_type(), elem, is_static_storage);
         }
       }
       init->type = object_type.Clone();
@@ -245,7 +246,7 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
                 e = std::min(init_list->inits.size(), record_type->SlotCount());
            i < e; ++i) {
         CheckInitializer_(*record_type->fields().at(i)->type,
-                          init_list->inits.at(i), is_global);
+                          init_list->inits.at(i), is_static_storage);
       }
       init->type = object_type.Clone();
       return;
@@ -254,7 +255,8 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
         ErrorAt_(init_list->inits.at(1)->loc,
                  "excess elements in scalar initializer");
       }
-      CheckInitializer_(object_type, init_list->inits.front(), is_global);
+      CheckInitializer_(object_type, init_list->inits.front(),
+                        is_static_storage);
       init->type = object_type.Clone();
       return;
     }
@@ -278,20 +280,58 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
   // storage duration shall be constant expressions or string literals.
   const bool is_str_literal =
       dynamic_cast<const StrLiteralExprNode*>(init.get()) != nullptr;
-  if (is_global && !init->int_const_val && !is_str_literal) {
+  if (is_static_storage && !init->int_const_val && !is_str_literal) {
     ErrorAt_(init->loc, "initializer element is not a compile-time constant");
   }
   ConvertIfNeeded_(object_type, init);
 }
 
 void TypeChecker::Visit(VarDeclNode& decl) {
-  if (env_.ProbeSymbol(decl.id)) {
-    ErrorAt_(decl.loc, "redefinition of '{}'", decl.id);
+  decl.type = ResolveType_(*decl.type);
+
+  const bool is_file_scope = env_.CurrentScopeKind() == ScopeKind::kFile;
+
+  // Determine linkage (6.2.2).
+  if (is_file_scope && decl.storage_class == StorageClass::kStatic) {
+    // File-scope `static` gives internal linkage.
+    decl.linkage = Linkage::kInternal;
+  } else if (decl.storage_class == StorageClass::kExtern) {
+    // `extern` inherits linkage from a visible prior declaration with linkage;
+    // otherwise it defaults to external linkage.
+    if (auto prior = env_.LookUpSymbol(decl.id);
+        prior && prior->linkage != Linkage::kNone) {
+      decl.linkage = prior->linkage;
+    } else {
+      decl.linkage = Linkage::kExternal;
+    }
+  } else if (is_file_scope) {
+    // File-scope object without a storage-class specifier has external linkage.
+    decl.linkage = Linkage::kExternal;
+  } else {
+    // Block-scope object without `extern` has no linkage.
+    decl.linkage = Linkage::kNone;
   }
 
-  decl.type = ResolveType_(*decl.type);
-  decl.is_global = env_.CurrentScopeKind() == ScopeKind::kFile;
+  // 6.2.4 An object whose identifier is declared with external or internal
+  // linkage, or with the storage-class specifier static has static storage
+  // duration.
+  if (decl.linkage != Linkage::kNone ||
+      decl.storage_class == StorageClass::kStatic) {
+    decl.storage_duration = StorageDuration::kStatic;
+  } else {
+    decl.storage_duration = StorageDuration::kAutomatic;
+  }
 
+  // 6.7.8 If the declaration of an identifier has block scope, and the
+  // identifier has external or internal linkage, the declaration shall have no
+  // initializer for the identifier.
+  if (!is_file_scope && decl.linkage != Linkage::kNone && decl.init) {
+    ErrorAt_(decl.loc,
+             "declaration of block scope identifier with linkage cannot have "
+             "an initializer");
+  }
+
+  // Validate type completeness and deduce array size from initializer.
   if (auto* arr_type = decl.type->As<ArrType>()) {
     if (arr_type->element_type().IsIncomplete()) {
       ErrorTypeAt_(decl.loc, "array has incomplete element type '{}'",
@@ -299,68 +339,97 @@ void TypeChecker::Visit(VarDeclNode& decl) {
     }
 
     if (arr_type->IsIncomplete()) {
-      if (!decl.init) {
+      if (decl.init) {
+        // Deduce array length from string literal or brace initializer list.
+        std::size_t size = 0;
+
+        // 6.7.8 An array of character type may be initialized by a character
+        // string literal, optionally enclosed in braces.
+        if (const auto* str_lit =
+                dynamic_cast<const StrLiteralExprNode*>(decl.init.get());
+            str_lit && arr_type->element_type().IsCharacter()) {
+          size = str_lit->val.size() + 1;
+        } else if (const auto* init_list =
+                       dynamic_cast<const InitListExprNode*>(decl.init.get())) {
+          size = init_list->inits.size();
+          // A string literal in {}.
+          if (arr_type->element_type().IsCharacter() && size == 1) {
+            if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(
+                    init_list->inits.front().get())) {
+              size = str_lit->val.size() + 1 /* '\0' */;
+            }
+          }
+        } else {
+          ErrorAt_(decl.init->loc,
+                   "array initializer must be an initializer list");
+        }
+
+        decl.type =
+            std::make_unique<ArrType>(arr_type->element_type().Clone(), size);
+      } else if (decl.IsDefinition()) {
         ErrorAt_(decl.loc, "array size missing in '{}'", decl.id);
       }
-      // Determine the array size from its initializer.
-      std::size_t size = 0;
-
-      // 6.7.8 An array of character type may be initialized by a character
-      // string literal, optionally enclosed in braces.
-      if (const auto* str_lit =
-              dynamic_cast<const StrLiteralExprNode*>(decl.init.get());
-          str_lit && arr_type->element_type().IsCharacter()) {
-        size = str_lit->val.size() + 1;
-      } else if (const auto* init_list =
-                     dynamic_cast<const InitListExprNode*>(decl.init.get())) {
-        size = init_list->inits.size();
-        // A string literal in {}.
-        if (arr_type->element_type().IsCharacter() && size == 1) {
-          if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(
-                  init_list->inits.front().get())) {
-            size = str_lit->val.size() + 1 /* '\0' */;
-          }
-        }
-      } else {
-        ErrorAt_(decl.init->loc,
-                 "array initializer must be an initializer list");
-      }
-
-      decl.type =
-          std::make_unique<ArrType>(arr_type->element_type().Clone(), size);
     }
-
-    if (!decl.init) {
-      // Append an empty initializer list as normalization.
-      decl.init = std::make_unique<InitListExprNode>(
-          Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
-    }
-  } else if (decl.type->Is<RecordType>()) {
-    if (!decl.init) {
-      // Append an empty initializer list as normalization.
-      decl.init = std::make_unique<InitListExprNode>(
-          Location::Invalid(), std::vector<std::unique_ptr<ExprNode>>{});
-    }
-
-  } else {
-    if (decl.type->IsIncomplete()) {
-      ErrorTypeAt_(decl.loc, "variable has incomplete type '{}'", *decl.type);
-    }
+  } else if (decl.type->IsIncomplete() && decl.IsDefinition()) {
+    ErrorTypeAt_(decl.loc, "variable has incomplete type '{}'", *decl.type);
   }
 
   if (decl.init) {
-    CheckInitializer_(*decl.type, decl.init, decl.is_global);
+    CheckInitializer_(*decl.type, decl.init,
+                      decl.storage_duration == StorageDuration::kStatic);
   }
 
-  if (!decl.IsUnnamed()) {
-    auto symbol = std::make_unique<SymbolEntry>(decl);
-    env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
+  assert(!decl.IsUnnamed());
+  if (auto local_sym = env_.ProbeSymbol(decl.id)) {
+    // Two declarations in the same scope conflict if either has no linkage.
+    if (decl.linkage == Linkage::kNone ||
+        local_sym->linkage == Linkage::kNone) {
+      ErrorAt_(decl.loc, "redefinition of '{}'", decl.id);
+    }
+  }
+
+  if (decl.linkage != Linkage::kNone) {
+    // Symbols with linkage must agree across the entire translation unit.
+    if (auto linked_sym = linkage_symbols_.Probe(decl.id)) {
+      if (linked_sym->linkage != decl.linkage) {
+        ErrorAt_(decl.loc, "conflicting linkage for '{}'", decl.id);
+      }
+      if (!decl.type->IsEqual(*linked_sym->type)) {
+        ErrorAt_(decl.loc, "conflicting types for '{}'; was '{}'", decl.id,
+                 linked_sym->type->ToString());
+      }
+      if (linked_sym->has_definition && decl.IsDefinition()) {
+        ErrorAt_(decl.loc, "redefinition of '{}'", decl.id);
+      }
+      // Update incomplete type if this declaration completes it.
+      if (linked_sym->type->IsIncomplete() && !decl.type->IsIncomplete()) {
+        linked_sym->type = decl.type->Clone();
+      }
+      linked_sym->has_definition |= decl.IsDefinition();
+    } else {
+      linkage_symbols_.Add(
+          std::make_unique<SymbolEntry>(decl, decl.IsDefinition()));
+    }
+
+    auto symbol =
+        env_.AddSymbol(std::make_unique<SymbolEntry>(decl, decl.IsDefinition()),
+                       env_.CurrentScopeKind());
+    // Update incomplete type if this declaration completes it.
+    if (symbol->type->IsIncomplete() && !decl.type->IsIncomplete()) {
+      symbol->type = decl.type->Clone();
+    }
+    symbol->has_definition |= decl.IsDefinition();
+  } else {
+    auto symbol =
+        env_.AddSymbol(std::make_unique<SymbolEntry>(decl, decl.IsDefinition()),
+                       env_.CurrentScopeKind());
+    symbol->has_definition |= decl.IsDefinition();
   }
 }
 
 void TypeChecker::Visit(RecordDeclNode& record_decl) {
   if (auto type = env_.ProbeType(record_decl.id);
-      type && type->is_definition && record_decl.IsDefinition()) {
+      type && type->has_definition && record_decl.IsDefinition()) {
     ErrorAt_(record_decl.loc, "redefinition of '{}'", record_decl.id);
   }
 
@@ -465,17 +534,6 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
 void TypeChecker::Visit(FuncDeclNode& func_decl) {
   func_decl.type = ResolveType_(*func_decl.type);
 
-  if (auto symbol = env_.ProbeSymbol(func_decl.id)) {
-    if (symbol->is_function_definition) {
-      ErrorAt_(func_decl.loc, "redefinition of '{}'", func_decl.id);
-    }
-    // The function type must be resolved at this point.
-    if (!func_decl.type->IsEqual(*symbol->type)) {
-      ErrorAt_(func_decl.loc, "conflicting types for '{}'; was '{}'",
-               func_decl.id, symbol->type->ToString());
-    }
-  }
-
   auto func_symbol_scope = ScopeKind::kFile;
   if (func_decl.IsDefinition()) {
     // This invariant is enforced by the grammar.
@@ -489,6 +547,37 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
       ErrorAt_(func_decl.loc,
                "function declared in block scope cannot have explicit storage "
                "class other than 'extern'");
+    }
+  }
+
+  // 6.2.2 Linkages of identifiers for functions.
+  if (func_decl.storage_class == StorageClass::kStatic) {
+    func_decl.linkage = Linkage::kInternal;
+  } else {
+    if (auto prior = env_.LookUpSymbol(func_decl.id);
+        prior && prior->linkage != Linkage::kNone) {
+      func_decl.linkage = prior->linkage;
+    } else {
+      func_decl.linkage = Linkage::kExternal;
+    }
+  }
+
+  if (auto local_sym = env_.ProbeSymbol(func_decl.id);
+      local_sym && local_sym->linkage == Linkage::kNone) {
+    ErrorAt_(func_decl.loc, "redefinition of '{}'", func_decl.id);
+  }
+
+  if (auto linked_sym = linkage_symbols_.Probe(func_decl.id)) {
+    if (linked_sym->linkage != func_decl.linkage) {
+      ErrorAt_(func_decl.loc, "conflicting linkage for '{}'", func_decl.id);
+    }
+    if (linked_sym->has_definition && func_decl.IsDefinition()) {
+      ErrorAt_(func_decl.loc, "redefinition of '{}'", func_decl.id);
+    }
+    // The function type must be resolved at this point.
+    if (!func_decl.type->IsEqual(*linked_sym->type)) {
+      ErrorAt_(func_decl.loc, "conflicting types for '{}'; was '{}'",
+               func_decl.id, linked_sym->type->ToString());
     }
   }
 
@@ -517,7 +606,15 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
                                               func_type->IsVariadic());
   auto symbol =
       std::make_unique<SymbolEntry>(func_decl, func_decl.IsDefinition());
-  env_.AddSymbol(std::move(symbol), func_symbol_scope);
+  auto added_sym = env_.AddSymbol(std::move(symbol), func_symbol_scope);
+  added_sym->has_definition |= func_decl.IsDefinition();
+
+  if (auto linked_sym = linkage_symbols_.Probe(func_decl.id)) {
+    linked_sym->has_definition |= func_decl.IsDefinition();
+  } else {
+    linkage_symbols_.Add(
+        std::make_unique<SymbolEntry>(func_decl, func_decl.IsDefinition()));
+  }
 
   if (func_decl.IsDefinition()) {
     defined_labels_.clear();

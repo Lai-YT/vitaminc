@@ -6,10 +6,13 @@
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Value.h>
+#include <llvm/IR/ValueHandle.h>
 #include <llvm/Support/raw_os_ostream.h>
 
+#include <cstddef>
 #include <iosfwd>
 #include <string>
+#include <unordered_map>
 
 #include "ast/ast.hpp"
 #include "ast/visitor.hpp"
@@ -77,6 +80,16 @@ class LlvmIrGenerator : public NonModifyingVisitor {
   /// @brief Wrapping IR builder to provide handy LLVM types and functions for
   /// IR generation.
   LLVMIRBuilderHelper builder_helper_;
+
+  /// @brief Stores the `AllocaInst` for automatic variables and
+  /// `GlobalVariable` for static variables.
+  /// @note Because a later definition may create a new `GlobalVariable` with
+  /// the complete type and erases the old one, the value handled is stored
+  /// instead to have the uses updated automatically.
+  std::unordered_map<const DeclNode*, llvm::TrackingVH<llvm::Value>>
+      decl_to_val_;
+  /// @brief Counter to disambiguate block-scope static variable names in IR.
+  std::size_t static_var_counter_ = 0;
 
   /// @brief Generates and returns the address of an lvalue expression.
   llvm::Value* GenerateLValueAddress_(const ExprNode&);

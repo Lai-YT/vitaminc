@@ -67,6 +67,19 @@ enum class StorageClass : std::uint8_t {
   kStatic,
 };
 
+/// @brief Linkage of an identifier.
+enum class Linkage : std::uint8_t {
+  kNone,
+  kInternal,
+  kExternal,
+};
+
+/// @brief Storage duration of an object.
+enum class StorageDuration : std::uint8_t {
+  kAutomatic,
+  kStatic,
+};
+
 /// @note This is an abstract class.
 struct DeclNode  // NOLINT(cppcoreguidelines-special-member-functions)
     : public AstNode {
@@ -87,6 +100,7 @@ struct DeclNode  // NOLINT(cppcoreguidelines-special-member-functions)
   std::string id;
   std::unique_ptr<Type> type;
   StorageClass storage_class = StorageClass::kNone;
+  Linkage linkage = Linkage::kNone;
 };
 
 /// @note This is an abstract class.
@@ -126,12 +140,15 @@ struct VarDeclNode : public DeclNode {
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
+  /// @brief Returns true if this declaration is a definition.
+  /// @note Without tentative definitions, only `extern` without an initializer
+  /// is a pure declaration.
   bool IsDefinition() const noexcept {
-    return !!init;
+    return storage_class != StorageClass::kExtern || !!init;
   }
 
   std::unique_ptr<ExprNode> init;
-  bool is_global = false;
+  StorageDuration storage_duration = StorageDuration::kAutomatic;
 };
 
 /// @brief This holds the declaration of struct or union type.

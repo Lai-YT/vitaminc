@@ -17,7 +17,6 @@ TransUnit <invalid loc>
             Field <15:9> d: int
             Field <16:9> e: int
           VarDecl <17:5> u: union (unnamed)
-            InitListExpr <invalid loc> union (unnamed)
         DeclStmt <21:3>
           VarDecl <21:15> s: union shape
             InitListExpr <21:19> union shape
@@ -30,10 +29,8 @@ TransUnit <invalid loc>
               IntConstExpr <23:25> 1: int
         DeclStmt <25:3>
           VarDecl <25:15> a: union shape
-            InitListExpr <invalid loc> union shape
           VarDecl <25:19> b: union shape*
           VarDecl <25:22> c: union shape[3]
-            InitListExpr <invalid loc> union shape[3]
         ExprStmt <27:3>
           RecordMemExpr <27:3> .circle: int
             IdExpr <27:3> s: union shape

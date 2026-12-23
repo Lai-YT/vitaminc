@@ -15,7 +15,6 @@ TransUnit <invalid loc>
             Field <13:9> dime: int
             Field <14:9> penny: int
           VarDecl <15:5> s: struct (unnamed)
-            InitListExpr <invalid loc> struct (unnamed)
         DeclStmt <17:3>
           VarDecl <17:16> bd: struct birth
             InitListExpr <17:21> struct birth
@@ -24,10 +23,8 @@ TransUnit <invalid loc>
               IntConstExpr <17:28> 1995: int
         DeclStmt <19:3>
           VarDecl <19:16> a: struct birth
-            InitListExpr <invalid loc> struct birth
           VarDecl <19:20> b: struct birth*
           VarDecl <19:23> c: struct birth[3]
-            InitListExpr <invalid loc> struct birth[3]
         ExprStmt <21:3>
           RecordMemExpr <21:3> .date: int
             IdExpr <21:3> bd: struct birth
@@ -37,7 +34,6 @@ TransUnit <invalid loc>
             Field <25:9> tiger: int
             Field <26:9> giraffe: int
           VarDecl <27:5> zoo: struct animal
-            InitListExpr <invalid loc> struct animal
         DeclStmt <29:3>
           RecordDecl <29:10> struct book definition
             Field <30:9> fiction: int
@@ -53,7 +49,6 @@ TransUnit <invalid loc>
             Field <36:9> x: int
             Field <37:9> y: int
           VarDecl <38:5> p1: struct (unnamed)
-            InitListExpr <invalid loc> struct (unnamed)
         ExprStmt <39:3>
           SimpleAssignmentExpr <39:8> int
             RecordMemExpr <39:3> .x: int

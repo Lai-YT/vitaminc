@@ -116,7 +116,6 @@ TransUnit <invalid loc>
             IdExpr <53:3> fp: void (*)()
         DeclStmt <55:3>
           VarDecl <55:18> d: struct Derived
-            InitListExpr <invalid loc> struct Derived
         ExprStmt <56:3>
           SimpleAssignmentExpr <56:9> int
             RecordMemExpr <56:3> .tag: int

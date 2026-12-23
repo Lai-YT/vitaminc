@@ -17,28 +17,28 @@ struct SymbolEntry {
   std::optional<int> enum_const_value;
   const VarDeclNode* decl_ref = nullptr;
 
-  /// @brief Whether the symbol belongs to a function that is defined.
-  bool is_function_definition;
+  /// @brief Whether the symbol has a definition.
+  bool has_definition;
+  Linkage linkage = Linkage::kNone;
 
-  SymbolEntry(DeclNode& decl, bool is_function_definition = false)
+  SymbolEntry(DeclNode& decl, bool has_definition = false)
       : id{decl.id},
         type{decl.type->Clone()},
         decl_ref{dynamic_cast<VarDeclNode*>(&decl)},
-        is_function_definition{is_function_definition} {}
+        has_definition{has_definition},
+        linkage{decl.linkage} {}
 
   SymbolEntry(std::string id, std::unique_ptr<Type> type)
-      : id{std::move(id)},
-        type{std::move(type)},
-        is_function_definition{false} {}
+      : id{std::move(id)}, type{std::move(type)}, has_definition{false} {}
 };
 
 struct TypeEntry {
   std::string id;
   std::unique_ptr<Type> type;
-  bool is_definition;
+  bool has_definition;
 
-  TypeEntry(DeclNode& decl, bool is_definition)
-      : id{decl.id}, type{decl.type->Clone()}, is_definition{is_definition} {}
+  TypeEntry(DeclNode& decl, bool has_definition)
+      : id{decl.id}, type{decl.type->Clone()}, has_definition{has_definition} {}
 };
 
 template <typename Entry>
@@ -52,6 +52,9 @@ class TableTemplate {
   /// @brief Probes the entry with the `id` from the table.
   /// @returns The entry with the `id` if it exists; otherwise, `nullptr`.
   std::shared_ptr<Entry> Probe(const std::string& id) const;
+  const std::map<std::string, std::shared_ptr<Entry>>& entries() const noexcept {
+    return entries_;
+  }
 
  private:
   std::map<std::string, std::shared_ptr<Entry>> entries_{};
