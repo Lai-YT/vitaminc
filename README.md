@@ -13,20 +13,22 @@ The compiler primarily targets C99, with the goal of ensuring that programs acce
 ### Supported Features
 
 - **Expressions:** Arithmetic, relational, logical, bitwise, assignment, conditional (`?:`), comma, and cast expressions, with integer promotions and the usual arithmetic conversions.
-- **Statements** Complete support for C99 statement forms, including `switch`, `do-while`, `goto`, and nested compound statements.
+- **Statements:** Complete support for C99 statement forms, including `switch`, `do-while`, `goto`, and nested compound statements.
 - **Type system:**
   - Integer types: `char`, `signed char`, `unsigned char`, `int`, `unsigned int`, and enumerations.
   - Derived types: pointers, arrays, functions, structures, and unions.
   - Arbitrarily nested combinations of supported derived types, including function pointers and pointers to arrays.
-- **Declarations:** Variables, function declarations and definitions, and structure, union, and enumeration types.
+- **Declarations:** Variable and function declarations and definitions, as well as structure, union, and enumeration types. Supports `extern` and `static` storage-class specifiers[^auto-register], including linkage and storage-duration semantics.
 - **Initialization:** Scalar and string initializers, as well as nested initializer lists for arrays, structures, and unions.
 - **Constants:** Integer constants, character constants, and string literals.
+
+[^auto-register]: `auto` and `register` are accepted but ignored. `auto` has no effect on storage duration or linkage, while `register` suggests register storage without requiring it. The additional semantic constraints imposed by `register` are not enforced.
 
 ### Limitations
 
 - **Preprocessing:** Preprocessor directives such as `#include` and `#define` are not supported; source files must be preprocessed separately.[^preprocess]
 - **Types:** Floating-point types and operations are not supported. Type qualifiers (`const`, `volatile`) and function specifiers (`inline`) are also unsupported.
-- **Declarations:** `typedef` and storage class specifiers are not supported. In-place structure and union type declarations within other structures or unions are unsupported, although previously declared types can be used as members.
+- **Declarations:** `typedef` are unsupported. Tentative definitions are not supported. In-place structure and union type declarations within other structures or unions are unsupported, although previously declared types can be used as members.
 - **Constants:** Integer and string literal suffixes are unsupported. Character constants do not support octal or hexadecimal escape sequences, except for `\0`.
 - **Initializers:** Designated initializers are not supported.[^designator]
 - **Memory layout:** Structure and union members are laid out without padding; they are effectively packed.
