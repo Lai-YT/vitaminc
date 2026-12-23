@@ -77,3 +77,33 @@ jobs:
         run: make -j CXX=${{ matrix.cxx }}
       - name: Run ${{ matrix.test }} test
         run: make -C test/ -j test-${{ matrix.test }}
+
+  coverage:
+    runs-on: ubuntu-22.04
+    needs: test
+    steps:
+      - uses: actions/checkout@v3
+      - uses: actions/setup-python@v3
+      - name: Install LLVM
+        run: |
+          sudo add-apt-repository -y 'deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main'
+          wget -O - https://apt.llvm.org/llvm-snapshot.gpg.key | sudo apt-key add -
+          sudo apt-get update
+          sudo apt-get install -q -y clang-18 llvm-18 lld-18 llvm-18-runtime
+      - name: Install QBE
+        run: scripts/install-qbe.sh
+      - name: Install cxxopts
+        run: scripts/install-cxxopts.sh
+      - name: Install fmt
+        run: scripts/install-fmt.sh
+      - name: Install Turnt
+        run: pip install turnt
+      - name: Install lcov
+        run: sudo apt-get install -q -y lcov
+      - name: Generate coverage report
+        run: make coverage
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: true
