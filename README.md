@@ -1,6 +1,7 @@
 # VitaminC
 
 [![CI](https://github.com/Lai-YT/vitaminc/actions/workflows/ci.yml/badge.svg)](https://github.com/Lai-YT/vitaminc/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/Lai-YT/vitaminc/graph/badge.svg?token=7D6GR3KA1K)](https://codecov.io/gh/Lai-YT/vitaminc)
 
 VitaminC 🍋 is an educational C compiler frontend written in C++. As a frontend, it generates [intermediate representations](https://en.wikipedia.org/wiki/Intermediate_representation) (IR). The compilation phases—lexer, parser, type checker, and IR generator—are carefully designed as individual classes.
 
