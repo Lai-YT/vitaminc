@@ -16,8 +16,9 @@ TransUnit <invalid loc>
               IntConstExpr <8:21> 3: int
         ExprStmt <9:3>
           FuncCallExpr <9:3> int
-            IdExpr <9:3> func: int (int*)
-            ArgExpr <9:8> int[3]
+            CastExpr <9:3> int (*)(int*)
+              IdExpr <9:3> func: int (int*)
+            CastExpr <9:8> int*
               IdExpr <9:8> a: int[3]
         ReturnStmt <10:3>
           IntConstExpr <10:10> 0: int

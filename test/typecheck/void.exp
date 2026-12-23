@@ -44,14 +44,17 @@ TransUnit <invalid loc>
       CompoundStmt <30:16>
         ExprStmt <31:3>
           FuncCallExpr <31:3> void
-            IdExpr <31:3> do_nothing: void ()
+            CastExpr <31:3> void (*)()
+              IdExpr <31:3> do_nothing: void ()
         ExprStmt <32:3>
           FuncCallExpr <32:3> void
-            IdExpr <32:3> implicit_end: void ()
+            CastExpr <32:3> void (*)()
+              IdExpr <32:3> implicit_end: void ()
         ExprStmt <33:3>
           CastExpr <33:3> void
             FuncCallExpr <33:9> void
-              IdExpr <33:9> do_nothing: void ()
+              CastExpr <33:9> void (*)()
+                IdExpr <33:9> do_nothing: void ()
         DeclStmt <35:3>
           VarDecl <35:7> x: int
             IntConstExpr <35:11> 42: int
@@ -74,24 +77,27 @@ TransUnit <invalid loc>
           CompoundStmt <38:29>
             ExprStmt <39:5>
               FuncCallExpr <39:5> int
-                IdExpr <39:5> take_void_ptr: int (void*)
-                ArgExpr <39:19> int*
-                  UnaryExpr <39:19> int* &
-                    IdExpr <39:20> x: int
+                CastExpr <39:5> int (*)(void*)
+                  IdExpr <39:5> take_void_ptr: int (void*)
+                UnaryExpr <39:19> int* &
+                  IdExpr <39:20> x: int
         DeclStmt <42:3>
           VarDecl <42:8> arr: char[4]
             StrLiteralExpr <42:17> "abc": char[4]
         DeclStmt <43:3>
           VarDecl <43:9> arr_vp: void*
-            IdExpr <43:18> arr: char[4]
+            CastExpr <43:18> char*
+              IdExpr <43:18> arr: char[4]
         DeclStmt <44:3>
           VarDecl <44:9> cast_arr: void*
             CastExpr <44:20> void*
-              IdExpr <44:27> arr: char[4]
+              CastExpr <44:27> char*
+                IdExpr <44:27> arr: char[4]
         DeclStmt <45:3>
           VarDecl <45:9> cast_fn: void*
             CastExpr <45:19> void*
-              IdExpr <45:26> do_nothing: void ()
+              CastExpr <45:26> void (*)()
+                IdExpr <45:26> do_nothing: void ()
         DeclStmt <46:3>
           VarDecl <46:9> null_vp: void*
             CastExpr <46:19> void*
@@ -110,7 +116,8 @@ TransUnit <invalid loc>
             IdExpr <50:9> null_vp: void*
         DeclStmt <52:3>
           VarDecl <52:10> fp: void (*)()
-            IdExpr <52:22> do_nothing: void ()
+            CastExpr <52:22> void (*)()
+              IdExpr <52:22> do_nothing: void ()
         ExprStmt <53:3>
           FuncCallExpr <53:3> void
             IdExpr <53:3> fp: void (*)()
@@ -148,19 +155,23 @@ TransUnit <invalid loc>
         ExprStmt <64:3>
           BinaryExpr <64:16> int ,
             FuncCallExpr <64:4> void
-              IdExpr <64:4> do_nothing: void ()
+              CastExpr <64:4> void (*)()
+                IdExpr <64:4> do_nothing: void ()
             IntConstExpr <64:18> 1: int
         ExprStmt <65:3>
           BinaryExpr <65:5> void ,
             IntConstExpr <65:4> 1: int
             FuncCallExpr <65:7> void
-              IdExpr <65:7> do_nothing: void ()
+              CastExpr <65:7> void (*)()
+                IdExpr <65:7> do_nothing: void ()
         ExprStmt <66:3>
           CondExpr <66:6> void
             IntConstExpr <66:4> 1: int
             FuncCallExpr <66:8> void
-              IdExpr <66:8> do_nothing: void ()
+              CastExpr <66:8> void (*)()
+                IdExpr <66:8> do_nothing: void ()
             FuncCallExpr <66:23> void
-              IdExpr <66:23> implicit_end: void ()
+              CastExpr <66:23> void (*)()
+                IdExpr <66:23> implicit_end: void ()
         ReturnStmt <67:3>
           IntConstExpr <67:10> 0: int

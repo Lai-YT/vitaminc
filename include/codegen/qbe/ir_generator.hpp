@@ -53,7 +53,6 @@ class QbeIrGenerator : public NonModifyingVisitor {
   void Visit(const IdExprNode&) override;
   void Visit(const IntConstExprNode&) override;
   void Visit(const StrLiteralExprNode&) override;
-  void Visit(const ArgExprNode&) override;
   void Visit(const ArrSubExprNode&) override;
   void Visit(const CondExprNode&) override;
   void Visit(const FuncCallExprNode&) override;

@@ -16,15 +16,14 @@ TransUnit <invalid loc>
         ExprStmt <7:3>
           SimpleAssignmentExpr <7:5> int (*)(int, int)
             IdExpr <7:3> p: int (*)(int, int)
-            IdExpr <7:7> add: int (int, int)
+            CastExpr <7:7> int (*)(int, int)
+              IdExpr <7:7> add: int (int, int)
         DeclStmt <8:3>
           VarDecl <8:7> c: int
             FuncCallExpr <8:11> int
               IdExpr <8:11> p: int (*)(int, int)
-              ArgExpr <8:13> int
-                IntConstExpr <8:13> 2: int
-              ArgExpr <8:16> int
-                IntConstExpr <8:16> 3: int
+              IntConstExpr <8:13> 2: int
+              IntConstExpr <8:16> 3: int
         ExprStmt <9:3>
           SimpleAssignmentExpr <9:5> int (*)(int, int)
             IdExpr <9:3> p: int (*)(int, int)
@@ -33,19 +32,20 @@ TransUnit <invalid loc>
         DeclStmt <10:3>
           VarDecl <10:7> d: int
             FuncCallExpr <10:11> int
-              UnaryExpr <10:12> int (int, int) *
-                IdExpr <10:13> p: int (*)(int, int)
-              ArgExpr <10:16> int
-                IntConstExpr <10:16> 1: int
-              ArgExpr <10:19> int
-                IntConstExpr <10:19> 2: int
+              CastExpr <10:12> int (*)(int, int)
+                UnaryExpr <10:12> int (int, int) *
+                  IdExpr <10:13> p: int (*)(int, int)
+              IntConstExpr <10:16> 1: int
+              IntConstExpr <10:19> 2: int
         DeclStmt <13:3>
           VarDecl <13:9> ap: int (*)(int, int)[4]
         ExprStmt <14:3>
           SimpleAssignmentExpr <14:9> int (*)(int, int)
             ArrSubExpr <14:3> int (*)(int, int)
-              IdExpr <14:3> ap: int (*)(int, int)[4]
+              CastExpr <14:3> int (*)(int, int)*
+                IdExpr <14:3> ap: int (*)(int, int)[4]
               IntConstExpr <14:6> 0: int
-            IdExpr <14:11> add: int (int, int)
+            CastExpr <14:11> int (*)(int, int)
+              IdExpr <14:11> add: int (int, int)
         ReturnStmt <16:3>
           IntConstExpr <16:10> 0: int

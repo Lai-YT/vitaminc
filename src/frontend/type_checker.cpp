@@ -169,6 +169,27 @@ void TypeChecker::ConvertIfNeeded_(const Type& target_type,
   expr->int_const_val = const_val;
 }
 
+void TypeChecker::DecayIfNeeded_(std::unique_ptr<ExprNode>& expr) {
+  // 6.3.2.1
+  // 3 Except when it is the operand of the sizeof operator or the unary &
+  // operator, or is a string literal used to initialize an array, an expression
+  // that has type "array of type" is converted to an expression with type
+  // "pointer to type" that points to the initial element of the array object
+  // and is not an lvalue. If the array object has register storage class, the
+  // behavior is undefined.
+  //
+  // 4 A function designator is an expression that has function type. Except
+  // when it is the operand of the sizeof operator or the unary & operator, a
+  // function designator with type "function returning type" is converted to an
+  // expression that has type "pointer to function returning type".
+  if (expr->type->Is<ArrType, FuncType>()) {
+    const auto loc = expr->loc;
+    auto decayed = expr->type->Decay();
+    expr = std::make_unique<CastExprNode>(loc, std::move(decayed),
+                                          std::move(expr));
+  }
+}
+
 void TypeChecker::PromoteIfNeeded_(std::unique_ptr<ExprNode>& expr) {
   // 6.3.1.1
   // If an int can represent all values of the original type, the value is
@@ -268,6 +289,12 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
     }
     ErrorAt_(init->loc, "array initializer must be an initializer list");
   }
+
+  // Check whether is a string literal before it decays (becomes a cast).
+  const bool is_str_literal =
+      dynamic_cast<const StrLiteralExprNode*>(init.get()) != nullptr;
+  DecayIfNeeded_(init);
+
   // The initializer expression's type must be convertible to the object's
   // type.
   if (!init->type->IsConvertibleTo(object_type)) {
@@ -278,8 +305,6 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
   }
   // 6.7.8 All the expressions in an initializer for an object that has static
   // storage duration shall be constant expressions or string literals.
-  const bool is_str_literal =
-      dynamic_cast<const StrLiteralExprNode*>(init.get()) != nullptr;
   if (is_static_storage && !init->int_const_val && !is_str_literal) {
     ErrorAt_(init->loc, "initializer element is not a compile-time constant");
   }
@@ -687,6 +712,7 @@ void TypeChecker::Visit(TransUnitNode& trans_unit) {
 
 void TypeChecker::Visit(IfStmtNode& if_stmt) {
   if_stmt.predicate->Accept(*this);
+  DecayIfNeeded_(if_stmt.predicate);
   if_stmt.then->Accept(*this);
   if (if_stmt.or_else) {
     if_stmt.or_else->Accept(*this);
@@ -695,6 +721,7 @@ void TypeChecker::Visit(IfStmtNode& if_stmt) {
 
 void TypeChecker::Visit(WhileStmtNode& while_stmt) {
   while_stmt.predicate->Accept(*this);
+  DecayIfNeeded_(while_stmt.predicate);
   body_types_.push_back(BodyType::kLoop);
   while_stmt.loop_body->Accept(*this);
   body_types_.pop_back();
@@ -704,6 +731,7 @@ void TypeChecker::Visit(ForStmtNode& for_stmt) {
   env_.PushScope(ScopeKind::kBlock);
   for_stmt.loop_init->Accept(*this);
   for_stmt.predicate->Accept(*this);
+  DecayIfNeeded_(for_stmt.predicate);
   for_stmt.step->Accept(*this);
   body_types_.push_back(BodyType::kLoop);
   for_stmt.loop_body->Accept(*this);
@@ -722,7 +750,10 @@ void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
     }
     return;
   }
+
   ret_stmt.expr->Accept(*this);
+  DecayIfNeeded_(ret_stmt.expr);
+
   if (current_func_return_type_->Is<VoidType>()) {
     ErrorAt_(ret_stmt.loc, "void function should not return a value");
   }
@@ -876,20 +907,17 @@ void TypeChecker::Visit(StrLiteralExprNode& str_expr) {
                                             str_expr.val.size() + 1 /* null */);
 }
 
-void TypeChecker::Visit(ArgExprNode& arg_expr) {
-  arg_expr.arg->Accept(*this);
-  arg_expr.type = arg_expr.arg->type->Clone();
-}
-
 void TypeChecker::Visit(ArrSubExprNode& arr_sub_expr) {
   arr_sub_expr.arr->Accept(*this);
+  DecayIfNeeded_(arr_sub_expr.arr);
   arr_sub_expr.index->Accept(*this);
+
   // NOTE: Out-of-bounds access is not an error.
-  if (const auto* arr_type = arr_sub_expr.arr->type->As<ArrType>()) {
-    arr_sub_expr.type = arr_type->element_type().Clone();
-  } else if (const auto* ptr_type = arr_sub_expr.arr->type->As<PtrType>()) {
+  if (const auto* ptr_type = arr_sub_expr.arr->type->As<PtrType>()) {
     arr_sub_expr.type = ptr_type->base_type().Clone();
   } else {
+    // Arrays should already decayed to pointers.
+    assert(!arr_sub_expr.arr->type->Is<ArrType>());
     ErrorAt_(arr_sub_expr.arr->loc,
              "subscripted value is not an array or pointer");
   }
@@ -899,9 +927,14 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
   cond_expr.predicate->Accept(*this);
   cond_expr.then->Accept(*this);
   cond_expr.or_else->Accept(*this);
+
   auto& pred = cond_expr.predicate;
   auto& then = cond_expr.then;
   auto& or_else = cond_expr.or_else;
+  DecayIfNeeded_(pred);
+  DecayIfNeeded_(then);
+  DecayIfNeeded_(or_else);
+
   // 6.5.15
   // The first operand shall have scalar type.
   // One of the following shall hold for the second and third operands:
@@ -958,14 +991,13 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
 
 void TypeChecker::Visit(FuncCallExprNode& call_expr) {
   call_expr.func_expr->Accept(*this);
+  DecayIfNeeded_(call_expr.func_expr);
 
-  // The function expression should have a function type or a pointer to a
-  // function type.
+  // The function expression should be a function pointer as a function would be
+  // decayed.
   const FuncType* func_type = nullptr;
   if (const auto* ptr_type = call_expr.func_expr->type->As<PtrType>()) {
     func_type = ptr_type->base_type().As<FuncType>();
-  } else {
-    func_type = call_expr.func_expr->type->As<FuncType>();
   }
   if (!func_type) {
     ErrorTypeAt_(
@@ -998,9 +1030,11 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
   for (auto i = std::size_t{0}; i < args.size(); ++i) {
     auto& arg = args.at(i);
     arg->Accept(*this);
+    DecayIfNeeded_(arg);
+
     if (i < param_types.size()) {
       const auto& param_type = param_types.at(i);
-      if (!arg->type->Decay()->IsConvertibleTo(*param_type)) {
+      if (!arg->type->IsConvertibleTo(*param_type)) {
         ErrorAt_(
             arg->loc,
             "incompatible type for argument {}, expected '{}' but got '{}'", i,
@@ -1011,30 +1045,33 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
       // as if by assignment, to the types of the corresponding parameters,
       // taking the type of each parameter to be the unqualified version of its
       // declared type.
-      if (arg->arg->type->IsArithmetic() && param_type->IsArithmetic()) {
-        ConvertIfNeeded_(*param_type, arg->arg);
-        arg->type = arg->arg->type->Clone();
+      if (arg->type->IsArithmetic() && param_type->IsArithmetic()) {
+        ConvertIfNeeded_(*param_type, arg);
       }
-    } else if (arg->arg->type->IsArithmetic()) {
+    } else if (arg->type->IsArithmetic()) {
       // The ellipsis notation in a function prototype declarator causes
       // argument type conversion to stop after the last declared parameter. The
       // default argument promotions are performed on trailing arguments.
-      PromoteIfNeeded_(arg->arg);
-      arg->type = arg->arg->type->Clone();
+      PromoteIfNeeded_(arg);
     }
   }
 }
 
 void TypeChecker::Visit(PostfixArithExprNode& postfix_expr) {
-  postfix_expr.operand->Accept(*this);
-  if (!IsModifiableLValue(*postfix_expr.operand)) {
-    ErrorAt_(postfix_expr.operand->loc, "expression is not assignable");
+  auto& operand = postfix_expr.operand;
+  operand->Accept(*this);
+  DecayIfNeeded_(operand);
+
+  if (!IsModifiableLValue(*operand)) {
+    ErrorAt_(operand->loc, "expression is not assignable");
   }
-  postfix_expr.type = postfix_expr.operand->type->Clone();
+  postfix_expr.type = operand->type->Clone();
 }
 
 void TypeChecker::Visit(RecordMemExprNode& mem_expr) {
   mem_expr.expr->Accept(*this);
+  DecayIfNeeded_(mem_expr.expr);
+
   const RecordType* record_type = nullptr;
   if (mem_expr.op == PostfixOperator::kArrow) {
     // Should be a pointer to record.
@@ -1066,6 +1103,10 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
   auto* operand = std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand);
   if (operand) {
     (*operand)->Accept(*this);
+    if (unary_expr.op != UnaryOperator::kAddr &&
+        unary_expr.op != UnaryOperator::kSizeof) {
+      DecayIfNeeded_(*operand);
+    }
   }
   auto error_invalid_argument = [&]() {
     ErrorTypeAt_((*operand)->loc,
@@ -1204,13 +1245,15 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
 
 void TypeChecker::Visit(CastExprNode& cast_expr) {
   cast_expr.expr->Accept(*this);
+  DecayIfNeeded_(cast_expr.expr);
+
   cast_expr.type = ResolveType_(*cast_expr.type);
+
   // 6.5.4 Unless the type name specifies a void type, the type name shall
   // specify qualified or unqualified scalar type and the operand shall have
   // scalar type.
   if (!cast_expr.type->Is<VoidType>() &&
-      !(cast_expr.type->IsScalar() &&
-        cast_expr.expr->type->Decay()->IsScalar())) {
+      !(cast_expr.type->IsScalar() && cast_expr.expr->type->IsScalar())) {
     ErrorTypeAt_(cast_expr.loc,
                  "operand of type '{}' where scalar type is required",
                  *cast_expr.expr->type);
@@ -1221,6 +1264,8 @@ void TypeChecker::Visit(CastExprNode& cast_expr) {
 void TypeChecker::Visit(BinaryExprNode& bin_expr) {
   bin_expr.lhs->Accept(*this);
   bin_expr.rhs->Accept(*this);
+  DecayIfNeeded_(bin_expr.lhs);
+  DecayIfNeeded_(bin_expr.rhs);
 
   const auto& lhs_type = *bin_expr.lhs->type;
   const auto& rhs_type = *bin_expr.rhs->type;
@@ -1345,10 +1390,8 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
         bin_expr.type = std::make_unique<Int32Type>();
         break;
       }
-      if (const auto lhs_decayed = lhs_type.Decay(),
-          rhs_decayed = rhs_type.Decay();
-          lhs_decayed->Is<PtrType>() && rhs_decayed->Is<PtrType>() &&
-          lhs_decayed->IsConvertibleTo(*rhs_decayed)) {
+      if (lhs_type.Is<PtrType>() && rhs_type.Is<PtrType>() &&
+          lhs_type.IsConvertibleTo(rhs_type)) {
         bin_expr.type = std::make_unique<Int32Type>();
         break;
       }
@@ -1495,6 +1538,8 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
 void TypeChecker::Visit(SimpleAssignmentExprNode& assign_expr) {
   assign_expr.lhs->Accept(*this);
   assign_expr.rhs->Accept(*this);
+  DecayIfNeeded_(assign_expr.rhs);
+
   if (!IsModifiableLValue(*assign_expr.lhs)) {
     ErrorAt_(assign_expr.lhs->loc, "expression is not assignable");
   }
@@ -1503,6 +1548,7 @@ void TypeChecker::Visit(SimpleAssignmentExprNode& assign_expr) {
                  "assigning to '{}' from incompatible type '{}'",
                  *assign_expr.lhs->type, *assign_expr.rhs->type);
   }
+
   ConvertIfNeeded_(*assign_expr.lhs->type, assign_expr.rhs);
   // The type of the assignment is the type of the left-hand side.
   assign_expr.type = assign_expr.lhs->type->Clone();

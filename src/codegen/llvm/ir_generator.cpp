@@ -301,8 +301,15 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
     }
 
     // Support brace-enclosed initialization of a scalar, e.g. int x = {1}.
-    assert(init_list->inits.size() == 1);
-    return GenerateInitializers_(type, *init_list->inits.front(), addr);
+    assert(inits.size() == 1);
+    return GenerateInitializers_(type, *inits.front(), addr);
+  }
+
+  if (is_global) {
+    if (const auto* cast_expr = dynamic_cast<const CastExprNode*>(&init);
+        cast_expr && cast_expr->expr->type->Is<ArrType, FuncType>()) {
+      return GenerateInitializers_(type, *cast_expr->expr, addr);
+    }
   }
 
   if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
@@ -741,10 +748,6 @@ void LlvmIrGenerator::Visit(const StrLiteralExprNode& str_expr) {
       builder_.CreateGlobalString(str_expr.val + '\0', "", 0, &module_));
 }
 
-void LlvmIrGenerator::Visit(const ArgExprNode& arg_expr) {
-  arg_expr.arg->Accept(*this);
-}
-
 void LlvmIrGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
   auto* res_addr = GenerateLValueAddress_(arr_sub_expr);
   if (arr_sub_expr.type->Is<ArrType, FuncType>()) {
@@ -980,6 +983,7 @@ void LlvmIrGenerator::Visit(const CastExprNode& cast_expr) {
   auto* src = val->getType();
   auto* dst = builder_helper_.GetOrCreateLLVMType(*cast_expr.type);
 
+  // Is a cast to the same type or a decay cast.
   if (src == dst) {
     val_recorder.Record(val);
     return;

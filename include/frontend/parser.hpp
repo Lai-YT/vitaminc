@@ -131,7 +131,7 @@ class Parser {
   std::unique_ptr<IdExprNode> Id_();
   std::unique_ptr<ExprNode> Constant_();
   std::unique_ptr<ExprNode> StringLiteral_();
-  std::vector<std::unique_ptr<ArgExprNode>> ArgListOpt_();
+  std::vector<std::unique_ptr<ExprNode>> ArgListOpt_();
 
   template <typename NextFn, typename MatchFn>
   std::unique_ptr<ExprNode> ParseLeftAssocBinary_(NextFn next, MatchFn match);

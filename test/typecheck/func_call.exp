@@ -9,4 +9,5 @@ TransUnit <invalid loc>
       CompoundStmt <5:12>
         ReturnStmt <6:3>
           FuncCallExpr <6:10> int
-            IdExpr <6:10> five: int ()
+            CastExpr <6:10> int (*)()
+              IdExpr <6:10> five: int ()

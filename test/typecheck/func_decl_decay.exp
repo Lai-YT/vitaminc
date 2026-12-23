@@ -25,10 +25,11 @@ TransUnit <invalid loc>
               IntConstExpr <8:26> 4: int
         ExprStmt <9:3>
           FuncCallExpr <9:3> int
-            IdExpr <9:3> foo: int (int*, int (*)(int, int))
-            ArgExpr <9:7> int[4]
+            CastExpr <9:3> int (*)(int*, int (*)(int, int))
+              IdExpr <9:3> foo: int (int*, int (*)(int, int))
+            CastExpr <9:7> int*
               IdExpr <9:7> arr: int[4]
-            ArgExpr <9:12> int (int, int)
+            CastExpr <9:12> int (*)(int, int)
               IdExpr <9:12> add: int (int, int)
         ReturnStmt <10:3>
           IntConstExpr <10:10> 0: int
@@ -40,25 +41,19 @@ TransUnit <invalid loc>
         ReturnStmt <14:3>
           FuncCallExpr <14:10> int
             IdExpr <14:10> func: int (*)(int, int)
-            ArgExpr <14:15> int
-              FuncCallExpr <14:15> int
-                IdExpr <14:15> func: int (*)(int, int)
-                ArgExpr <14:20> int
-                  FuncCallExpr <14:20> int
-                    IdExpr <14:20> func: int (*)(int, int)
-                    ArgExpr <14:25> int
-                      ArrSubExpr <14:25> int
-                        IdExpr <14:25> arr: int*
-                        IntConstExpr <14:29> 0: int
-                    ArgExpr <14:33> int
-                      ArrSubExpr <14:33> int
-                        IdExpr <14:33> arr: int*
-                        IntConstExpr <14:37> 1: int
-                ArgExpr <14:42> int
-                  ArrSubExpr <14:42> int
-                    IdExpr <14:42> arr: int*
-                    IntConstExpr <14:46> 2: int
-            ArgExpr <14:51> int
-              ArrSubExpr <14:51> int
-                IdExpr <14:51> arr: int*
-                IntConstExpr <14:55> 3: int
+            FuncCallExpr <14:15> int
+              IdExpr <14:15> func: int (*)(int, int)
+              FuncCallExpr <14:20> int
+                IdExpr <14:20> func: int (*)(int, int)
+                ArrSubExpr <14:25> int
+                  IdExpr <14:25> arr: int*
+                  IntConstExpr <14:29> 0: int
+                ArrSubExpr <14:33> int
+                  IdExpr <14:33> arr: int*
+                  IntConstExpr <14:37> 1: int
+              ArrSubExpr <14:42> int
+                IdExpr <14:42> arr: int*
+                IntConstExpr <14:46> 2: int
+            ArrSubExpr <14:51> int
+              IdExpr <14:51> arr: int*
+              IntConstExpr <14:55> 3: int

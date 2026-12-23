@@ -509,16 +509,6 @@ struct StrLiteralExprNode : public ExprNode {
   std::string val;
 };
 
-struct ArgExprNode : public ExprNode {
-  ArgExprNode(Location loc, std::unique_ptr<ExprNode> arg)
-      : ExprNode{loc}, arg{std::move(arg)} {}
-
-  void Accept(NonModifyingVisitor&) const override;
-  void Accept(ModifyingVisitor&) override;
-
-  std::unique_ptr<ExprNode> arg;
-};
-
 /// @brief An array subscripting expression.
 struct ArrSubExprNode : public ExprNode {
   /// @param arr An expression that evaluates to the target array.
@@ -554,14 +544,14 @@ struct CondExprNode : public ExprNode {
 
 struct FuncCallExprNode : public ExprNode {
   FuncCallExprNode(Location loc, std::unique_ptr<ExprNode> func_expr,
-                   std::vector<std::unique_ptr<ArgExprNode>> args)
+                   std::vector<std::unique_ptr<ExprNode>> args)
       : ExprNode{loc}, func_expr{std::move(func_expr)}, args{std::move(args)} {}
 
   void Accept(NonModifyingVisitor&) const override;
   void Accept(ModifyingVisitor&) override;
 
   std::unique_ptr<ExprNode> func_expr;
-  std::vector<std::unique_ptr<ArgExprNode>> args;
+  std::vector<std::unique_ptr<ExprNode>> args;
 };
 
 /// @brief A postfix arithmetic expression.

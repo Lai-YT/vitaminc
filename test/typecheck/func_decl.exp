@@ -14,11 +14,10 @@ TransUnit <invalid loc>
       CompoundStmt <4:12>
         ReturnStmt <5:3>
           FuncCallExpr <5:10> int
-            IdExpr <5:10> add: int (int, int)
-            ArgExpr <5:14> int
-              IntConstExpr <5:14> 1: int
-            ArgExpr <5:17> int
-              IntConstExpr <5:17> 2: int
+            CastExpr <5:10> int (*)(int, int)
+              IdExpr <5:10> add: int (int, int)
+            IntConstExpr <5:14> 1: int
+            IntConstExpr <5:17> 2: int
   ExternDecl <8:1>
     FuncDecl <8:5> add: int (int, int) definition
       Param <8:13> a: int

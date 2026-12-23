@@ -12,7 +12,8 @@ TransUnit <invalid loc>
           VarDecl <3:8> ptr: int*
             UnaryExpr <3:14> int* &
               ArrSubExpr <3:15> int
-                IdExpr <3:15> arr: int[3]
+                CastExpr <3:15> int*
+                  IdExpr <3:15> arr: int[3]
                 IntConstExpr <3:19> 0: int
         ExprStmt <5:3>
           SimpleAssignmentExpr <5:14> int
@@ -47,11 +48,13 @@ TransUnit <invalid loc>
             BinaryExpr <10:19> int -
               UnaryExpr <10:11> int* &
                 ArrSubExpr <10:12> int
-                  IdExpr <10:12> arr: int[3]
+                  CastExpr <10:12> int*
+                    IdExpr <10:12> arr: int[3]
                   IntConstExpr <10:16> 2: int
               UnaryExpr <10:21> int* &
                 ArrSubExpr <10:22> int
-                  IdExpr <10:22> arr: int[3]
+                  CastExpr <10:22> int*
+                    IdExpr <10:22> arr: int[3]
                   IntConstExpr <10:26> 1: int
         ReturnStmt <12:3>
           IntConstExpr <12:10> 0: int

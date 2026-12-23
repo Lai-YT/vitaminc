@@ -268,12 +268,6 @@ std::unique_ptr<Type> ArrType::Decay() const noexcept {
   return std::make_unique<PtrType>(element_type_->Clone());
 }
 
-bool ArrType::ConvertibleHook_(const Type& that) const noexcept {
-  // An array type can be implicitly converted to a pointer to its element
-  // type (or void*).
-  return Decay()->IsConvertibleTo(that);
-}
-
 /// @note The size of an array is (size of base type) * (number of elements).
 std::size_t ArrType::size() const {
   assert(!IsIncomplete());
@@ -315,14 +309,6 @@ bool FuncType::IsEqual(const Type& that) const noexcept {
 
 std::unique_ptr<Type> FuncType::Decay() const noexcept {
   return std::make_unique<PtrType>(this->Clone());
-}
-
-bool FuncType::ConvertibleHook_(const Type& that) const noexcept {
-  // A function type can be implicitly converted to a pointer to the function.
-  if (const auto* that_ptr = that.As<PtrType>()) {
-    return this->IsConvertibleTo(that_ptr->base_type());
-  }
-  return false;
 }
 
 std::size_t FuncType::size() const {

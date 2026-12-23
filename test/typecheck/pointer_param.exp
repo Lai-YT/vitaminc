@@ -25,9 +25,8 @@ TransUnit <invalid loc>
               IdExpr <8:13> b: int
         ReturnStmt <9:3>
           FuncCallExpr <9:10> int
-            IdExpr <9:10> add: int (int*, int*)
-            ArgExpr <9:14> int*
-              UnaryExpr <9:14> int* &
-                IdExpr <9:15> a: int
-            ArgExpr <9:18> int*
-              IdExpr <9:18> c: int*
+            CastExpr <9:10> int (*)(int*, int*)
+              IdExpr <9:10> add: int (int*, int*)
+            UnaryExpr <9:14> int* &
+              IdExpr <9:15> a: int
+            IdExpr <9:18> c: int*

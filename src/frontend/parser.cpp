@@ -1265,15 +1265,13 @@ std::unique_ptr<ExprNode> Parser::StringLiteral_() {
 }
 
 // arg_list_opt = (assign_expr ("," assign_expr)*)? ")"
-std::vector<std::unique_ptr<ArgExprNode>> Parser::ArgListOpt_() {
-  auto args = std::vector<std::unique_ptr<ArgExprNode>>{};
+std::vector<std::unique_ptr<ExprNode>> Parser::ArgListOpt_() {
+  auto args = std::vector<std::unique_ptr<ExprNode>>{};
   if (Match_(")")) {
     return args;
   }
   do {
-    auto arg_expr = AssignExpr_();
-    const auto loc = arg_expr->loc;
-    args.push_back(std::make_unique<ArgExprNode>(loc, std::move(arg_expr)));
+    args.push_back(AssignExpr_());
   } while (Match_(","));
   Expect_(")");
   return args;

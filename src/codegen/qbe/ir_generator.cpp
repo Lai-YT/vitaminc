@@ -347,9 +347,9 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
                                                  ExprNode& init,
                                                  std::size_t& offset) {
   if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
-    if (const auto* arr_type = type.As<ArrType>()) {
-      const auto& inits = init_list->inits;
+    const auto& inits = init_list->inits;
 
+    if (const auto* arr_type = type.As<ArrType>()) {
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
         return GenerateStaticInitializers_(type, *inits.front(), offset);
@@ -370,7 +370,6 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
     }
 
     if (const auto* record_type = type.As<RecordType>()) {
-      const auto& inits = init_list->inits;
       const auto& fields = record_type->fields();
       assert(!fields.empty());
 
@@ -403,8 +402,14 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
     }
 
     // Support brace-enclosed scalar initialization, e.g. int x = {1}.
-    assert(init_list->inits.size() == 1);
-    GenerateStaticInitializers_(type, *init_list->inits.front(), offset);
+    assert(inits.size() == 1);
+    GenerateStaticInitializers_(type, *inits.front(), offset);
+    return;
+  }
+
+  if (const auto* cast_expr = dynamic_cast<const CastExprNode*>(&init);
+      cast_expr && cast_expr->expr->type->Is<ArrType, FuncType>()) {
+    GenerateStaticInitializers_(type, *cast_expr->expr, offset);
     return;
   }
 
@@ -449,9 +454,9 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
   };
 
   if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
-    if (const auto* arr_type = type.As<ArrType>()) {
-      const auto& inits = init_list->inits;
+    const auto& inits = init_list->inits;
 
+    if (const auto* arr_type = type.As<ArrType>()) {
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
         return GenerateAutoInitializers_(type, *inits.front(), base_addr,
@@ -483,7 +488,6 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
     }
 
     if (const auto* record_type = type.As<RecordType>()) {
-      const auto& inits = init_list->inits;
       const auto& fields = record_type->fields();
 
       if (inits.empty()) {
@@ -523,9 +527,8 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
     }
 
     // Support brace-enclosed scalar initialization.
-    assert(init_list->inits.size() == 1);
-    GenerateAutoInitializers_(type, *init_list->inits.front(), base_addr,
-                              offset);
+    assert(inits.size() == 1);
+    GenerateAutoInitializers_(type, *inits.front(), base_addr, offset);
     return;
   }
 
@@ -1061,16 +1064,16 @@ void QbeIrGenerator::Visit(const StrLiteralExprNode& str_expr) {
   ctx_->RecordPrevExprNum(num);
 }
 
-void QbeIrGenerator::Visit(const ArgExprNode& arg_expr) {
-  arg_expr.arg->Accept(*this);
-}
-
 void QbeIrGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
   const int res_addr_num = GenerateLValueAddress_(arr_sub_expr);
+  if (arr_sub_expr.type->Is<ArrType>()) {
+    ctx_->RecordPrevExprNum(res_addr_num);
+    return;
+  }
 
   // load value from res_addr
   const int res_num = ctx_->NextLocalNum();
-  if (arr_sub_expr.type->Is<PtrType, ArrType, FuncType>()) {
+  if (arr_sub_expr.type->Is<PtrType, FuncType>()) {
     WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
                 FuncScopeTemp{res_addr_num});
   } else {
@@ -1129,8 +1132,8 @@ void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
   std::vector<int> arg_nums{};
   for (const auto& arg : call_expr.args) {
     int arg_num = 0;
-    if (arg->arg->type->Is<ArrType>()) {
-      arg_num = GenerateLValueAddress_(*arg->arg);
+    if (arg->type->Is<ArrType>()) {
+      arg_num = GenerateLValueAddress_(*arg);
     } else {
       arg->Accept(*this);
       arg_num = ctx_->TakePrevExprNum();
@@ -1200,9 +1203,13 @@ void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
 
 void QbeIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
   const int res_addr_num = GenerateLValueAddress_(mem_expr);
+  if (mem_expr.type->Is<ArrType>()) {
+    ctx_->RecordPrevExprNum(res_addr_num);
+    return;
+  }
 
   const int res_num = ctx_->NextLocalNum();
-  if (mem_expr.type->Is<PtrType, ArrType>()) {
+  if (mem_expr.type->Is<PtrType>()) {
     WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
                 FuncScopeTemp{res_addr_num});
   } else {
@@ -1336,6 +1343,7 @@ void QbeIrGenerator::Visit(const CastExprNode& cast_expr) {
     return;
   }
 
+  // Is a cast to the same type or a decay cast.
   if (src->IsEqual(*dst)) {
     return;
   }

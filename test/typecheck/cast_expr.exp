@@ -123,18 +123,18 @@ TransUnit <invalid loc>
           SimpleAssignmentExpr <36:5> unsigned int
             IdExpr <36:3> u: unsigned int
             FuncCallExpr <36:7> unsigned int
-              IdExpr <36:7> to_uint: unsigned int (char)
-              ArgExpr <36:15> char
-                CastExpr <36:15> char
-                  IdExpr <36:15> i: int
+              CastExpr <36:7> unsigned int (*)(char)
+                IdExpr <36:7> to_uint: unsigned int (char)
+              CastExpr <36:15> char
+                IdExpr <36:15> i: int
         ExprStmt <37:3>
           SimpleAssignmentExpr <37:5> char
             IdExpr <37:3> c: char
             FuncCallExpr <37:7> char
-              IdExpr <37:7> to_char: char (int)
-              ArgExpr <37:15> int
-                CastExpr <37:15> int
-                  IdExpr <37:15> u2: unsigned int
+              CastExpr <37:7> char (*)(int)
+                IdExpr <37:7> to_char: char (int)
+              CastExpr <37:15> int
+                IdExpr <37:15> u2: unsigned int
         DeclStmt <40:3>
           VarDecl <40:8> ec: char
             CastExpr <40:13> char

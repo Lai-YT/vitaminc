@@ -221,8 +221,6 @@ class ArrType : public Type {
  private:
   std::unique_ptr<Type> element_type_;
   std::size_t len_;
-
-  bool ConvertibleHook_(const Type& that) const noexcept override;
 };
 
 class FuncType : public Type {
@@ -265,8 +263,6 @@ class FuncType : public Type {
   std::unique_ptr<Type> return_type_;
   std::vector<std::unique_ptr<Type>> param_types_;
   bool is_variadic_;
-
-  bool ConvertibleHook_(const Type& that) const noexcept override;
 };
 
 /// @brief Field stores the name and the type of a member in struct or union.

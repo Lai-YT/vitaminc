@@ -2,7 +2,8 @@ TransUnit <invalid loc>
   ExternDecl <1:1>
     DeclStmt <1:1>
       VarDecl <1:7> gp: char*
-        StrLiteralExpr <1:12> "global": char[7]
+        CastExpr <1:12> char*
+          StrLiteralExpr <1:12> "global": char[7]
   ExternDecl <2:1>
     DeclStmt <2:1>
       VarDecl <2:6> ga: char[4]
@@ -12,7 +13,8 @@ TransUnit <invalid loc>
       CompoundStmt <4:12>
         DeclStmt <5:3>
           VarDecl <5:9> lp: char*
-            StrLiteralExpr <5:14> "local": char[6]
+            CastExpr <5:14> char*
+              StrLiteralExpr <5:14> "local": char[6]
         DeclStmt <6:3>
           VarDecl <6:8> la: char[3]
             StrLiteralExpr <6:15> "hi": char[3]
@@ -28,7 +30,8 @@ TransUnit <invalid loc>
         DeclStmt <9:3>
           VarDecl <9:8> c: char
             ArrSubExpr <9:12> char
-              StrLiteralExpr <9:12> "abc": char[4]
+              CastExpr <9:12> char*
+                StrLiteralExpr <9:12> "abc": char[4]
               IntConstExpr <9:18> 1: int
         ReturnStmt <10:3>
           IntConstExpr <10:10> 0: int

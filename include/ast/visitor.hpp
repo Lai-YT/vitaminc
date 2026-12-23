@@ -41,7 +41,6 @@ struct IdExprNode;
 struct ConstExprNode;
 struct IntConstExprNode;
 struct StrLiteralExprNode;
-struct ArgExprNode;
 struct ArrSubExprNode;
 struct CondExprNode;
 struct FuncCallExprNode;
@@ -104,7 +103,6 @@ class Visitor {
   virtual void Visit(CondMut<ConstExprNode>&) {}
   virtual void Visit(CondMut<IntConstExprNode>&) {}
   virtual void Visit(CondMut<StrLiteralExprNode>&) {}
-  virtual void Visit(CondMut<ArgExprNode>&) {}
   virtual void Visit(CondMut<ArrSubExprNode>&) {}
   virtual void Visit(CondMut<CondExprNode>&) {}
   virtual void Visit(CondMut<FuncCallExprNode>&) {}

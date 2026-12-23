@@ -416,14 +416,6 @@ void AstDumper::Visit(const StrLiteralExprNode& str_expr) {
             << "\": " << str_expr.type->ToString() << '\n';
 }
 
-void AstDumper::Visit(const ArgExprNode& arg_expr) {
-  std::cout << indenter_.Indent() << "ArgExpr <" << arg_expr.loc << "> "
-            << arg_expr.type->ToString() << '\n';
-  indenter_.IncreaseLevel();
-  arg_expr.arg->Accept(*this);
-  indenter_.DecreaseLevel();
-}
-
 void AstDumper::Visit(const ArrSubExprNode& arr_sub_expr) {
   std::cout << indenter_.Indent() << "ArrSubExpr <" << arr_sub_expr.loc << "> "
             << arr_sub_expr.type->ToString() << '\n';

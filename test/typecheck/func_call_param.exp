@@ -34,25 +34,21 @@ TransUnit <invalid loc>
         DeclStmt <14:3>
           VarDecl <14:7> a: int
             FuncCallExpr <14:11> int
-              IdExpr <14:11> sum: int (int, int, int)
-              ArgExpr <14:15> int
-                IntConstExpr <14:15> 1: int
-              ArgExpr <14:18> int
-                IntConstExpr <14:18> 2: int
-              ArgExpr <14:21> int
-                IntConstExpr <14:21> 3: int
+              CastExpr <14:11> int (*)(int, int, int)
+                IdExpr <14:11> sum: int (int, int, int)
+              IntConstExpr <14:15> 1: int
+              IntConstExpr <14:18> 2: int
+              IntConstExpr <14:21> 3: int
         DeclStmt <15:3>
           VarDecl <15:7> b: int
             FuncCallExpr <15:11> int
-              IdExpr <15:11> variadic: int (int, int, ...)
-              ArgExpr <15:20> int
-                IdExpr <15:20> a: int
-              ArgExpr <15:23> int
-                IntConstExpr <15:23> 4: int
-              ArgExpr <15:26> int
-                IntConstExpr <15:26> 5: int
+              CastExpr <15:11> int (*)(int, int)
+                IdExpr <15:11> variadic: int (int, int, ...)
+              IdExpr <15:20> a: int
+              IntConstExpr <15:23> 4: int
+              IntConstExpr <15:26> 5: int
         ReturnStmt <16:3>
           FuncCallExpr <16:10> int
-            IdExpr <16:10> add_five: int (int)
-            ArgExpr <16:19> int
-              IdExpr <16:19> b: int
+            CastExpr <16:10> int (*)(int)
+              IdExpr <16:10> add_five: int (int)
+            IdExpr <16:19> b: int

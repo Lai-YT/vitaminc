@@ -53,7 +53,6 @@ class TypeChecker : public ModifyingVisitor {
   void Visit(IdExprNode&) override;
   void Visit(IntConstExprNode&) override;
   void Visit(StrLiteralExprNode&) override;
-  void Visit(ArgExprNode&) override;
   void Visit(ArrSubExprNode&) override;
   void Visit(CondExprNode&) override;
   void Visit(FuncCallExprNode&) override;
@@ -117,6 +116,8 @@ class TypeChecker : public ModifyingVisitor {
   /// `target_type`.
   void ConvertIfNeeded_(const Type& target_type,
                         std::unique_ptr<ExprNode>& expr);
+  /// @brief Wraps `expr` in a `CastExprNode` if it has array or function type.
+  void DecayIfNeeded_(std::unique_ptr<ExprNode>& expr);
   /// @brief Performs integer promotions on `expr` (e.g. `char` -> `int`).
   void PromoteIfNeeded_(std::unique_ptr<ExprNode>& expr);
   /// @brief Performs usual arithmetic conversions on `lhs` and `rhs`, returning

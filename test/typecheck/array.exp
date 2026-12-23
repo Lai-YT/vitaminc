@@ -7,23 +7,27 @@ TransUnit <invalid loc>
         ExprStmt <4:3>
           SimpleAssignmentExpr <4:8> int
             ArrSubExpr <4:3> int
-              IdExpr <4:3> a: int[3]
+              CastExpr <4:3> int*
+                IdExpr <4:3> a: int[3]
               IntConstExpr <4:5> 0: int
             IntConstExpr <4:10> 1: int
         ExprStmt <5:3>
           SimpleAssignmentExpr <5:8> int
             ArrSubExpr <5:3> int
-              IdExpr <5:3> a: int[3]
+              CastExpr <5:3> int*
+                IdExpr <5:3> a: int[3]
               IntConstExpr <5:5> 1: int
             IntConstExpr <5:10> 2: int
         ExprStmt <6:3>
           SimpleAssignmentExpr <6:8> int
             ArrSubExpr <6:3> int
-              IdExpr <6:3> a: int[3]
+              CastExpr <6:3> int*
+                IdExpr <6:3> a: int[3]
               IntConstExpr <6:5> 2: int
             BinaryExpr <6:15> int +
               ArrSubExpr <6:10> int
-                IdExpr <6:10> a: int[3]
+                CastExpr <6:10> int*
+                  IdExpr <6:10> a: int[3]
                 IntConstExpr <6:12> 1: int
               IntConstExpr <6:17> 1: int
         DeclStmt <8:3>

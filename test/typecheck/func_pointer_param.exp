@@ -17,10 +17,8 @@ TransUnit <invalid loc>
         ReturnStmt <6:3>
           FuncCallExpr <6:10> int
             IdExpr <6:10> p: int (*)(int, int)
-            ArgExpr <6:12> int
-              IdExpr <6:12> a: int
-            ArgExpr <6:15> int
-              IdExpr <6:15> b: int
+            IdExpr <6:12> a: int
+            IdExpr <6:15> b: int
   ExternDecl <10:1>
     FuncDecl <10:5> call_decay: int (int (*)(int, int), int, int) definition
       Param <10:20> p: int (*)(int, int)
@@ -34,28 +32,26 @@ TransUnit <invalid loc>
       CompoundStmt <15:12>
         DeclStmt <16:3>
           VarDecl <16:9> c: int (*)(int (*)(int, int), int, int)
-            IdExpr <16:43> call: int (int (*)(int, int), int, int)
+            CastExpr <16:43> int (*)(int (*)(int, int), int, int)
+              IdExpr <16:43> call: int (int (*)(int, int), int, int)
         ExprStmt <17:3>
           FuncCallExpr <17:3> int
             IdExpr <17:3> c: int (*)(int (*)(int, int), int, int)
-            ArgExpr <17:5> int (int, int)
+            CastExpr <17:5> int (*)(int, int)
               IdExpr <17:5> add: int (int, int)
-            ArgExpr <17:10> int
-              IntConstExpr <17:10> 1: int
-            ArgExpr <17:13> int
-              IntConstExpr <17:13> 2: int
+            IntConstExpr <17:10> 1: int
+            IntConstExpr <17:13> 2: int
         ExprStmt <18:3>
           SimpleAssignmentExpr <18:5> int (*)(int (*)(int, int), int, int)
             IdExpr <18:3> c: int (*)(int (*)(int, int), int, int)
-            IdExpr <18:7> call_decay: int (int (*)(int, int), int, int)
+            CastExpr <18:7> int (*)(int (*)(int, int), int, int)
+              IdExpr <18:7> call_decay: int (int (*)(int, int), int, int)
         ExprStmt <19:3>
           FuncCallExpr <19:3> int
             IdExpr <19:3> c: int (*)(int (*)(int, int), int, int)
-            ArgExpr <19:5> int (int, int)
+            CastExpr <19:5> int (*)(int, int)
               IdExpr <19:5> add: int (int, int)
-            ArgExpr <19:10> int
-              IntConstExpr <19:10> 1: int
-            ArgExpr <19:13> int
-              IntConstExpr <19:13> 2: int
+            IntConstExpr <19:10> 1: int
+            IntConstExpr <19:13> 2: int
         ReturnStmt <20:3>
           IntConstExpr <20:10> 0: int

@@ -294,14 +294,6 @@ void StrLiteralExprNode::Accept(ModifyingVisitor& v) {
   v.Visit(*this);
 }
 
-void ArgExprNode::Accept(NonModifyingVisitor& v) const {
-  v.Visit(*this);
-}
-
-void ArgExprNode::Accept(ModifyingVisitor& v) {
-  v.Visit(*this);
-}
-
 void ArrSubExprNode::Accept(NonModifyingVisitor& v) const {
   v.Visit(*this);
 }
