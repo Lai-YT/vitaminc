@@ -70,6 +70,44 @@ bool IsModifiableLValue(const ExprNode& expr) {
          !expr.type->Is<VoidType>();
 }
 
+// 6.3.2.3 An integer constant expression with the value 0, or such an
+// expression cast to type void *, is called a null pointer constant.
+bool IsNullPointerConstant(const ExprNode& expr) {
+  if (expr.int_const_val.has_value() && expr.int_const_val.value() == 0) {
+    return true;
+  }
+  if (const auto* cast_expr = dynamic_cast<const CastExprNode*>(&expr)) {
+    return cast_expr->type->IsVoidPtr() &&
+           IsNullPointerConstant(*cast_expr->expr);
+  }
+  return false;
+}
+
+// 6.5.16.1 One of the following shall hold:
+// * the left operand has qualified or unqualified arithmetic type and the
+//   right has arithmetic type;
+// * the left operand has a qualified or unqualified version of a structure or
+//   union type compatible with the type of the right;
+// * both operands are pointers to qualified or unqualified versions of
+//   compatible types, and the type pointed to by the left has all the
+//   qualifiers of the type pointed to by the right;
+// * one operand is a pointer to an object or incomplete type and the other is
+//   a pointer to a qualified or unqualified version of void, and the type
+//   pointed to by the left has all the qualifiers of the type pointed to by
+//   the right;
+// * the left operand is a pointer and the right is a null pointer constant; or
+// * the left operand has type _Bool and the right is a pointer.
+bool IsCompatibleAssignment(const Type& lhs_type, const ExprNode& rhs) {
+  // Most of the checks are covered by the convertibility, except the null
+  // pointer constant case.
+
+  if (lhs_type.IsConvertibleTo(*rhs.type)) {
+    return true;
+  }
+
+  return lhs_type.Is<PtrType>() && IsNullPointerConstant(rhs);
+}
+
 }  // namespace
 
 bool TypeChecker::IsInBodyOf_(BodyType type) const {
@@ -297,7 +335,7 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
 
   // The initializer expression's type must be convertible to the object's
   // type.
-  if (!init->type->IsConvertibleTo(object_type)) {
+  if (!IsCompatibleAssignment(object_type, *init)) {
     ErrorTypeAt_(
         init->loc,
         "initializing '{}' with an expression of incompatible type '{}'",
@@ -1543,7 +1581,8 @@ void TypeChecker::Visit(SimpleAssignmentExprNode& assign_expr) {
   if (!IsModifiableLValue(*assign_expr.lhs)) {
     ErrorAt_(assign_expr.lhs->loc, "expression is not assignable");
   }
-  if (!assign_expr.rhs->type->IsConvertibleTo(*assign_expr.lhs->type)) {
+
+  if (!IsCompatibleAssignment(*assign_expr.lhs->type, *assign_expr.rhs)) {
     ErrorTypeAt_(assign_expr.loc,
                  "assigning to '{}' from incompatible type '{}'",
                  *assign_expr.lhs->type, *assign_expr.rhs->type);

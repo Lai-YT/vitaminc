@@ -49,7 +49,8 @@ int main(void) {
   (void)cast_fn;
   (void)null_vp;
 
-  void (*fp)(void) = do_nothing;
+  void (*fp)(void) = (void*)0;
+  fp = do_nothing;
   fp();
 
   struct Derived d;

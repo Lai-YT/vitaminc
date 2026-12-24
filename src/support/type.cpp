@@ -234,11 +234,11 @@ std::unique_ptr<Type> PtrType::Clone() const {
 }
 
 bool PtrType::ConvertibleHook_(const Type& that) const noexcept {
-  if (const auto* that_ptr = that.As<PtrType>()) {
-    return (base_type_->Is<VoidType>() &&
-            !that_ptr->base_type().Is<FuncType>()) ||
-           (that_ptr->base_type().Is<VoidType>() &&
-            !base_type_->Is<FuncType>());
+  // 6.3.2.3 A pointer to void may be converted to or from a pointer to any
+  // incomplete or object type.
+  if (that.Is<PtrType>()) {
+    return (IsVoidPtr() && !that.IsFuncPtr()) ||
+           (that.IsVoidPtr() && !IsFuncPtr());
   }
   return false;
 }
