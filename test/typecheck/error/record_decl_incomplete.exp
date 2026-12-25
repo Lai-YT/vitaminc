@@ -1,0 +1,2 @@
+record_decl_incomplete.c:2:12: error:   struct S s;
+                                                 ^ variable has incomplete type 'struct S'

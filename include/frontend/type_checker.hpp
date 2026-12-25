@@ -102,8 +102,9 @@ class TypeChecker : public ModifyingVisitor {
 
   const Type* current_func_return_type_{nullptr};
 
-  /// @brief Reconstruct a type while resolving named type references using
-  /// definitions in the current scope.
+  /// @brief Reconstruct a type with resolved named type references using
+  /// visible definitions. If there wasn't a definition, the type is kept
+  /// incomplete.
   std::unique_ptr<Type> ResolveType_(const Type&);
 
   /// @brief Checks whether `init` can be used to initialize `object` and wraps

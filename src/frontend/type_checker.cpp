@@ -128,7 +128,11 @@ std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
     if (record_type->IsUnnamed()) {
       return record_type->Clone();
     }
-    return env_.LookUpType(record_type->id())->type->Clone();
+    if (auto entry = env_.LookUpType(record_type->id())) {
+      return entry->type->Clone();
+    }
+    // The type is kept, perhaps incomplete.
+    return record_type->Clone();
   }
 
   // Resolve recursively.
