@@ -119,6 +119,10 @@ class TypeChecker : public ModifyingVisitor {
                         std::unique_ptr<ExprNode>& expr);
   /// @brief Wraps `expr` in a `CastExprNode` if it has array or function type.
   void DecayIfNeeded_(std::unique_ptr<ExprNode>& expr);
+  /// @brief Performs lvalue-to-rvalue conversion and array/function-to-pointer
+  /// decay.
+  /// @note Used when the expression is used in an rvalue context.
+  void ConsumeAsRvalue_(std::unique_ptr<ExprNode>& expr);
   /// @brief Performs integer promotions on `expr` (e.g. `char` -> `int`).
   void PromoteIfNeeded_(std::unique_ptr<ExprNode>& expr);
   /// @brief Performs usual arithmetic conversions on `lhs` and `rhs`, returning

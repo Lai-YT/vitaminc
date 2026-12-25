@@ -27,49 +27,6 @@ constexpr bool IsInRange(T n) noexcept {
          n <= std::numeric_limits<R>::max();
 }
 
-// 6.3.2.1 An lvalue is an expression with an object type or an incomplete type
-// other than void; if an lvalue does not designate an object when it is
-// evaluated, the behavior is undefined.
-bool IsLValue(const ExprNode& expr) {
-  if (!expr.type->IsObject() &&
-      (!expr.type->IsIncomplete() || expr.type->Is<VoidType>())) {
-    return false;
-  }
-
-  auto designates_object = [](const ExprNode& expr) {
-    if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
-      return !id_expr->const_expr;
-    }
-
-    if (const auto* unary_expr = dynamic_cast<const UnaryExprNode*>(&expr)) {
-      return unary_expr->op == UnaryOperator::kDeref;
-    }
-
-    if (dynamic_cast<const ArrSubExprNode*>(&expr)) {
-      return true;
-    }
-
-    if (const auto* mem_expr = dynamic_cast<const RecordMemExprNode*>(&expr)) {
-      return mem_expr->op == PostfixOperator::kArrow ||
-             IsLValue(*mem_expr->expr);
-    }
-
-    return false;
-  };
-
-  return designates_object(expr);
-}
-
-// 6.3.2.1 A modifiable lvalue is an lvalue that does not have array type, does
-// not have an incomplete type, does not have a const-qualified type, and if it
-// is a structure or union, does not have any member (including, recursively,
-// any member or element of all contained aggregates or unions) with a
-// const-qualified type.
-bool IsModifiableLValue(const ExprNode& expr) {
-  return IsLValue(expr) && !expr.type->Is<ArrType>() &&
-         !expr.type->Is<VoidType>();
-}
-
 // 6.3.2.3 An integer constant expression with the value 0, or such an
 // expression cast to type void *, is called a null pointer constant.
 bool IsNullPointerConstant(const ExprNode& expr) {
@@ -226,7 +183,20 @@ void TypeChecker::DecayIfNeeded_(std::unique_ptr<ExprNode>& expr) {
     auto decayed = expr->type->Decay();
     expr = std::make_unique<CastExprNode>(loc, std::move(decayed),
                                           std::move(expr));
+    expr->value_category = ValueCategory::kRvalue;
   }
+}
+
+void TypeChecker::ConsumeAsRvalue_(std::unique_ptr<ExprNode>& expr) {
+  // 6.3.2.1p2 Except when it is the operand of the sizeof operator, the unary &
+  // operator, the ++ operator, the -- operator, or the left operand of the .
+  // operator or an assignment operator, an lvalue that does not have array type
+  // is converted to the value stored in the designated object (and is no longer
+  // an lvalue).
+  //
+  // Array and function designators decay to pointer rvalues (6.3.2.1p3-4),
+  DecayIfNeeded_(expr);
+  expr->value_category = ValueCategory::kRvalue;
 }
 
 void TypeChecker::PromoteIfNeeded_(std::unique_ptr<ExprNode>& expr) {
@@ -332,7 +302,7 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
   // Check whether is a string literal before it decays (becomes a cast).
   const bool is_str_literal =
       dynamic_cast<const StrLiteralExprNode*>(init.get()) != nullptr;
-  DecayIfNeeded_(init);
+  ConsumeAsRvalue_(init);
 
   // The initializer expression's type must be convertible to the object's
   // type.
@@ -751,7 +721,7 @@ void TypeChecker::Visit(TransUnitNode& trans_unit) {
 
 void TypeChecker::Visit(IfStmtNode& if_stmt) {
   if_stmt.predicate->Accept(*this);
-  DecayIfNeeded_(if_stmt.predicate);
+  ConsumeAsRvalue_(if_stmt.predicate);
   if_stmt.then->Accept(*this);
   if (if_stmt.or_else) {
     if_stmt.or_else->Accept(*this);
@@ -760,7 +730,7 @@ void TypeChecker::Visit(IfStmtNode& if_stmt) {
 
 void TypeChecker::Visit(WhileStmtNode& while_stmt) {
   while_stmt.predicate->Accept(*this);
-  DecayIfNeeded_(while_stmt.predicate);
+  ConsumeAsRvalue_(while_stmt.predicate);
   body_types_.push_back(BodyType::kLoop);
   while_stmt.loop_body->Accept(*this);
   body_types_.pop_back();
@@ -770,7 +740,7 @@ void TypeChecker::Visit(ForStmtNode& for_stmt) {
   env_.PushScope(ScopeKind::kBlock);
   for_stmt.loop_init->Accept(*this);
   for_stmt.predicate->Accept(*this);
-  DecayIfNeeded_(for_stmt.predicate);
+  ConsumeAsRvalue_(for_stmt.predicate);
   for_stmt.step->Accept(*this);
   body_types_.push_back(BodyType::kLoop);
   for_stmt.loop_body->Accept(*this);
@@ -791,7 +761,7 @@ void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
   }
 
   ret_stmt.expr->Accept(*this);
-  DecayIfNeeded_(ret_stmt.expr);
+  ConsumeAsRvalue_(ret_stmt.expr);
 
   if (current_func_return_type_->Is<VoidType>()) {
     ErrorAt_(ret_stmt.loc, "void function should not return a value");
@@ -832,6 +802,7 @@ void TypeChecker::Visit(ContinueStmtNode& continue_stmt) {
 
 void TypeChecker::Visit(SwitchStmtNode& switch_stmt) {
   switch_stmt.ctrl->Accept(*this);
+  ConsumeAsRvalue_(switch_stmt.ctrl);
   if (!switch_stmt.ctrl->type->IsInteger()) {
     ErrorTypeAt_(switch_stmt.ctrl->loc,
                  "statement requires expression of integer type, not '{}'",
@@ -897,6 +868,7 @@ void TypeChecker::Visit(DefaultStmtNode& default_stmt) {
 
 void TypeChecker::Visit(ExprStmtNode& expr_stmt) {
   expr_stmt.expr->Accept(*this);
+  ConsumeAsRvalue_(expr_stmt.expr);
 }
 
 void TypeChecker::Visit(InitListExprNode& init_expr) {
@@ -917,13 +889,18 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
   id_expr.type = symbol->type->Clone();
   id_expr.decl_ref = symbol->decl_ref;
   // This identifier is one of the following:
-  // 1. An enumeration constant.
-  // 2. A variable.
+  // 1. An enumeration constant (rvalue).
+  // 2. A function designator (not an lvalue per 6.3.2.1p1).
+  // 3. An object variable (lvalue per 6.3.2.1p1).
   if (symbol->enum_const_value) {
     id_expr.int_const_val = symbol->enum_const_value;
     id_expr.const_expr = std::make_unique<IntConstExprNode>(
         id_expr.loc, *symbol->enum_const_value);
     id_expr.const_expr->Accept(*this);
+    id_expr.value_category = ValueCategory::kRvalue;
+  } else if (id_expr.type->IsObject() ||
+             (id_expr.type->IsIncomplete() && !id_expr.type->Is<VoidType>())) {
+    id_expr.value_category = ValueCategory::kLvalue;
   }
 }
 
@@ -942,18 +919,23 @@ void TypeChecker::Visit(StrLiteralExprNode& str_expr) {
   // 6.4.5 For character string literals, the array elements have type char, and
   // are initialized with the individual bytes of the multibyte character
   // sequence; ...
+  // 6.5.1p4 A string literal is an lvalue.
   str_expr.type = std::make_unique<ArrType>(std::make_unique<CharType>(),
                                             str_expr.val.size() + 1 /* null */);
+  str_expr.value_category = ValueCategory::kLvalue;
 }
 
 void TypeChecker::Visit(ArrSubExprNode& arr_sub_expr) {
   arr_sub_expr.arr->Accept(*this);
-  DecayIfNeeded_(arr_sub_expr.arr);
+  ConsumeAsRvalue_(arr_sub_expr.arr);
   arr_sub_expr.index->Accept(*this);
+  ConsumeAsRvalue_(arr_sub_expr.index);
 
   // NOTE: Out-of-bounds access is not an error.
   if (const auto* ptr_type = arr_sub_expr.arr->type->As<PtrType>()) {
     arr_sub_expr.type = ptr_type->base_type().Clone();
+    // 6.5.2.1p2 The result of the [] operator is an lvalue.
+    arr_sub_expr.value_category = ValueCategory::kLvalue;
   } else {
     // Arrays should already decayed to pointers.
     assert(!arr_sub_expr.arr->type->Is<ArrType>());
@@ -970,9 +952,9 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
   auto& pred = cond_expr.predicate;
   auto& then = cond_expr.then;
   auto& or_else = cond_expr.or_else;
-  DecayIfNeeded_(pred);
-  DecayIfNeeded_(then);
-  DecayIfNeeded_(or_else);
+  ConsumeAsRvalue_(pred);
+  ConsumeAsRvalue_(then);
+  ConsumeAsRvalue_(or_else);
 
   // 6.5.15
   // The first operand shall have scalar type.
@@ -1030,7 +1012,7 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
 
 void TypeChecker::Visit(FuncCallExprNode& call_expr) {
   call_expr.func_expr->Accept(*this);
-  DecayIfNeeded_(call_expr.func_expr);
+  ConsumeAsRvalue_(call_expr.func_expr);
 
   // The function expression should be a function pointer as a function would be
   // decayed.
@@ -1069,7 +1051,7 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
   for (auto i = std::size_t{0}; i < args.size(); ++i) {
     auto& arg = args.at(i);
     arg->Accept(*this);
-    DecayIfNeeded_(arg);
+    ConsumeAsRvalue_(arg);
 
     if (i < param_types.size()) {
       const auto& param_type = param_types.at(i);
@@ -1099,9 +1081,11 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
 void TypeChecker::Visit(PostfixArithExprNode& postfix_expr) {
   auto& operand = postfix_expr.operand;
   operand->Accept(*this);
-  DecayIfNeeded_(operand);
 
-  if (!IsModifiableLValue(*operand)) {
+  // 6.5.2.4p1 The operand of the postfix increment or decrement operator shall
+  // have qualified or unqualified real or pointer type and shall be a
+  // modifiable lvalue.
+  if (!operand->IsModifiableLvalue()) {
     ErrorAt_(operand->loc, "expression is not assignable");
   }
   postfix_expr.type = operand->type->Clone();
@@ -1109,10 +1093,11 @@ void TypeChecker::Visit(PostfixArithExprNode& postfix_expr) {
 
 void TypeChecker::Visit(RecordMemExprNode& mem_expr) {
   mem_expr.expr->Accept(*this);
-  DecayIfNeeded_(mem_expr.expr);
 
   const RecordType* record_type = nullptr;
   if (mem_expr.op == PostfixOperator::kArrow) {
+    // 6.5.2.3p4 The first operand of -> is evaluated as an rvalue pointer.
+    ConsumeAsRvalue_(mem_expr.expr);
     // Should be a pointer to record.
     const auto* ptr_type = mem_expr.expr->type->As<PtrType>();
     if (!ptr_type) {
@@ -1121,8 +1106,15 @@ void TypeChecker::Visit(RecordMemExprNode& mem_expr) {
                    *mem_expr.expr->type);
     }
     record_type = ptr_type->base_type().As<RecordType>();
+    // 6.5.2.3p4 The result of -> is always an lvalue.
+    mem_expr.value_category = ValueCategory::kLvalue;
   } else if (mem_expr.op == PostfixOperator::kDot) {
+    // 6.5.2.3p3 The first operand of . is not converted to an rvalue; the
+    // result is an lvalue if the first operand is an lvalue.
     record_type = mem_expr.expr->type->As<RecordType>();
+    if (mem_expr.expr->IsLvalue()) {
+      mem_expr.value_category = ValueCategory::kLvalue;
+    }
   } else {
     assert(false);
   }
@@ -1142,9 +1134,13 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
   auto* operand = std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand);
   if (operand) {
     (*operand)->Accept(*this);
+    // 6.3.2.1p2-4: &, sizeof, ++, and -- do not perform lvalue-to-rvalue
+    // conversion or array/function decay on their operand.
     if (unary_expr.op != UnaryOperator::kAddr &&
-        unary_expr.op != UnaryOperator::kSizeof) {
-      DecayIfNeeded_(*operand);
+        unary_expr.op != UnaryOperator::kSizeof &&
+        unary_expr.op != UnaryOperator::kIncr &&
+        unary_expr.op != UnaryOperator::kDecr) {
+      ConsumeAsRvalue_(*operand);
     }
   }
   auto error_invalid_argument = [&]() {
@@ -1154,14 +1150,19 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
   };
   switch (unary_expr.op) {
     case UnaryOperator::kAddr: {
-      if (!IsLValue(**operand) && !(*operand)->type->Is<FuncType>()) {
+      // 6.5.3.2p1 The operand of the unary & operator shall be either a
+      // function designator, the result of a [] or unary * operator, or an
+      // lvalue that designates an object...
+      if (!(*operand)->IsLvalue() && !(*operand)->type->Is<FuncType>()) {
         ErrorAt_((*operand)->loc, "taking address requires lvalue operand");
       }
       unary_expr.type = std::make_unique<PtrType>((*operand)->type->Clone());
     } break;
     case UnaryOperator::kIncr:
     case UnaryOperator::kDecr:
-      if (!IsModifiableLValue(**operand)) {
+      // 6.5.3.1p1 The operand of the prefix increment or decrement operator
+      // shall be a modifiable lvalue.
+      if (!(*operand)->IsModifiableLvalue()) {
         ErrorAt_((*operand)->loc, "expression is not assignable");
       }
       unary_expr.type = (*operand)->type->Clone();
@@ -1174,6 +1175,13 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
                      *(*operand)->type);
       }
       unary_expr.type = ptr_type->base_type().Clone();
+      // 6.5.3.2p4 If the operand points to a function, the result is a function
+      // designator (not an lvalue); if it points to an object, the result is an
+      // lvalue designating the object.
+      if (unary_expr.type->IsObject() || (unary_expr.type->IsIncomplete() &&
+                                          !unary_expr.type->Is<VoidType>())) {
+        unary_expr.value_category = ValueCategory::kLvalue;
+      }
     } break;
     case UnaryOperator::kSizeof:
       // 6.5.3.4 The sizeof operator shall not be applied to an expression that
@@ -1284,7 +1292,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
 
 void TypeChecker::Visit(CastExprNode& cast_expr) {
   cast_expr.expr->Accept(*this);
-  DecayIfNeeded_(cast_expr.expr);
+  ConsumeAsRvalue_(cast_expr.expr);
 
   cast_expr.type = ResolveType_(*cast_expr.type);
 
@@ -1303,8 +1311,8 @@ void TypeChecker::Visit(CastExprNode& cast_expr) {
 void TypeChecker::Visit(BinaryExprNode& bin_expr) {
   bin_expr.lhs->Accept(*this);
   bin_expr.rhs->Accept(*this);
-  DecayIfNeeded_(bin_expr.lhs);
-  DecayIfNeeded_(bin_expr.rhs);
+  ConsumeAsRvalue_(bin_expr.lhs);
+  ConsumeAsRvalue_(bin_expr.rhs);
 
   const auto& lhs_type = *bin_expr.lhs->type;
   const auto& rhs_type = *bin_expr.rhs->type;
@@ -1577,9 +1585,11 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
 void TypeChecker::Visit(SimpleAssignmentExprNode& assign_expr) {
   assign_expr.lhs->Accept(*this);
   assign_expr.rhs->Accept(*this);
-  DecayIfNeeded_(assign_expr.rhs);
+  ConsumeAsRvalue_(assign_expr.rhs);
 
-  if (!IsModifiableLValue(*assign_expr.lhs)) {
+  // 6.5.16p2 An assignment operator shall have a modifiable lvalue as its left
+  // operand.
+  if (!assign_expr.lhs->IsModifiableLvalue()) {
     ErrorAt_(assign_expr.lhs->loc, "expression is not assignable");
   }
 

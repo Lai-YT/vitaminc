@@ -103,6 +103,8 @@ struct DeclNode  // NOLINT(cppcoreguidelines-special-member-functions)
   Linkage linkage = Linkage::kNone;
 };
 
+enum class ValueCategory : std::uint8_t { kRvalue, kLvalue };
+
 /// @note This is an abstract class.
 struct ExprNode  // NOLINT(cppcoreguidelines-special-member-functions)
     : public AstNode {
@@ -115,6 +117,20 @@ struct ExprNode  // NOLINT(cppcoreguidelines-special-member-functions)
   ~ExprNode() override = 0;
 
   std::unique_ptr<Type> type = std::make_unique<UnknownType>();
+  ValueCategory value_category = ValueCategory::kRvalue;
+
+  bool IsLvalue() const {
+    return value_category == ValueCategory::kLvalue;
+  }
+
+  // 6.3.2.1 A modifiable lvalue is an lvalue that does not have array type,
+  // does not have an incomplete type, does not have a const-qualified type, and
+  // if it is a structure or union, does not have any member (including,
+  // recursively, any member or element of all contained aggregates or unions)
+  // with a const-qualified type.
+  bool IsModifiableLvalue() const noexcept {
+    return IsLvalue() && !type->Is<ArrType>() && !type->IsIncomplete();
+  }
 
   /// @brief The value if the expression is a integer constant expression.
   std::optional<std::int64_t> int_const_val{};

@@ -618,7 +618,8 @@ void QbeIrGenerator::Visit(const FieldNode& field) {
 }
 
 void QbeIrGenerator::Memcpy_(int dst_addr_num, const ExprNode& expr) {
-  const auto src_addr_num = GenerateLValueAddress_(expr);
+  expr.Accept(*this);
+  const auto src_addr_num = ctx_->TakePrevExprNum();
   Memcpy_(FuncScopeTemp{dst_addr_num}, FuncScopeTemp{src_addr_num},
           expr.type->size());
 }
@@ -1026,9 +1027,31 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
     return;
   }
 
-  if (id_expr.type->Is<ArrType, FuncType>()) {
-    const int addr_num = GenerateLValueAddress_(id_expr);
+  if (id_expr.type->Is<FuncType>()) {
+    const int addr_num = ctx_->NextLocalNum();
+    WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
+                user_defined::GlobalPointer{id_expr.id});
     ctx_->RecordPrevExprNum(addr_num);
+    return;
+  }
+
+  if (id_expr.IsLvalue() || id_expr.type->Is<ArrType, RecordType>()) {
+    if (id_expr.decl_ref->storage_duration == StorageDuration::kStatic) {
+      const int addr_num = ctx_->NextLocalNum();
+      WriteInstr_(
+          "{} =l copy {}", FuncScopeTemp{addr_num},
+          user_defined::GlobalPointer{GetStaticVarName_(*id_expr.decl_ref)});
+      ctx_->RecordPrevExprNum(addr_num);
+      return;
+    }
+    if (id_expr.type->Is<ArrType>()) {
+      const int addr_num = ctx_->NextLocalNum();
+      WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
+                  FuncScopeTemp{ctx_->GetNumOfDecl(*id_expr.decl_ref)});
+      ctx_->RecordPrevExprNum(addr_num);
+      return;
+    }
+    ctx_->RecordPrevExprNum(ctx_->GetNumOfDecl(*id_expr.decl_ref));
     return;
   }
 
@@ -1040,13 +1063,11 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
         user_defined::GlobalPointer{GetStaticVarName_(*id_expr.decl_ref)});
     ctx_->RecordPrevExprNum(reg_num);
   } else {
-    /// @brief Plays the role of a "pointer". Its value has to be loaded to
-    /// the register before use.
-    int id_num = ctx_->GetNumOfDecl(*id_expr.decl_ref);
+    int addr_num = ctx_->GetNumOfDecl(*id_expr.decl_ref);
     int reg_num = ctx_->NextLocalNum();
     WriteInstr_("{} ={} {} {}", FuncScopeTemp{reg_num},
                 GetRegType(*id_expr.type), GetLoadOp(*id_expr.type),
-                FuncScopeTemp{id_num});
+                FuncScopeTemp{addr_num});
     ctx_->RecordPrevExprNum(reg_num);
   }
 }
@@ -1065,21 +1086,38 @@ void QbeIrGenerator::Visit(const StrLiteralExprNode& str_expr) {
 }
 
 void QbeIrGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
-  const int res_addr_num = GenerateLValueAddress_(arr_sub_expr);
-  if (arr_sub_expr.type->Is<ArrType>()) {
+  arr_sub_expr.arr->Accept(*this);
+  const int base_addr_num = ctx_->TakePrevExprNum();
+  arr_sub_expr.index->Accept(*this);
+  const int index_num = ctx_->TakePrevExprNum();
+
+  // Arrays would have decayed to pointers.
+  const auto* ptr_type = arr_sub_expr.arr->type->As<PtrType>();
+  assert(ptr_type);
+
+  const int extended_num = ctx_->NextLocalNum();
+  WriteInstr_("{} =l extsw {}", FuncScopeTemp{extended_num},
+              FuncScopeTemp{index_num});
+
+  const int offset_num = ctx_->NextLocalNum();
+  WriteInstr_("{} =l mul {}, {}", FuncScopeTemp{offset_num},
+              FuncScopeTemp{extended_num}, ptr_type->base_type().size());
+
+  const int res_addr_num = ctx_->NextLocalNum();
+  WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
+              FuncScopeTemp{base_addr_num}, FuncScopeTemp{offset_num});
+
+  if (arr_sub_expr.IsLvalue() ||
+      arr_sub_expr.type->Is<ArrType, FuncType, RecordType>()) {
     ctx_->RecordPrevExprNum(res_addr_num);
     return;
   }
 
   // load value from res_addr
   const int res_num = ctx_->NextLocalNum();
-  if (arr_sub_expr.type->Is<PtrType, FuncType>()) {
-    WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
-                FuncScopeTemp{res_addr_num});
-  } else {
-    WriteInstr_("{} =w {} {}", FuncScopeTemp{res_num},
-                GetLoadOp(*arr_sub_expr.type), FuncScopeTemp{res_addr_num});
-  }
+  WriteInstr_("{} ={} {} {}", FuncScopeTemp{res_num},
+              GetRegType(*arr_sub_expr.type), GetLoadOp(*arr_sub_expr.type),
+              FuncScopeTemp{res_addr_num});
   ctx_->RecordPrevExprNum(res_num);
 }
 
@@ -1131,14 +1169,8 @@ void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
   // Evaluate the arguments.
   std::vector<int> arg_nums{};
   for (const auto& arg : call_expr.args) {
-    int arg_num = 0;
-    if (arg->type->Is<ArrType>()) {
-      arg_num = GenerateLValueAddress_(*arg);
-    } else {
-      arg->Accept(*this);
-      arg_num = ctx_->TakePrevExprNum();
-    }
-    arg_nums.push_back(arg_num);
+    arg->Accept(*this);
+    arg_nums.push_back(ctx_->TakePrevExprNum());
   }
 
   const bool is_void = call_expr.type->Is<VoidType>();
@@ -1172,22 +1204,27 @@ void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   // The postfix -- operator is analogous to the postfix ++ operator, except
   // that the value of the operand is decremented (that is, the value 1 of the
   // appropriate type is subtracted from it).
-  postfix_expr.operand->Accept(*this);
-  const int expr_num = ctx_->TakePrevExprNum();
+  const auto& operand = postfix_expr.operand;
+  operand->Accept(*this);
+  const int addr_num = ctx_->TakePrevExprNum();
+  const int expr_num = ctx_->NextLocalNum();
+  WriteInstr_("{} ={} {} {}", FuncScopeTemp{expr_num},
+              GetRegType(*operand->type), GetLoadOp(*operand->type),
+              FuncScopeTemp{addr_num});
   ctx_->RecordPrevExprNum(expr_num);
 
   int res_num = ctx_->NextLocalNum();
   const auto arith_op = postfix_expr.op == PostfixOperator::kIncr
                             ? BinaryOperator::kAdd
                             : BinaryOperator::kSub;
-  if (const auto* ptr_type = postfix_expr.operand->type->As<PtrType>()) {
+  if (const auto* ptr_type = operand->type->As<PtrType>()) {
     WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{res_num},
                 GetBinaryOperator(arith_op), FuncScopeTemp{expr_num},
                 ptr_type->base_type().size());
   } else {
     WriteInstr_("{} =w {} {}, 1", FuncScopeTemp{res_num},
                 GetBinaryOperator(arith_op), FuncScopeTemp{expr_num});
-    if (postfix_expr.operand->type->IsCharacter()) {
+    if (operand->type->IsCharacter()) {
       // QBE performs word arithmetic without preserving the 8-bit width of
       // char. Sign-extend the result to normalize its representation.
       const int trunc_num = ctx_->NextLocalNum();
@@ -1196,33 +1233,43 @@ void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
       res_num = trunc_num;
     }
   }
-  WriteInstr_("{} {}, {}", GetStoreOp(*postfix_expr.operand->type),
-              FuncScopeTemp{res_num},
-              FuncScopeTemp{GenerateLValueAddress_(*postfix_expr.operand)});
+  WriteInstr_("{} {}, {}", GetStoreOp(*operand->type), FuncScopeTemp{res_num},
+              FuncScopeTemp{addr_num});
 }
 
 void QbeIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
-  const int res_addr_num = GenerateLValueAddress_(mem_expr);
-  if (mem_expr.type->Is<ArrType>()) {
+  mem_expr.expr->Accept(*this);
+  const int base_addr_num = ctx_->TakePrevExprNum();
+
+  const RecordType* record_type = nullptr;
+  if (mem_expr.op == PostfixOperator::kArrow) {
+    const auto* ptr_type = mem_expr.expr->type->As<PtrType>();
+    assert(ptr_type);
+    record_type = ptr_type->base_type().As<RecordType>();
+  } else {
+    record_type = mem_expr.expr->type->As<RecordType>();
+  }
+
+  const int res_addr_num = ctx_->NextLocalNum();
+  WriteInstr_("{} =l add {}, {}", FuncScopeTemp{res_addr_num},
+              FuncScopeTemp{base_addr_num}, record_type->OffsetOf(mem_expr.id));
+
+  if (mem_expr.IsLvalue() ||
+      mem_expr.type->Is<ArrType, FuncType, RecordType>()) {
     ctx_->RecordPrevExprNum(res_addr_num);
     return;
   }
 
   const int res_num = ctx_->NextLocalNum();
-  if (mem_expr.type->Is<PtrType>()) {
-    WriteInstr_("{} =l loadl {}", FuncScopeTemp{res_num},
-                FuncScopeTemp{res_addr_num});
-  } else {
-    WriteInstr_("{} =w {} {}", FuncScopeTemp{res_num},
-                GetLoadOp(*mem_expr.type), FuncScopeTemp{res_addr_num});
-  }
+  WriteInstr_("{} ={} {} {}", FuncScopeTemp{res_num},
+              GetRegType(*mem_expr.type), GetLoadOp(*mem_expr.type),
+              FuncScopeTemp{res_addr_num});
   ctx_->RecordPrevExprNum(res_num);
 }
 
 void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
   if (const auto* operand =
-          std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand);
-      operand && unary_expr.op != UnaryOperator::kAddr) {
+          std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand)) {
     (*operand)->Accept(*this);
   }
 
@@ -1230,13 +1277,19 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
     case UnaryOperator::kIncr:
     case UnaryOperator::kDecr: {
       // Equivalent to i += 1 or i -= 1.
-      const int expr_num = ctx_->TakePrevExprNum();
+      // `operand` is an lvalue, so `Accept` produced its address once.
+      const int addr_num = ctx_->TakePrevExprNum();
+      const auto& operand =
+          *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
+      const int expr_num = ctx_->NextLocalNum();
+      WriteInstr_("{} ={} {} {}", FuncScopeTemp{expr_num},
+                  GetRegType(*operand.type), GetLoadOp(*operand.type),
+                  FuncScopeTemp{addr_num});
+
       int res_num = ctx_->NextLocalNum();
       const auto arith_op = unary_expr.op == UnaryOperator::kIncr
                                 ? BinaryOperator::kAdd
                                 : BinaryOperator::kSub;
-      const auto& operand =
-          *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
       if (const auto* ptr_type = operand.type->As<PtrType>()) {
         WriteInstr_("{} =l {} {}, {}", FuncScopeTemp{res_num},
                     GetBinaryOperator(arith_op), FuncScopeTemp{expr_num},
@@ -1251,9 +1304,9 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
           res_num = trunc_num;
         }
       }
+
       WriteInstr_("{} {}, {}", GetStoreOp(*operand.type),
-                  FuncScopeTemp{res_num},
-                  FuncScopeTemp{GenerateLValueAddress_(operand)});
+                  FuncScopeTemp{res_num}, FuncScopeTemp{addr_num});
       ctx_->RecordPrevExprNum(res_num);
     } break;
     case UnaryOperator::kPos:
@@ -1286,10 +1339,8 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       ctx_->RecordPrevExprNum(res_num);
     } break;
     case UnaryOperator::kAddr: {
-      const auto& operand =
-          std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
-      const int addr_num = GenerateLValueAddress_(*operand);
-      ctx_->RecordPrevExprNum(addr_num);
+      // `operand` is an lvalue (or function designator), so `Accept` already
+      // recorded its address.
     } break;
     case UnaryOperator::kDeref: {
       const auto& operand_type =
@@ -1299,9 +1350,13 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
         break;
       }
 
-      // Lhs can use res_num to map to the address, which reg_num currently
-      // holds.
       const int reg_num = ctx_->TakePrevExprNum();
+      if (unary_expr.IsLvalue() ||
+          unary_expr.type->Is<ArrType, FuncType, RecordType>()) {
+        ctx_->RecordPrevExprNum(reg_num);
+        break;
+      }
+
       const int res_num = ctx_->NextLocalNum();
       // The result might yet be another pointer if the operand is a pointer to
       // a pointer.
@@ -1551,7 +1606,8 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
 }
 
 void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
-  const int lhs_addr_num = GenerateLValueAddress_(*assign_expr.lhs);
+  assign_expr.lhs->Accept(*this);
+  const int lhs_addr_num = ctx_->TakePrevExprNum();
   if (assign_expr.type->Is<RecordType>()) {
     // C structs are trivially copyable through memcpy.
     Memcpy_(lhs_addr_num, *assign_expr.rhs);
@@ -1563,110 +1619,6 @@ void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
                 FuncScopeTemp{rhs_num}, FuncScopeTemp{lhs_addr_num});
     ctx_->RecordPrevExprNum(rhs_num);
   }
-}
-
-int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
-  if (const auto* id_expr = dynamic_cast<const IdExprNode*>(&expr)) {
-    if (id_expr->type->Is<FuncType>()) {
-      const int addr_num = ctx_->NextLocalNum();
-      WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
-                  user_defined::GlobalPointer{id_expr->id});
-      return addr_num;
-    }
-
-    if (id_expr->decl_ref->storage_duration == StorageDuration::kStatic) {
-      const int addr_num = ctx_->NextLocalNum();
-      WriteInstr_(
-          "{} =l copy {}", FuncScopeTemp{addr_num},
-          user_defined::GlobalPointer{GetStaticVarName_(*id_expr->decl_ref)});
-      return addr_num;
-    }
-
-    if (id_expr->type->Is<ArrType>()) {
-      const int addr_num = ctx_->NextLocalNum();
-      WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num},
-                  FuncScopeTemp{ctx_->GetNumOfDecl(*id_expr->decl_ref)});
-      return addr_num;
-    }
-
-    return ctx_->GetNumOfDecl(*id_expr->decl_ref);
-  }
-
-  if (const auto* str_expr = dynamic_cast<const StrLiteralExprNode*>(&expr)) {
-    const auto ptr = RegisterStrLiteral_(str_expr->val + '\0');
-    const int addr_num = ctx_->NextLocalNum();
-    WriteInstr_("{} =l copy {}", FuncScopeTemp{addr_num}, ptr);
-    return addr_num;
-  }
-
-  if (const auto* arr_sub_expr = dynamic_cast<const ArrSubExprNode*>(&expr)) {
-    int base_addr_num = 0;
-    const Type* element_type = nullptr;
-    if (const auto* arr_type = arr_sub_expr->arr->type->As<ArrType>()) {
-      base_addr_num = GenerateLValueAddress_(*arr_sub_expr->arr);
-      element_type = &arr_type->element_type();
-    } else if (const auto* ptr_type = arr_sub_expr->arr->type->As<PtrType>()) {
-      arr_sub_expr->arr->Accept(*this);
-      base_addr_num = ctx_->TakePrevExprNum();
-      element_type = &ptr_type->base_type();
-    } else {
-      assert(false);
-      return 0;
-    }
-
-    arr_sub_expr->index->Accept(*this);
-    const int index_num = ctx_->TakePrevExprNum();
-    const int extended_num = ctx_->NextLocalNum();
-    WriteInstr_("{} =l extsw {}", FuncScopeTemp{extended_num},
-                FuncScopeTemp{index_num});
-
-    const int offset_num = ctx_->NextLocalNum();
-    WriteInstr_("{} =l mul {}, {}", FuncScopeTemp{offset_num},
-                FuncScopeTemp{extended_num}, element_type->size());
-
-    const int addr_num = ctx_->NextLocalNum();
-    WriteInstr_("{} =l add {}, {}", FuncScopeTemp{addr_num},
-                FuncScopeTemp{base_addr_num}, FuncScopeTemp{offset_num});
-    return addr_num;
-  }
-
-  if (const auto* unary_expr = dynamic_cast<const UnaryExprNode*>(&expr);
-      unary_expr && unary_expr->op == UnaryOperator::kDeref) {
-    const auto& operand =
-        std::get<std::unique_ptr<ExprNode>>(unary_expr->operand);
-    operand->Accept(*this);
-    return ctx_->TakePrevExprNum();
-  }
-
-  if (const auto* mem_expr = dynamic_cast<const RecordMemExprNode*>(&expr)) {
-    int base_addr_num = 0;
-    const RecordType* record_type = nullptr;
-    if (mem_expr->op == PostfixOperator::kArrow) {
-      mem_expr->expr->Accept(*this);
-      base_addr_num = ctx_->TakePrevExprNum();
-      const auto* ptr_type = mem_expr->expr->type->As<PtrType>();
-      assert(ptr_type);
-      record_type = ptr_type->base_type().As<RecordType>();
-    } else {
-      base_addr_num = GenerateLValueAddress_(*mem_expr->expr);
-      record_type = mem_expr->expr->type->As<RecordType>();
-    }
-
-    const int addr_num = ctx_->NextLocalNum();
-    WriteInstr_("{} =l add {}, {}", FuncScopeTemp{addr_num},
-                FuncScopeTemp{base_addr_num},
-                record_type->OffsetOf(mem_expr->id));
-    return addr_num;
-  }
-
-  if (const auto* assign_expr =
-          dynamic_cast<const SimpleAssignmentExprNode*>(&expr)) {
-    assign_expr->Accept(*this);
-    return ctx_->TakePrevExprNum();
-  }
-
-  assert(false);
-  return 0;
 }
 
 void QbeIrGenerator::VWrite_(fmt::string_view format, fmt::format_args args) {

@@ -90,9 +90,6 @@ class LlvmIrGenerator : public NonModifyingVisitor {
   /// @brief Counter to disambiguate block-scope static variable names in IR.
   std::size_t static_var_counter_ = 0;
 
-  /// @brief Generates and returns the address of an lvalue expression.
-  llvm::Value* GenerateLValueAddress_(const ExprNode&);
-
   /// @brief Generates initializers recursively.
   /// @param addr If is `nullptr`, the initializer is for a global variable.
   /// Otherwise the initializer is for a local variable and stores are emitted
