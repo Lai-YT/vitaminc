@@ -18,7 +18,8 @@ TransUnit <invalid loc>
       CompoundStmt <10:28>
         DeclStmt <11:3>
           VarDecl <11:8> ip: int*
-            IdExpr <11:13> p: void*
+            CastExpr <11:13> int*
+              IdExpr <11:13> p: void*
         ReturnStmt <12:3>
           UnaryExpr <12:10> int *
             IdExpr <12:11> ip: int*
@@ -27,7 +28,8 @@ TransUnit <invalid loc>
       Param <15:25> p: int*
       CompoundStmt <15:28>
         ReturnStmt <16:3>
-          IdExpr <16:10> p: int*
+          CastExpr <16:10> void*
+            IdExpr <16:10> p: int*
   ExternDecl <19:1>
     DeclStmt <19:1>
       RecordDecl <19:8> struct Header definition
@@ -60,11 +62,13 @@ TransUnit <invalid loc>
             IntConstExpr <35:11> 42: int
         DeclStmt <36:3>
           VarDecl <36:9> vp: void*
-            UnaryExpr <36:14> int* &
-              IdExpr <36:15> x: int
+            CastExpr <36:14> void*
+              UnaryExpr <36:14> int* &
+                IdExpr <36:15> x: int
         DeclStmt <37:3>
           VarDecl <37:8> ip: int*
-            IdExpr <37:13> vp: void*
+            CastExpr <37:13> int*
+              IdExpr <37:13> vp: void*
         IfStmt <38:3>
           BinaryExpr <38:16> int &&
             BinaryExpr <38:10> int ==
@@ -86,8 +90,9 @@ TransUnit <invalid loc>
             StrLiteralExpr <42:17> "abc": char[4]
         DeclStmt <43:3>
           VarDecl <43:9> arr_vp: void*
-            CastExpr <43:18> char*
-              IdExpr <43:18> arr: char[4]
+            CastExpr <43:18> void*
+              CastExpr <43:18> char*
+                IdExpr <43:18> arr: char[4]
         DeclStmt <44:3>
           VarDecl <44:9> cast_arr: void*
             CastExpr <44:20> void*
@@ -116,8 +121,9 @@ TransUnit <invalid loc>
             IdExpr <50:9> null_vp: void*
         DeclStmt <52:3>
           VarDecl <52:10> fp: void (*)()
-            CastExpr <52:22> void*
-              IntConstExpr <52:29> 0: int
+            CastExpr <52:22> void (*)()
+              CastExpr <52:22> void*
+                IntConstExpr <52:29> 0: int
         ExprStmt <53:3>
           SimpleAssignmentExpr <53:6> void (*)()
             IdExpr <53:3> fp: void (*)()

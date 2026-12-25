@@ -189,9 +189,6 @@ std::optional<std::int64_t> TypeChecker::FoldCastConst_(
 
 void TypeChecker::ConvertIfNeeded_(const Type& target_type,
                                    std::unique_ptr<ExprNode>& expr) {
-  if (!expr->type->IsArithmetic() || !target_type.IsArithmetic()) {
-    return;
-  }
   if (expr->type->IsEqual(target_type)) {
     return;
   }
