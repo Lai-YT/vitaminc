@@ -1555,7 +1555,7 @@ void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
   if (assign_expr.type->Is<RecordType>()) {
     // C structs are trivially copyable through memcpy.
     Memcpy_(lhs_addr_num, *assign_expr.rhs);
-    // TODO: the expression has the record as its value
+    ctx_->RecordPrevExprNum(lhs_addr_num);
   } else {
     assign_expr.rhs->Accept(*this);
     const int rhs_num = ctx_->TakePrevExprNum();
@@ -1657,6 +1657,12 @@ int QbeIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
                 FuncScopeTemp{base_addr_num},
                 record_type->OffsetOf(mem_expr->id));
     return addr_num;
+  }
+
+  if (const auto* assign_expr =
+          dynamic_cast<const SimpleAssignmentExprNode*>(&expr)) {
+    assign_expr->Accept(*this);
+    return ctx_->TakePrevExprNum();
   }
 
   assert(false);

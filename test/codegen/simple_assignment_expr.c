@@ -7,5 +7,15 @@ int main() {
   i = (j = 1 + 2 + 3 + 4) + 5;
   printf("%d\n", i);
   printf("%d\n", j);
+
+  struct S {
+    int x;
+    int y;
+  };
+
+  struct S s1 = {0, 1};
+  struct S s2 = {0, 2};
+  printf("%d\n", (s1 = s2).y);
+
   return 0;
 }

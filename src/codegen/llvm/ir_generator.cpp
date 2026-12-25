@@ -1175,7 +1175,7 @@ void LlvmIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
     // TODO: alignment
     builder_.CreateMemCpy(lhs_addr, llvm::MaybeAlign{}, init_val,
                           llvm::MaybeAlign{}, assign_expr.type->size());
-    // TODO: the expression has the record as its value
+    val_recorder.Record(lhs_addr);
   } else {
     assign_expr.rhs->Accept(*this);
     auto* rhs = val_recorder.ValOfPrevExpr();
@@ -1257,6 +1257,12 @@ llvm::Value* LlvmIrGenerator::GenerateLValueAddress_(const ExprNode& expr) {
     auto index = record_type->As<RecordType>()->MemberIndex(mem_expr->id);
     return builder_.CreateStructGEP(
         builder_helper_.GetOrCreateLLVMType(*record_type), base_addr, index);
+  }
+
+  if (const auto* assign_expr =
+          dynamic_cast<const AssignmentExprNode*>(&expr)) {
+    assign_expr->Accept(*this);
+    return val_recorder.ValOfPrevExpr();
   }
 
   assert(false);
