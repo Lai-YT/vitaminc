@@ -1133,18 +1133,21 @@ std::unique_ptr<ExprNode> Parser::CastExpr_() {
   return UnaryExpr_();
 }
 
-// unary_expr = ("++" | "--" | "+" | "-" | "!" | "&" | "*" | "~") unary_expr
+// unary_expr = ("++" | "--") unary_expr
+//            | ("+" | "-" | "!" | "&" | "*" | "~") cast_expr
 //            | "sizeof" "(" type_name ")"
 //            | "sizeof" unary_expr
 //            | postfix_expr
 std::unique_ptr<ExprNode> Parser::UnaryExpr_() {
-  auto match_unary = [](std::string_view lex) -> std::optional<UnaryOperator> {
-    if (lex == "++") {
-      return UnaryOperator::kIncr;
-    }
-    if (lex == "--") {
-      return UnaryOperator::kDecr;
-    }
+  if (Check_("++") || Check_("--")) {
+    const Token op_tok = Consume_();
+    const UnaryOperator op =
+        op_tok.lex == "++" ? UnaryOperator::kIncr : UnaryOperator::kDecr;
+    return std::make_unique<UnaryExprNode>(op_tok.loc, op, UnaryExpr_());
+  }
+
+  auto match_unary_op =
+      [](std::string_view lex) -> std::optional<UnaryOperator> {
     if (lex == "+") {
       return UnaryOperator::kPos;
     }
@@ -1166,9 +1169,9 @@ std::unique_ptr<ExprNode> Parser::UnaryExpr_() {
     return std::nullopt;
   };
 
-  if (auto op = match_unary(Peek_().lex)) {
+  if (auto op = match_unary_op(Peek_().lex)) {
     const Token op_tok = Consume_();
-    return std::make_unique<UnaryExprNode>(op_tok.loc, *op, UnaryExpr_());
+    return std::make_unique<UnaryExprNode>(op_tok.loc, *op, CastExpr_());
   }
 
   if (Check_("sizeof")) {

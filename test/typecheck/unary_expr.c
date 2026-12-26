@@ -7,5 +7,8 @@ int main() {
   i = !i;
   i = ~i;
 
+  // Precedence
+  *(int*)&i = 2;
+
   return 0;
 }

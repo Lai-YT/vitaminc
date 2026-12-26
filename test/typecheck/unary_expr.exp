@@ -31,5 +31,12 @@ TransUnit <invalid loc>
             IdExpr <8:3> i: int
             UnaryExpr <8:7> int ~
               IdExpr <8:8> i: int
-        ReturnStmt <10:3>
-          IntConstExpr <10:10> 0: int
+        ExprStmt <11:3>
+          SimpleAssignmentExpr <11:13> int
+            UnaryExpr <11:3> int *
+              CastExpr <11:4> int*
+                UnaryExpr <11:10> int* &
+                  IdExpr <11:11> i: int
+            IntConstExpr <11:15> 2: int
+        ReturnStmt <13:3>
+          IntConstExpr <13:10> 0: int
