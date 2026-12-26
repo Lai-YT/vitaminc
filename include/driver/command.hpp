@@ -2,12 +2,12 @@
 #define VITAMINC_INCLUDE_DRIVER_COMMAND_HPP_
 
 #include <filesystem>
-#include <memory>
 #include <string>
 #include <vector>
 
 #include "driver/filesystem.hpp"
 #include "driver/option.hpp"
+#include "support/unique_ptr.hpp"
 
 /// @brief Represents an executable operation in the compilation process.
 class Command {
@@ -35,7 +35,7 @@ class Command {
 class CompilePipeline {
  public:
   /// @brief Adds a command to the pipeline.
-  void Add(std::unique_ptr<Command> command);
+  void Add(NonNullUniquePtr<Command> command);
 
   /// @brief Creates and owns a temporary file.
   /// @return The path of the created temporary file.
@@ -46,7 +46,7 @@ class CompilePipeline {
   int Execute();
 
  private:
-  std::vector<std::unique_ptr<Command>> commands_;
+  std::vector<NonNullUniquePtr<Command>> commands_;
   std::vector<TempFile> temp_files_;
 };
 

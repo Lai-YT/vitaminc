@@ -1,11 +1,11 @@
 #include "support/scope.hpp"
 
-#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "support/symbol.hpp"
+#include "support/unique_ptr.hpp"
 
 void ScopeStack::PushScope(ScopeKind kind) {
   if (should_merge_with_next_scope_) {
@@ -15,8 +15,8 @@ void ScopeStack::PushScope(ScopeKind kind) {
     should_merge_with_next_scope_ = false;
     return;
   }
-  scopes_.emplace_back(kind, std::make_unique<SymbolTable>(),
-                       std::make_unique<TypeTable>());
+  scopes_.emplace_back(kind, MakeNonNullUniquePtr<SymbolTable>(),
+                       MakeNonNullUniquePtr<TypeTable>());
 }
 
 void ScopeStack::PopScope() {
@@ -36,9 +36,9 @@ void ScopeStack::MergeWithNextScope() {
 }
 
 template <typename Entry>
-std::shared_ptr<Entry> ScopeStack::AddEntry_(
-    std::unique_ptr<Entry> entry, ScopeKind kind,
-    std::unique_ptr<TableTemplate<Entry>> Scope::*table) {
+Entry* ScopeStack::AddEntry_(
+    NonNullUniquePtr<Entry> entry, ScopeKind kind,
+    NonNullUniquePtr<TableTemplate<Entry>> Scope::*table) {
   ThrowIfNotInScope_();
   for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
     if (it->kind == kind) {
@@ -49,9 +49,9 @@ std::shared_ptr<Entry> ScopeStack::AddEntry_(
 }
 
 template <typename Entry>
-std::shared_ptr<Entry> ScopeStack::LookUpEntry_(
+Entry* ScopeStack::LookUpEntry_(
     const std::string& id,
-    std::unique_ptr<TableTemplate<Entry>> Scope::*table) const {
+    NonNullUniquePtr<TableTemplate<Entry>> Scope::*table) const {
   ThrowIfNotInScope_();
   // Iterates backward since we're using the container as a stack.
   for (auto it = scopes_.crbegin(); it != scopes_.crend(); ++it) {
@@ -63,37 +63,35 @@ std::shared_ptr<Entry> ScopeStack::LookUpEntry_(
 }
 
 template <typename Entry>
-std::shared_ptr<Entry> ScopeStack::ProbeEntry_(
+Entry* ScopeStack::ProbeEntry_(
     const std::string& id,
-    std::unique_ptr<TableTemplate<Entry>> Scope::*table) const {
+    NonNullUniquePtr<TableTemplate<Entry>> Scope::*table) const {
   ThrowIfNotInScope_();
   return (scopes_.back().*table)->Probe(id);
 }
 
-std::shared_ptr<SymbolEntry> ScopeStack::AddSymbol(
-    std::unique_ptr<SymbolEntry> entry, ScopeKind kind) {
+SymbolEntry* ScopeStack::AddSymbol(NonNullUniquePtr<SymbolEntry> entry,
+                                   ScopeKind kind) {
   return AddEntry_<SymbolEntry>(std::move(entry), kind, &Scope::symbol_table);
 }
 
-std::shared_ptr<SymbolEntry> ScopeStack::LookUpSymbol(
-    const std::string& id) const {
+SymbolEntry* ScopeStack::LookUpSymbol(const std::string& id) const {
   return LookUpEntry_<SymbolEntry>(id, &Scope::symbol_table);
 }
 
-std::shared_ptr<SymbolEntry> ScopeStack::ProbeSymbol(
-    const std::string& id) const {
+SymbolEntry* ScopeStack::ProbeSymbol(const std::string& id) const {
   return ProbeEntry_<SymbolEntry>(id, &Scope::symbol_table);
 }
 
-std::shared_ptr<TypeEntry> ScopeStack::AddType(std::unique_ptr<TypeEntry> entry,
-                                               ScopeKind kind) {
+TypeEntry* ScopeStack::AddType(NonNullUniquePtr<TypeEntry> entry,
+                               ScopeKind kind) {
   return AddEntry_<TypeEntry>(std::move(entry), kind, &Scope::type_table);
 }
 
-std::shared_ptr<TypeEntry> ScopeStack::LookUpType(const std::string& id) const {
+TypeEntry* ScopeStack::LookUpType(const std::string& id) const {
   return LookUpEntry_<TypeEntry>(id, &Scope::type_table);
 }
 
-std::shared_ptr<TypeEntry> ScopeStack::ProbeType(const std::string& id) const {
+TypeEntry* ScopeStack::ProbeType(const std::string& id) const {
   return ProbeEntry_<TypeEntry>(id, &Scope::type_table);
 }

@@ -21,45 +21,46 @@
 #include "frontend/location.hpp"
 #include "support/operator.hpp"
 #include "support/type.hpp"
+#include "support/unique_ptr.hpp"
 
 namespace {
 
 /// @brief Resolves `unknown_type` with `resolved_type`, forming a new type with
 /// `resolved_type` as the inner type and `unknown_type` as the outer type,
 /// wrapping `resolved_type`.
-std::unique_ptr<Type> ResolveType(std::unique_ptr<Type> resolved_type,
-                                  std::unique_ptr<Type> unknown_type) {
+NonNullUniquePtr<Type> ResolveType(NonNullUniquePtr<Type> resolved_type,
+                                   NonNullUniquePtr<Type> unknown_type) {
   if (unknown_type->Is<UnknownType>()) {
     return resolved_type;
   }
   if (const auto* ptr_type = unknown_type->As<PtrType>()) {
     resolved_type =
         ResolveType(std::move(resolved_type), ptr_type->base_type().Clone());
-    return std::make_unique<PtrType>(std::move(resolved_type));
+    return MakeNonNullUniquePtr<PtrType>(std::move(resolved_type));
   }
   if (const auto* arr_type = unknown_type->As<ArrType>()) {
     resolved_type =
         ResolveType(std::move(resolved_type), arr_type->element_type().Clone());
-    return std::make_unique<ArrType>(std::move(resolved_type), arr_type->len());
+    return MakeNonNullUniquePtr<ArrType>(std::move(resolved_type),
+                                         arr_type->len());
   }
   if (const auto* func_type = unknown_type->As<FuncType>()) {
     resolved_type =
         ResolveType(std::move(resolved_type), func_type->return_type().Clone());
-    auto param_types = std::vector<std::unique_ptr<Type>>{};
+    auto param_types = std::vector<NonNullUniquePtr<Type>>{};
     for (const auto& param : func_type->param_types()) {
       param_types.push_back(param->Clone());
     }
-    return std::make_unique<FuncType>(std::move(resolved_type),
-                                      std::move(param_types),
-                                      func_type->IsVariadic());
+    return MakeNonNullUniquePtr<FuncType>(std::move(resolved_type),
+                                          std::move(param_types),
+                                          func_type->IsVariadic());
   }
   assert(false);
-  return nullptr;
 }
 
-std::vector<std::unique_ptr<Type>> CloneParamTypes(
-    const std::vector<std::unique_ptr<ParamNode>>& params) {
-  auto param_types = std::vector<std::unique_ptr<Type>>{};
+std::vector<NonNullUniquePtr<Type>> CloneParamTypes(
+    const std::vector<NonNullUniquePtr<ParamNode>>& params) {
+  auto param_types = std::vector<NonNullUniquePtr<Type>>{};
   param_types.reserve(params.size());
   for (const auto& param : params) {
     param_types.push_back(param->type->Clone());
@@ -83,7 +84,7 @@ bool IsAbstractDeclaratorStart(const Token& tok) {
 
 }  // namespace
 
-std::unique_ptr<TransUnitNode> Parser::Parse() {
+NonNullUniquePtr<TransUnitNode> Parser::Parse() {
   return TranslationUnit_();
 }
 
@@ -140,13 +141,13 @@ Token Parser::ExpectNum_() {
 }
 
 // trans_unit = external_decl*
-std::unique_ptr<TransUnitNode> Parser::TranslationUnit_() {
-  auto extern_decls = std::vector<std::unique_ptr<ExternDeclNode>>{};
+NonNullUniquePtr<TransUnitNode> Parser::TranslationUnit_() {
+  auto extern_decls = std::vector<NonNullUniquePtr<ExternDeclNode>>{};
   while (Peek_().kind != TokenKind::kEOF) {
     extern_decls.push_back(ExternalDecl_());
   }
-  return std::make_unique<TransUnitNode>(Location::Invalid(),
-                                         std::move(extern_decls));
+  return MakeNonNullUniquePtr<TransUnitNode>(Location::Invalid(),
+                                             std::move(extern_decls));
 }
 
 // external_decl =
@@ -154,12 +155,12 @@ std::unique_ptr<TransUnitNode> Parser::TranslationUnit_() {
 //    (";" |
 //     declarator ("{" compound_stmt |
 //                 init_declarator_initializer ("," init_declarator)* ";"))
-std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
+NonNullUniquePtr<ExternDeclNode> Parser::ExternalDecl_() {
   const auto start_loc = Peek_().loc;
   auto decl_spec = DeclarationSpecifiers_();
 
   if (Match_(";")) {
-    return std::make_unique<ExternDeclNode>(
+    return MakeNonNullUniquePtr<ExternDeclNode>(
         start_loc, BuildDeclStmt_(start_loc, std::move(decl_spec), {}));
   }
 
@@ -174,9 +175,9 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
     }
     auto body = CompoundStmt_(lbrace_loc);
     auto base_type = std::visit(
-        [](auto& spec) -> std::unique_ptr<Type> {
+        [](auto& spec) -> NonNullUniquePtr<Type> {
           if constexpr (std::is_same_v<std::decay_t<decltype(spec)>,
-                                       std::unique_ptr<Type>>) {
+                                       NonNullUniquePtr<Type>>) {
             return std::move(spec);
           } else {
             assert(false);
@@ -187,19 +188,19 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
     assert(func_type);
     auto resolved_return_type =
         ResolveType(std::move(base_type), func_type->return_type().Clone());
-    auto param_types = std::vector<std::unique_ptr<Type>>{};
+    auto param_types = std::vector<NonNullUniquePtr<Type>>{};
     for (const auto& param : func_type->param_types()) {
       param_types.push_back(param->Clone());
     }
-    auto resolved_type = std::make_unique<FuncType>(
+    auto resolved_type = MakeNonNullUniquePtr<FuncType>(
         std::move(resolved_return_type), std::move(param_types),
         func_type->IsVariadic());
-    auto func_def = std::make_unique<FuncDeclNode>(
+    auto func_def = MakeNonNullUniquePtr<FuncDeclNode>(
         func_decl->loc, std::move(func_decl->id),
         std::move(func_decl->parameters), std::move(resolved_type),
         std::move(body));
     func_def->storage_class = decl_spec.storage_class;
-    return std::make_unique<ExternDeclNode>(start_loc, std::move(func_def));
+    return MakeNonNullUniquePtr<ExternDeclNode>(start_loc, std::move(func_def));
   }
   // Is a declaration.
   auto init_decl_list = std::vector<InitDeclarator>{};
@@ -209,13 +210,13 @@ std::unique_ptr<ExternDeclNode> Parser::ExternalDecl_() {
   }
   Expect_(";");
 
-  return std::make_unique<ExternDeclNode>(
+  return MakeNonNullUniquePtr<ExternDeclNode>(
       start_loc, BuildDeclStmt_(start_loc, std::move(decl_spec),
                                 std::move(init_decl_list)));
 }
 
 // decl = declaration_specifiers init_declarator_list_opt ";"
-std::unique_ptr<DeclStmtNode> Parser::Declaration_() {
+NonNullUniquePtr<DeclStmtNode> Parser::Declaration_() {
   const auto start_loc = Peek_().loc;
   auto decl_specifiers = DeclarationSpecifiers_();
   auto init_decl_list = std::vector<InitDeclarator>{};
@@ -229,13 +230,13 @@ std::unique_ptr<DeclStmtNode> Parser::Declaration_() {
                         std::move(init_decl_list));
 }
 
-std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
+NonNullUniquePtr<DeclStmtNode> Parser::BuildDeclStmt_(
     Location loc, DeclSpec decl_specifiers,
     std::vector<InitDeclarator> init_decl_list) {
   // A single declaration may declare multiple identifiers.
-  auto decl_list = std::vector<std::unique_ptr<DeclNode>>{};
+  auto decl_list = std::vector<NonNullUniquePtr<DeclNode>>{};
   if (auto* type =
-          std::get_if<std::unique_ptr<Type>>(&decl_specifiers.type_spec)) {
+          std::get_if<NonNullUniquePtr<Type>>(&decl_specifiers.type_spec)) {
     if (init_decl_list.empty()) {
       // A stand-alone type that doesn't declare any identifier, e.g., `int;`.
       // 6.7 A declaration shall declare at least a declarator (other than the
@@ -245,17 +246,16 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
     }
     for (auto& init_declarator : init_decl_list) {
       auto& init_decl = init_declarator.decl;
-      if (init_decl) {
-        init_decl->type =
-            ResolveType((*type)->Clone(), std::move(init_decl->type));
-      }
+      init_decl->type =
+          ResolveType((*type)->Clone(), std::move(init_decl->type));
       init_decl->storage_class = decl_specifiers.storage_class;
       ApplyInitializer_(init_declarator);
       decl_list.push_back(std::move(init_decl));
     }
   } else {
     // A struct, union, or enum specifier was parsed.
-    auto& decl = std::get<std::unique_ptr<DeclNode>>(decl_specifiers.type_spec);
+    auto& decl =
+        std::get<NonNullUniquePtr<DeclNode>>(decl_specifiers.type_spec);
     const bool is_enum = !!dynamic_cast<const EnumDeclNode*>(decl.get());
 
     // 6.7 A declaration shall declare at least a declarator (other than the
@@ -267,10 +267,8 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
 
     for (auto& init_declarator : init_decl_list) {
       auto& init_decl = init_declarator.decl;
-      if (init_decl) {
-        init_decl->type =
-            ResolveType(decl->type->Clone(), std::move(init_decl->type));
-      }
+      init_decl->type =
+          ResolveType(decl->type->Clone(), std::move(init_decl->type));
       init_decl->storage_class = decl_specifiers.storage_class;
       ApplyInitializer_(init_declarator);
       decl_list.push_back(std::move(init_decl));
@@ -287,7 +285,7 @@ std::unique_ptr<DeclStmtNode> Parser::BuildDeclStmt_(
       decl_list.insert(decl_list.begin(), std::move(decl));
     }
   }
-  return std::make_unique<DeclStmtNode>(loc, std::move(decl_list));
+  return MakeNonNullUniquePtr<DeclStmtNode>(loc, std::move(decl_list));
 }
 
 // declaration_specifiers = (extern | static | auto | register) type_specifier
@@ -316,28 +314,28 @@ Parser::DeclSpec Parser::DeclarationSpecifiers_() {
 //                  struct_or_union_specifier | enum_specifier
 Parser::TypeSpec Parser::TypeSpecifier_() {
   if (Match_("void")) {
-    return std::make_unique<VoidType>();
+    return MakeNonNullUniquePtr<VoidType>();
   }
   if (Match_("char")) {
     if (Match_("unsigned")) {
-      return std::make_unique<UCharType>();
+      return MakeNonNullUniquePtr<UCharType>();
     }
     Match_("signed");
-    return std::make_unique<CharType>();
+    return MakeNonNullUniquePtr<CharType>();
   }
   if (Match_("int")) {
     if (Match_("unsigned")) {
-      return std::make_unique<UInt32Type>();
+      return MakeNonNullUniquePtr<UInt32Type>();
     }
     Match_("signed");
-    return std::make_unique<Int32Type>();
+    return MakeNonNullUniquePtr<Int32Type>();
   }
   if (Match_("unsigned")) {
     if (Match_("char")) {
-      return std::make_unique<UCharType>();
+      return MakeNonNullUniquePtr<UCharType>();
     }
     Match_("int");
-    return std::make_unique<UInt32Type>();
+    return MakeNonNullUniquePtr<UInt32Type>();
   }
   if (Check_("struct") || Check_("union")) {
     return StructOrUnionSpecifier_();
@@ -351,7 +349,7 @@ Parser::TypeSpec Parser::TypeSpecifier_() {
 // struct_or_union_specifier =
 //    ("struct" | "union")
 //    (id ("{" struct_declaration_list)? | "{" struct_declaration_list)
-std::unique_ptr<RecordDeclNode> Parser::StructOrUnionSpecifier_() {
+NonNullUniquePtr<RecordDeclNode> Parser::StructOrUnionSpecifier_() {
   const Token kw = Consume_();
   const bool is_struct = (kw.lex == "struct");
 
@@ -364,31 +362,31 @@ std::unique_ptr<RecordDeclNode> Parser::StructOrUnionSpecifier_() {
     type_id = id_tok.lex;
   }
 
-  auto field_list = std::vector<std::unique_ptr<FieldNode>>{};
-  auto fields = std::vector<std::unique_ptr<Field>>{};
+  auto field_list = std::vector<NonNullUniquePtr<FieldNode>>{};
+  auto fields = std::vector<NonNullUniquePtr<Field>>{};
   const bool is_definition = Match_("{");
   if (is_definition) {
     field_list = StructDeclarationList_();
     for (const auto& field : field_list) {
       fields.push_back(
-          std::make_unique<Field>(field->id, field->type->Clone()));
+          MakeNonNullUniquePtr<Field>(field->id, field->type->Clone()));
     }
   } else if (type_id.empty()) {
     ErrorToken_(Peek_(), "expected identifier or '{'");
   }
 
-  std::unique_ptr<Type> type =
-      is_struct ? std::unique_ptr<Type>{std::make_unique<StructType>(
+  NonNullUniquePtr<Type> type =
+      is_struct ? NonNullUniquePtr<Type>{MakeNonNullUniquePtr<StructType>(
                       type_id, std::move(fields))}
-                : std::unique_ptr<Type>{
-                      std::make_unique<UnionType>(type_id, std::move(fields))};
-  return std::make_unique<RecordDeclNode>(
+                : NonNullUniquePtr<Type>{MakeNonNullUniquePtr<UnionType>(
+                      type_id, std::move(fields))};
+  return MakeNonNullUniquePtr<RecordDeclNode>(
       loc, std::move(type_id), std::move(type), std::move(field_list));
 }
 
 // struct_declaration_list = struct_declaration+ "}"
-std::vector<std::unique_ptr<FieldNode>> Parser::StructDeclarationList_() {
-  auto fields = std::vector<std::unique_ptr<FieldNode>>{};
+std::vector<NonNullUniquePtr<FieldNode>> Parser::StructDeclarationList_() {
+  auto fields = std::vector<NonNullUniquePtr<FieldNode>>{};
   do {
     auto decl_fields = StructDeclaration_();
     for (auto& field : decl_fields) {
@@ -400,27 +398,27 @@ std::vector<std::unique_ptr<FieldNode>> Parser::StructDeclarationList_() {
 }
 
 // struct_declaration = specifier_qualifier_list struct_declarator_list ";"
-std::vector<std::unique_ptr<FieldNode>> Parser::StructDeclaration_() {
+std::vector<NonNullUniquePtr<FieldNode>> Parser::StructDeclaration_() {
   auto type = SpecifierQualifierList_();
-  auto fields = std::vector<std::unique_ptr<FieldNode>>{};
+  auto fields = std::vector<NonNullUniquePtr<FieldNode>>{};
   do {
     auto decl = Declarator_();
     auto resolved_type = ResolveType(type->Clone(), std::move(decl->type));
-    fields.push_back(std::make_unique<FieldNode>(decl->loc, std::move(decl->id),
-                                                 std::move(resolved_type)));
+    fields.push_back(MakeNonNullUniquePtr<FieldNode>(
+        decl->loc, std::move(decl->id), std::move(resolved_type)));
   } while (Match_(","));
   Expect_(";");
   return fields;
 }
 
 // specifier_qualifier_list = type_specifier
-std::unique_ptr<Type> Parser::SpecifierQualifierList_() {
+NonNullUniquePtr<Type> Parser::SpecifierQualifierList_() {
   auto spec = TypeSpecifier_();
 
   return std::visit(
-      [](auto& spec) -> std::unique_ptr<Type> {
+      [](auto& spec) -> NonNullUniquePtr<Type> {
         if constexpr (std::is_same_v<std::decay_t<decltype(spec)>,
-                                     std::unique_ptr<Type>>) {
+                                     NonNullUniquePtr<Type>>) {
           return std::move(spec);
         } else {
           return std::move(spec->type);
@@ -443,21 +441,21 @@ Parser::TypeSpec Parser::EnumSpecifier_() {
   }
 
   if (Match_("{")) {
-    auto type = std::make_unique<EnumType>(type_id);
+    auto type = MakeNonNullUniquePtr<EnumType>(type_id);
     auto enum_list = EnumeratorList_();
-    return std::make_unique<EnumDeclNode>(
+    return MakeNonNullUniquePtr<EnumDeclNode>(
         loc, std::move(type_id), std::move(type), std::move(enum_list));
   }
 
   if (type_id.empty()) {
     ErrorToken_(Peek_(), "expected identifier or '{'");
   }
-  return std::make_unique<EnumType>(std::move(type_id));
+  return MakeNonNullUniquePtr<EnumType>(std::move(type_id));
 }
 
 // enumerator_list = enumerator ("," enumerator)* ","? "}"
-std::vector<std::unique_ptr<EnumConstDeclNode>> Parser::EnumeratorList_() {
-  auto enum_list = std::vector<std::unique_ptr<EnumConstDeclNode>>{};
+std::vector<NonNullUniquePtr<EnumConstDeclNode>> Parser::EnumeratorList_() {
+  auto enum_list = std::vector<NonNullUniquePtr<EnumConstDeclNode>>{};
   while (true) {
     enum_list.push_back(Enumerator_());
     if (!Match_(",") || Check_("}")) {
@@ -469,9 +467,9 @@ std::vector<std::unique_ptr<EnumConstDeclNode>> Parser::EnumeratorList_() {
 }
 
 // enumerator = id ("=" const_expr)?
-std::unique_ptr<EnumConstDeclNode> Parser::Enumerator_() {
+NonNullUniquePtr<EnumConstDeclNode> Parser::Enumerator_() {
   const Token id = ExpectId_();
-  auto enum_const = std::make_unique<EnumConstDeclNode>(id.loc, id.lex);
+  auto enum_const = MakeNonNullUniquePtr<EnumConstDeclNode>(id.loc, id.lex);
   if (Match_("=")) {
     enum_const->val_expr = ConstExpr_();
   }
@@ -485,7 +483,7 @@ Parser::InitDeclarator Parser::InitDeclarator_() {
 }
 
 // init_declarator_initializer = ("=" initializer)?
-std::unique_ptr<ExprNode> Parser::InitDeclaratorInitializer_() {
+NullableUniquePtr<ExprNode> Parser::InitDeclaratorInitializer_() {
   if (!Match_("=")) {
     return nullptr;
   }
@@ -516,12 +514,12 @@ void Parser::ApplyInitializer_(InitDeclarator& init_declarator) {
    type;
    (2) if it's a pointer, it doesn't contain the base type;
    (3) if it's an array, it doesn't contain the element type; etc. */
-std::unique_ptr<DeclNode> Parser::Declarator_() {
+NonNullUniquePtr<DeclNode> Parser::Declarator_() {
   const int ptr_count = PointerOpt_();
   auto decl = DirectDeclarator_();
   for (int i = 0; i < ptr_count; ++i) {
     auto unknown_ptr_type =
-        std::make_unique<PtrType>(std::make_unique<UnknownType>());
+        MakeNonNullUniquePtr<PtrType>(MakeNonNullUniquePtr<UnknownType>());
     decl->type =
         ResolveType(std::move(unknown_ptr_type), std::move(decl->type));
   }
@@ -533,16 +531,20 @@ std::unique_ptr<DeclNode> Parser::Declarator_() {
 /* TODO: identifier list */
 /* The identifier may be a type name. */
 /* TODO: direct declarator ( identifier list ) */
-std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
-  std::unique_ptr<DeclNode> decl;
-  if (Match_("(")) {
-    decl = Declarator_();
-    Expect_(")");
-  } else {
+NonNullUniquePtr<DeclNode> Parser::DirectDeclarator_() {
+  auto id_or_declarator = [&]() -> NonNullUniquePtr<DeclNode> {
+    if (Match_("(")) {
+      auto decl = Declarator_();
+      Expect_(")");
+      return decl;
+    }
     const Token id = ExpectId_();
-    decl = std::make_unique<VarDeclNode>(id.loc, id.lex,
-                                         std::make_unique<UnknownType>());
-  }
+    auto decl = MakeNonNullUniquePtr<VarDeclNode>(
+        id.loc, id.lex, MakeNonNullUniquePtr<UnknownType>());
+    return decl;
+  };
+
+  auto decl = id_or_declarator();
 
   while (Check_("[") || Check_("(")) {
     if (Match_("[")) {
@@ -552,24 +554,24 @@ std::unique_ptr<DeclNode> Parser::DirectDeclarator_() {
         Expect_("]");
         len = static_cast<std::size_t>(num.num);
       }
-      auto arr_type =
-          std::make_unique<ArrType>(std::make_unique<UnknownType>(), len);
+      auto arr_type = MakeNonNullUniquePtr<ArrType>(
+          MakeNonNullUniquePtr<UnknownType>(), len);
       auto type = ResolveType(std::move(arr_type), std::move(decl->type));
       decl->type = std::move(type);
     } else if (Match_("(")) {
       auto param_list = ParameterTypeListOpt_();
-      auto func_type = std::make_unique<FuncType>(
-          std::make_unique<UnknownType>(), CloneParamTypes(param_list.params),
-          param_list.is_variadic);
+      auto func_type = MakeNonNullUniquePtr<FuncType>(
+          MakeNonNullUniquePtr<UnknownType>(),
+          CloneParamTypes(param_list.params), param_list.is_variadic);
 
       auto type = ResolveType(std::move(func_type), std::move(decl->type));
 
       // A function declaration must have a function type at its outermost
       // level.
       if (type->Is<FuncType>()) {
-        decl = std::make_unique<FuncDeclNode>(decl->loc, std::move(decl->id),
-                                              std::move(param_list.params),
-                                              std::move(type), nullptr);
+        decl = MakeNonNullUniquePtr<FuncDeclNode>(
+            decl->loc, std::move(decl->id), std::move(param_list.params),
+            std::move(type), nullptr);
       } else {
         decl->type = std::move(type);
       }
@@ -620,13 +622,13 @@ Parser::ParameterList Parser::ParameterTypeList_() {
 
 // parameter_declaration =
 //    declaration_specifiers (declarator | abstract_declarator_opt)
-std::unique_ptr<ParamNode> Parser::ParameterDeclaration_() {
+NonNullUniquePtr<ParamNode> Parser::ParameterDeclaration_() {
   const auto spec_loc = Peek_().loc;
   auto decl_spec = DeclarationSpecifiers_();
   auto base_type = std::visit(
-      [](auto& spec) -> std::unique_ptr<Type> {
+      [](auto& spec) -> NonNullUniquePtr<Type> {
         if constexpr (std::is_same_v<std::decay_t<decltype(spec)>,
-                                     std::unique_ptr<Type>>) {
+                                     NonNullUniquePtr<Type>>) {
           return std::move(spec);
         } else {
           return std::move(spec->type);
@@ -638,7 +640,7 @@ std::unique_ptr<ParamNode> Parser::ParameterDeclaration_() {
   // declarator (or none).
   if (Check_(",") || Check_(")")) {
     auto param =
-        std::make_unique<ParamNode>(spec_loc, "", std::move(base_type));
+        MakeNonNullUniquePtr<ParamNode>(spec_loc, "", std::move(base_type));
     param->storage_class = decl_spec.storage_class;
     return param;
   }
@@ -669,49 +671,50 @@ std::unique_ptr<ParamNode> Parser::ParameterDeclaration_() {
     auto decl = Declarator_();
     auto resolved_type =
         ResolveType(std::move(base_type), std::move(decl->type));
-    auto param = std::make_unique<ParamNode>(decl->loc, std::move(decl->id),
-                                             std::move(resolved_type));
+    auto param = MakeNonNullUniquePtr<ParamNode>(decl->loc, std::move(decl->id),
+                                                 std::move(resolved_type));
     param->storage_class = decl_spec.storage_class;
     return param;
   }
 
   auto abs_type = AbstractDeclaratorOpt_();
-  auto param = std::make_unique<ParamNode>(
+  auto param = MakeNonNullUniquePtr<ParamNode>(
       spec_loc, "", ResolveType(std::move(base_type), std::move(abs_type)));
   param->storage_class = decl_spec.storage_class;
   return param;
 }
 
 // type_name = specifier_qualifier_list abstract_declarator_opt
-std::unique_ptr<Type> Parser::TypeName_() {
+NonNullUniquePtr<Type> Parser::TypeName_() {
   auto spec_type = SpecifierQualifierList_();
   auto abs_type = AbstractDeclaratorOpt_();
   return ResolveType(std::move(spec_type), std::move(abs_type));
 }
 
 // abstract_declarator_opt = abstract_declarator?
-std::unique_ptr<Type> Parser::AbstractDeclaratorOpt_() {
+NonNullUniquePtr<Type> Parser::AbstractDeclaratorOpt_() {
   if (IsAbstractDeclaratorStart(Peek_())) {
     return AbstractDeclarator_();
   }
-  return std::make_unique<UnknownType>();
+  return MakeNonNullUniquePtr<UnknownType>();
 }
 
 // abstract_declarator = "*"* direct_abstract_declarator | "*"+
-std::unique_ptr<Type> Parser::AbstractDeclarator_() {
+NonNullUniquePtr<Type> Parser::AbstractDeclarator_() {
   const int ptr_count = PointerOpt_();
-  auto type = (Check_("(") || Check_("[")) ? DirectAbstractDeclarator_()
-                                           : std::make_unique<UnknownType>();
+  auto type = (Check_("(") || Check_("["))
+                  ? DirectAbstractDeclarator_()
+                  : MakeNonNullUniquePtr<UnknownType>();
   for (int i = 0; i < ptr_count; ++i) {
-    type = std::make_unique<PtrType>(std::move(type));
+    type = MakeNonNullUniquePtr<PtrType>(std::move(type));
   }
   return type;
 }
 
 // direct_abstract_declarator = ("(" abstract_declarator ")")? ("[" num? "]" |
 //    "(" parameter_type_list_opt)*
-std::unique_ptr<Type> Parser::DirectAbstractDeclarator_() {
-  std::unique_ptr<Type> type = std::make_unique<UnknownType>();
+NonNullUniquePtr<Type> Parser::DirectAbstractDeclarator_() {
+  NonNullUniquePtr<Type> type = MakeNonNullUniquePtr<UnknownType>();
 
   if (Check_("(") && IsAbstractDeclaratorStart(Peek_(1))) {
     Consume_();  // "("
@@ -727,14 +730,14 @@ std::unique_ptr<Type> Parser::DirectAbstractDeclarator_() {
         Expect_("]");
         len = static_cast<std::size_t>(num.num);
       }
-      auto arr_type =
-          std::make_unique<ArrType>(std::make_unique<UnknownType>(), len);
+      auto arr_type = MakeNonNullUniquePtr<ArrType>(
+          MakeNonNullUniquePtr<UnknownType>(), len);
       type = ResolveType(std::move(arr_type), std::move(type));
     } else if (Match_("(")) {
       auto param_list = ParameterTypeListOpt_();
-      auto func_type = std::make_unique<FuncType>(
-          std::make_unique<UnknownType>(), CloneParamTypes(param_list.params),
-          param_list.is_variadic);
+      auto func_type = MakeNonNullUniquePtr<FuncType>(
+          MakeNonNullUniquePtr<UnknownType>(),
+          CloneParamTypes(param_list.params), param_list.is_variadic);
       type = ResolveType(std::move(func_type), std::move(type));
     }
   }
@@ -743,7 +746,7 @@ std::unique_ptr<Type> Parser::DirectAbstractDeclarator_() {
 
 // initializer = "{" initializer_list
 //             | assign_expr
-std::unique_ptr<ExprNode> Parser::Initializer_() {
+NonNullUniquePtr<ExprNode> Parser::Initializer_() {
   if (Check_("{")) {
     auto lbrace = Consume_();
     auto list = InitializerList_(lbrace.loc);
@@ -753,27 +756,27 @@ std::unique_ptr<ExprNode> Parser::Initializer_() {
 }
 
 // initializer_list = initializer ("," initializer)* ","? "}"
-std::unique_ptr<InitListExprNode> Parser::InitializerList_(Location lbrace) {
-  auto list = std::vector<std::unique_ptr<ExprNode>>{};
+NonNullUniquePtr<InitListExprNode> Parser::InitializerList_(Location lbrace) {
+  auto list = std::vector<NonNullUniquePtr<ExprNode>>{};
   do {
     list.push_back(Initializer_());
   } while (Match_(",") && !Check_("}"));
   Expect_("}");
-  return std::make_unique<InitListExprNode>(lbrace, std::move(list));
+  return MakeNonNullUniquePtr<InitListExprNode>(lbrace, std::move(list));
 }
 
 // compound_stmt = (decl | stmt)* "}"
-std::unique_ptr<CompoundStmtNode> Parser::CompoundStmt_(Location loc) {
-  auto stmts = std::vector<std::unique_ptr<StmtNode>>{};
+NonNullUniquePtr<CompoundStmtNode> Parser::CompoundStmt_(Location loc) {
+  auto stmts = std::vector<NonNullUniquePtr<StmtNode>>{};
   while (!Check_("}") && Peek_().kind != TokenKind::kEOF) {
     if (IsDeclarationSpecifierStart(Peek_())) {
-      stmts.push_back(Declaration_());
+      stmts.emplace_back(Declaration_());
     } else {
-      stmts.push_back(Stmt_());
+      stmts.emplace_back(Stmt_());
     }
   }
   Expect_("}");
-  return std::make_unique<CompoundStmtNode>(loc, std::move(stmts));
+  return MakeNonNullUniquePtr<CompoundStmtNode>(loc, std::move(stmts));
 }
 
 // stmt = "{" compound_stmt
@@ -790,7 +793,7 @@ std::unique_ptr<CompoundStmtNode> Parser::CompoundStmt_(Location loc) {
 //      | "default" ":" stmt
 //      | id ":" stmt
 //      | expr_opt ";"
-std::unique_ptr<StmtNode> Parser::Stmt_() {
+NonNullUniquePtr<StmtNode> Parser::Stmt_() {
   const auto lbrace_loc = Peek_().loc;
   if (Match_("{")) {
     return CompoundStmt_(lbrace_loc);
@@ -801,11 +804,11 @@ std::unique_ptr<StmtNode> Parser::Stmt_() {
     auto pred = Expr_();
     Expect_(")");
     auto then_stmt = Stmt_();
-    auto else_stmt = std::unique_ptr<StmtNode>{};
+    auto else_stmt = NullableUniquePtr<StmtNode>{};
     if (Match_("else")) {
       else_stmt = Stmt_();
     }
-    return std::make_unique<IfStmtNode>(
+    return MakeNonNullUniquePtr<IfStmtNode>(
         kw.loc, std::move(pred), std::move(then_stmt), std::move(else_stmt));
   }
   if (Check_("switch")) {
@@ -814,8 +817,8 @@ std::unique_ptr<StmtNode> Parser::Stmt_() {
     auto ctrl = Expr_();
     Expect_(")");
     auto body = Stmt_();
-    return std::make_unique<SwitchStmtNode>(kw.loc, std::move(ctrl),
-                                            std::move(body));
+    return MakeNonNullUniquePtr<SwitchStmtNode>(kw.loc, std::move(ctrl),
+                                                std::move(body));
   }
   if (Check_("while")) {
     const Token kw = Consume_();
@@ -823,8 +826,8 @@ std::unique_ptr<StmtNode> Parser::Stmt_() {
     auto pred = Expr_();
     Expect_(")");
     auto body = Stmt_();
-    return std::make_unique<WhileStmtNode>(kw.loc, std::move(pred),
-                                           std::move(body));
+    return MakeNonNullUniquePtr<WhileStmtNode>(kw.loc, std::move(pred),
+                                               std::move(body));
   }
   if (Check_("do")) {
     const Token kw = Consume_();
@@ -834,8 +837,8 @@ std::unique_ptr<StmtNode> Parser::Stmt_() {
     auto pred = Expr_();
     Expect_(")");
     Expect_(";");
-    return std::make_unique<WhileStmtNode>(kw.loc, std::move(pred),
-                                           std::move(body), true);
+    return MakeNonNullUniquePtr<WhileStmtNode>(kw.loc, std::move(pred),
+                                               std::move(body), true);
   }
   if (Check_("for")) {
     const Token kw = Consume_();
@@ -846,95 +849,96 @@ std::unique_ptr<StmtNode> Parser::Stmt_() {
     auto step = ExprOpt_();
     Expect_(")");
     auto body = Stmt_();
-    return std::make_unique<ForStmtNode>(kw.loc, std::move(init),
-                                         std::move(cond), std::move(step),
-                                         std::move(body));
+    return MakeNonNullUniquePtr<ForStmtNode>(kw.loc, std::move(init),
+                                             std::move(cond), std::move(step),
+                                             std::move(body));
   }
   if (Check_("return")) {
     const Token kw = Consume_();
-    auto expr = Check_(";") ? nullptr : Expr_();
+    auto expr = Check_(";") ? NullableUniquePtr<ExprNode>{nullptr} : Expr_();
     Expect_(";");
-    return std::make_unique<ReturnStmtNode>(kw.loc, std::move(expr));
+    return MakeNonNullUniquePtr<ReturnStmtNode>(kw.loc, std::move(expr));
   }
   if (Check_("break")) {
     const Token kw = Consume_();
     Expect_(";");
-    return std::make_unique<BreakStmtNode>(kw.loc);
+    return MakeNonNullUniquePtr<BreakStmtNode>(kw.loc);
   }
   if (Check_("continue")) {
     const Token kw = Consume_();
     Expect_(";");
-    return std::make_unique<ContinueStmtNode>(kw.loc);
+    return MakeNonNullUniquePtr<ContinueStmtNode>(kw.loc);
   }
   if (Check_("goto")) {
     const Token kw = Consume_();
     const Token id = ExpectId_();
     Expect_(";");
-    return std::make_unique<GotoStmtNode>(kw.loc, id.lex);
+    return MakeNonNullUniquePtr<GotoStmtNode>(kw.loc, id.lex);
   }
   if (Check_("case")) {
     const Token kw = Consume_();
     auto expr = ConstExpr_();
     Expect_(":");
     auto stmt = Stmt_();
-    return std::make_unique<CaseStmtNode>(kw.loc, std::move(expr),
-                                          std::move(stmt));
+    return MakeNonNullUniquePtr<CaseStmtNode>(kw.loc, std::move(expr),
+                                              std::move(stmt));
   }
   if (Check_("default")) {
     const Token kw = Consume_();
     Expect_(":");
     auto stmt = Stmt_();
-    return std::make_unique<DefaultStmtNode>(kw.loc, std::move(stmt));
+    return MakeNonNullUniquePtr<DefaultStmtNode>(kw.loc, std::move(stmt));
   }
   if (Peek_(0).kind == TokenKind::kIdentifier && Peek_(1).lex == ":") {
     const Token id = Consume_();
     Consume_();  // ":"
     auto stmt = Stmt_();
-    return std::make_unique<IdLabeledStmtNode>(id.loc, id.lex, std::move(stmt));
+    return MakeNonNullUniquePtr<IdLabeledStmtNode>(id.loc, id.lex,
+                                                   std::move(stmt));
   }
 
   const auto loc = Peek_().loc;
   auto expr = ExprOpt_();
   Expect_(";");
-  return std::make_unique<ExprStmtNode>(loc, std::move(expr));
+  return MakeNonNullUniquePtr<ExprStmtNode>(loc, std::move(expr));
 }
 
 // loop_init = decl | expr_opt ";"
-std::unique_ptr<LoopInitNode> Parser::LoopInit_() {
+NonNullUniquePtr<LoopInitNode> Parser::LoopInit_() {
   if (IsDeclarationSpecifierStart(Peek_())) {
     auto decl = Declaration_();
     const auto loc = decl->loc;
-    return std::make_unique<LoopInitNode>(loc, std::move(decl));
+    return MakeNonNullUniquePtr<LoopInitNode>(loc, std::move(decl));
   }
   const auto loc = Peek_().loc;
   auto expr = ExprOpt_();
   Expect_(";");
-  return std::make_unique<LoopInitNode>(loc, std::move(expr));
+  return MakeNonNullUniquePtr<LoopInitNode>(loc, std::move(expr));
 }
 
 // expr_opt = expr?
-std::unique_ptr<ExprNode> Parser::ExprOpt_() {
+NonNullUniquePtr<ExprNode> Parser::ExprOpt_() {
   if (Check_(";") || Check_(")")) {
-    return std::make_unique<NullExprNode>(Peek_().loc);
+    return MakeNonNullUniquePtr<NullExprNode>(Peek_().loc);
   }
   return Expr_();
 }
 
 template <typename NextFn, typename MatchFn>
-std::unique_ptr<ExprNode> Parser::ParseLeftAssocBinary_(NextFn next,
-                                                        MatchFn match) {
+NonNullUniquePtr<ExprNode> Parser::ParseLeftAssocBinary_(NextFn next,
+                                                         MatchFn match) {
   auto lhs = (this->*next)();
   while (auto op = match(Peek_().lex)) {
     const Token op_tok = Consume_();
     auto rhs = (this->*next)();
-    lhs = std::make_unique<BinaryExprNode>(op_tok.loc, *op, std::move(lhs),
-                                           std::move(rhs));
+    lhs = MakeNonNullUniquePtr<BinaryExprNode>(op_tok.loc, *op, std::move(lhs),
+                                               std::move(rhs));
   }
   return lhs;
 }
 
 // expr = assign_expr ("," assign_expr)*
-std::unique_ptr<ExprNode> Parser::Expr_() {
+NonNullUniquePtr<ExprNode> Parser::Expr_() {
   return ParseLeftAssocBinary_(
       &Parser::AssignExpr_,
       [](std::string_view lex) -> std::optional<BinaryOperator> {
@@ -946,38 +950,38 @@ std::unique_ptr<ExprNode> Parser::Expr_() {
 }
 
 // assign_expr = cond_expr ("=" assign_expr)?
-std::unique_ptr<ExprNode> Parser::AssignExpr_() {
+NonNullUniquePtr<ExprNode> Parser::AssignExpr_() {
   auto lhs = CondExpr_();
   if (Check_("=")) {
     const Token op_tok = Consume_();
     auto rhs = AssignExpr_();
-    return std::make_unique<SimpleAssignmentExprNode>(
+    return MakeNonNullUniquePtr<SimpleAssignmentExprNode>(
         op_tok.loc, std::move(lhs), std::move(rhs));
   }
   return lhs;
 }
 
 // cond_expr = logic_or_expr ("?" expr ":" cond_expr)?
-std::unique_ptr<ExprNode> Parser::CondExpr_() {
+NonNullUniquePtr<ExprNode> Parser::CondExpr_() {
   auto cond = LogicOrExpr_();
   if (Check_("?")) {
     const Token q_tok = Consume_();
     auto then_expr = Expr_();
     Expect_(":");
     auto else_expr = CondExpr_();
-    return std::make_unique<CondExprNode>(
+    return MakeNonNullUniquePtr<CondExprNode>(
         q_tok.loc, std::move(cond), std::move(then_expr), std::move(else_expr));
   }
   return cond;
 }
 
 // const_expr = cond_expr
-std::unique_ptr<ExprNode> Parser::ConstExpr_() {
+NonNullUniquePtr<ExprNode> Parser::ConstExpr_() {
   return CondExpr_();
 }
 
 // logic_or_expr = logic_and_expr ("||" logic_and_expr)*
-std::unique_ptr<ExprNode> Parser::LogicOrExpr_() {
+NonNullUniquePtr<ExprNode> Parser::LogicOrExpr_() {
   return ParseLeftAssocBinary_(
       &Parser::LogicAndExpr_,
       [](std::string_view lex) -> std::optional<BinaryOperator> {
@@ -989,7 +993,7 @@ std::unique_ptr<ExprNode> Parser::LogicOrExpr_() {
 }
 
 // logic_and_expr = inclusive_or_expr ("&&" inclusive_or_expr)*
-std::unique_ptr<ExprNode> Parser::LogicAndExpr_() {
+NonNullUniquePtr<ExprNode> Parser::LogicAndExpr_() {
   return ParseLeftAssocBinary_(
       &Parser::InclusiveOrExpr_,
       [](std::string_view lex) -> std::optional<BinaryOperator> {
@@ -1001,7 +1005,7 @@ std::unique_ptr<ExprNode> Parser::LogicAndExpr_() {
 }
 
 // inclusive_or_expr = exclusive_or_expr ("|" exclusive_or_expr)*
-std::unique_ptr<ExprNode> Parser::InclusiveOrExpr_() {
+NonNullUniquePtr<ExprNode> Parser::InclusiveOrExpr_() {
   return ParseLeftAssocBinary_(
       &Parser::ExclusiveOrExpr_,
       [](std::string_view lex) -> std::optional<BinaryOperator> {
@@ -1013,7 +1017,7 @@ std::unique_ptr<ExprNode> Parser::InclusiveOrExpr_() {
 }
 
 // exclusive_or_expr = and_expr ("^" and_expr)*
-std::unique_ptr<ExprNode> Parser::ExclusiveOrExpr_() {
+NonNullUniquePtr<ExprNode> Parser::ExclusiveOrExpr_() {
   return ParseLeftAssocBinary_(
       &Parser::AndExpr_,
       [](std::string_view lex) -> std::optional<BinaryOperator> {
@@ -1025,7 +1029,7 @@ std::unique_ptr<ExprNode> Parser::ExclusiveOrExpr_() {
 }
 
 // and_expr = eq_expr ("&" eq_expr)*
-std::unique_ptr<ExprNode> Parser::AndExpr_() {
+NonNullUniquePtr<ExprNode> Parser::AndExpr_() {
   return ParseLeftAssocBinary_(
       &Parser::EqExpr_,
       [](std::string_view lex) -> std::optional<BinaryOperator> {
@@ -1037,7 +1041,7 @@ std::unique_ptr<ExprNode> Parser::AndExpr_() {
 }
 
 // eq_expr = relational_expr (("==" | "!=") relational_expr)*
-std::unique_ptr<ExprNode> Parser::EqExpr_() {
+NonNullUniquePtr<ExprNode> Parser::EqExpr_() {
   return ParseLeftAssocBinary_(
       &Parser::RelationalExpr_,
       [](std::string_view lex) -> std::optional<BinaryOperator> {
@@ -1052,7 +1056,7 @@ std::unique_ptr<ExprNode> Parser::EqExpr_() {
 }
 
 // relational_expr = shift_expr ((">" | "<" | ">=" | "<=") shift_expr)*
-std::unique_ptr<ExprNode> Parser::RelationalExpr_() {
+NonNullUniquePtr<ExprNode> Parser::RelationalExpr_() {
   return ParseLeftAssocBinary_(
       &Parser::ShiftExpr_,
       [](std::string_view lex) -> std::optional<BinaryOperator> {
@@ -1073,7 +1077,7 @@ std::unique_ptr<ExprNode> Parser::RelationalExpr_() {
 }
 
 // shift_expr = add_expr (("<<" | ">>") add_expr)*
-std::unique_ptr<ExprNode> Parser::ShiftExpr_() {
+NonNullUniquePtr<ExprNode> Parser::ShiftExpr_() {
   return ParseLeftAssocBinary_(
       &Parser::AddExpr_,
       [](std::string_view lex) -> std::optional<BinaryOperator> {
@@ -1088,7 +1092,7 @@ std::unique_ptr<ExprNode> Parser::ShiftExpr_() {
 }
 
 // add_expr = mul_expr (("+" | "-") mul_expr)*
-std::unique_ptr<ExprNode> Parser::AddExpr_() {
+NonNullUniquePtr<ExprNode> Parser::AddExpr_() {
   return ParseLeftAssocBinary_(
       &Parser::MulExpr_,
       [](std::string_view lex) -> std::optional<BinaryOperator> {
@@ -1103,7 +1107,7 @@ std::unique_ptr<ExprNode> Parser::AddExpr_() {
 }
 
 // mul_expr = cast_expr (("*" | "/" | "%") cast_expr)*
-std::unique_ptr<ExprNode> Parser::MulExpr_() {
+NonNullUniquePtr<ExprNode> Parser::MulExpr_() {
   return ParseLeftAssocBinary_(
       &Parser::CastExpr_,
       [](std::string_view lex) -> std::optional<BinaryOperator> {
@@ -1122,13 +1126,13 @@ std::unique_ptr<ExprNode> Parser::MulExpr_() {
 
 // cast_expr = "(" type_name ")" cast_expr
 //           | unary_expr
-std::unique_ptr<ExprNode> Parser::CastExpr_() {
+NonNullUniquePtr<ExprNode> Parser::CastExpr_() {
   if (Check_("(") && IsDeclarationSpecifierStart(Peek_(1))) {
     const Token lparen = Consume_();
     auto type = TypeName_();
     Expect_(")");
-    return std::make_unique<CastExprNode>(lparen.loc, std::move(type),
-                                          CastExpr_());
+    return MakeNonNullUniquePtr<CastExprNode>(lparen.loc, std::move(type),
+                                              CastExpr_());
   }
   return UnaryExpr_();
 }
@@ -1138,12 +1142,12 @@ std::unique_ptr<ExprNode> Parser::CastExpr_() {
 //            | "sizeof" "(" type_name ")"
 //            | "sizeof" unary_expr
 //            | postfix_expr
-std::unique_ptr<ExprNode> Parser::UnaryExpr_() {
+NonNullUniquePtr<ExprNode> Parser::UnaryExpr_() {
   if (Check_("++") || Check_("--")) {
     const Token op_tok = Consume_();
     const UnaryOperator op =
         op_tok.lex == "++" ? UnaryOperator::kIncr : UnaryOperator::kDecr;
-    return std::make_unique<UnaryExprNode>(op_tok.loc, op, UnaryExpr_());
+    return MakeNonNullUniquePtr<UnaryExprNode>(op_tok.loc, op, UnaryExpr_());
   }
 
   auto match_unary_op =
@@ -1171,7 +1175,7 @@ std::unique_ptr<ExprNode> Parser::UnaryExpr_() {
 
   if (auto op = match_unary_op(Peek_().lex)) {
     const Token op_tok = Consume_();
-    return std::make_unique<UnaryExprNode>(op_tok.loc, *op, CastExpr_());
+    return MakeNonNullUniquePtr<UnaryExprNode>(op_tok.loc, *op, CastExpr_());
   }
 
   if (Check_("sizeof")) {
@@ -1180,11 +1184,11 @@ std::unique_ptr<ExprNode> Parser::UnaryExpr_() {
       Consume_();  // "("
       auto type = TypeName_();
       Expect_(")");
-      return std::make_unique<UnaryExprNode>(kw.loc, UnaryOperator::kSizeof,
-                                             std::move(type));
+      return MakeNonNullUniquePtr<UnaryExprNode>(kw.loc, UnaryOperator::kSizeof,
+                                                 std::move(type));
     }
-    return std::make_unique<UnaryExprNode>(kw.loc, UnaryOperator::kSizeof,
-                                           UnaryExpr_());
+    return MakeNonNullUniquePtr<UnaryExprNode>(kw.loc, UnaryOperator::kSizeof,
+                                               UnaryExpr_());
   }
 
   return PostfixExpr_();
@@ -1193,32 +1197,32 @@ std::unique_ptr<ExprNode> Parser::UnaryExpr_() {
 // postfix_expr =
 //    primary_expr ("(" arg_list_opt | "[" expr "]" | "++" | "--" | "." id |
 //    "->" id)*
-std::unique_ptr<ExprNode> Parser::PostfixExpr_() {
+NonNullUniquePtr<ExprNode> Parser::PostfixExpr_() {
   const auto start_loc = Peek_().loc;
   auto expr = PrimaryExpr_();
   while (true) {
     if (Match_("(")) {
       auto args = ArgListOpt_();
-      expr = std::make_unique<FuncCallExprNode>(start_loc, std::move(expr),
-                                                std::move(args));
+      expr = MakeNonNullUniquePtr<FuncCallExprNode>(start_loc, std::move(expr),
+                                                    std::move(args));
     } else if (Match_("[")) {
       auto idx = Expr_();
       Expect_("]");
-      expr = std::make_unique<ArrSubExprNode>(start_loc, std::move(expr),
-                                              std::move(idx));
+      expr = MakeNonNullUniquePtr<ArrSubExprNode>(start_loc, std::move(expr),
+                                                  std::move(idx));
     } else if (Match_("++")) {
-      expr = std::make_unique<PostfixArithExprNode>(
+      expr = MakeNonNullUniquePtr<PostfixArithExprNode>(
           start_loc, PostfixOperator::kIncr, std::move(expr));
     } else if (Match_("--")) {
-      expr = std::make_unique<PostfixArithExprNode>(
+      expr = MakeNonNullUniquePtr<PostfixArithExprNode>(
           start_loc, PostfixOperator::kDecr, std::move(expr));
     } else if (Match_(".")) {
       const Token id = ExpectId_();
-      expr = std::make_unique<RecordMemExprNode>(
+      expr = MakeNonNullUniquePtr<RecordMemExprNode>(
           start_loc, PostfixOperator::kDot, std::move(expr), id.lex);
     } else if (Match_("->")) {
       const Token id = ExpectId_();
-      expr = std::make_unique<RecordMemExprNode>(
+      expr = MakeNonNullUniquePtr<RecordMemExprNode>(
           start_loc, PostfixOperator::kArrow, std::move(expr), id.lex);
     } else {
       break;
@@ -1228,7 +1232,7 @@ std::unique_ptr<ExprNode> Parser::PostfixExpr_() {
 }
 
 // primary_expr = id | num | string | "(" expr ")"
-std::unique_ptr<ExprNode> Parser::PrimaryExpr_() {
+NonNullUniquePtr<ExprNode> Parser::PrimaryExpr_() {
   const auto& tok = Peek_();
   if (tok.kind == TokenKind::kIdentifier) {
     return Id_();
@@ -1247,29 +1251,29 @@ std::unique_ptr<ExprNode> Parser::PrimaryExpr_() {
   ErrorToken_(tok, "expected an identifier, a number, a string, or '('");
 }
 
-std::unique_ptr<IdExprNode> Parser::Id_() {
+NonNullUniquePtr<IdExprNode> Parser::Id_() {
   const Token id = ExpectId_();
-  return std::make_unique<IdExprNode>(id.loc, id.lex);
+  return MakeNonNullUniquePtr<IdExprNode>(id.loc, id.lex);
 }
 
-std::unique_ptr<ExprNode> Parser::Constant_() {
+NonNullUniquePtr<ExprNode> Parser::Constant_() {
   const Token num = ExpectNum_();
-  return std::make_unique<IntConstExprNode>(num.loc, num.num);
+  return MakeNonNullUniquePtr<IntConstExprNode>(num.loc, num.num);
 }
 
-std::unique_ptr<ExprNode> Parser::StringLiteral_() {
+NonNullUniquePtr<ExprNode> Parser::StringLiteral_() {
   const Token first = Consume_();
   std::string val = first.str;
   // 5.1.1.2 Adjacent string literal tokens are concatenated.
   while (Peek_().kind == TokenKind::kString) {
     val += Consume_().str;
   }
-  return std::make_unique<StrLiteralExprNode>(first.loc, std::move(val));
+  return MakeNonNullUniquePtr<StrLiteralExprNode>(first.loc, std::move(val));
 }
 
 // arg_list_opt = (assign_expr ("," assign_expr)*)? ")"
-std::vector<std::unique_ptr<ExprNode>> Parser::ArgListOpt_() {
-  auto args = std::vector<std::unique_ptr<ExprNode>>{};
+std::vector<NonNullUniquePtr<ExprNode>> Parser::ArgListOpt_() {
+  auto args = std::vector<NonNullUniquePtr<ExprNode>>{};
   if (Match_(")")) {
     return args;
   }

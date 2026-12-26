@@ -5,7 +5,6 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
-#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,8 +20,9 @@
 #include "frontend/parser.hpp"
 #include "frontend/type_checker.hpp"
 #include "support/indenter.hpp"
+#include "support/unique_ptr.hpp"
 
-void CompilePipeline::Add(std::unique_ptr<Command> command) {
+void CompilePipeline::Add(NonNullUniquePtr<Command> command) {
   commands_.push_back(std::move(command));
 }
 

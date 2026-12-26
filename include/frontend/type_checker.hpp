@@ -4,7 +4,6 @@
 #include <fmt/core.h>
 
 #include <cstdint>
-#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_set>
@@ -17,6 +16,7 @@
 #include "frontend/location.hpp"
 #include "support/scope.hpp"
 #include "support/type.hpp"
+#include "support/unique_ptr.hpp"
 
 /// @brief A modifying pass; resolves the type of expressions.
 class TypeChecker : public ModifyingVisitor {
@@ -105,30 +105,30 @@ class TypeChecker : public ModifyingVisitor {
   /// @brief Reconstruct a type with resolved named type references using
   /// visible definitions. If there wasn't a definition, the type is kept
   /// incomplete.
-  std::unique_ptr<Type> ResolveType_(const Type&);
+  NonNullUniquePtr<Type> ResolveType_(const Type&);
 
   /// @brief Checks whether `init` can be used to initialize `object` and wraps
   /// necessary casts around `init`.
   void CheckInitializer_(const Type& object_type,
-                         std::unique_ptr<ExprNode>& init,
+                         NonNullUniquePtr<ExprNode>& init,
                          bool is_static_storage = false);
 
   /// @brief Wraps `expr` in a `CastExprNode` if its type differs from
   /// `target_type`.
   void ConvertIfNeeded_(const Type& target_type,
-                        std::unique_ptr<ExprNode>& expr);
+                        NonNullUniquePtr<ExprNode>& expr);
   /// @brief Wraps `expr` in a `CastExprNode` if it has array or function type.
-  void DecayIfNeeded_(std::unique_ptr<ExprNode>& expr);
+  void DecayIfNeeded_(NonNullUniquePtr<ExprNode>& expr);
   /// @brief Performs lvalue-to-rvalue conversion and array/function-to-pointer
   /// decay.
   /// @note Used when the expression is used in an rvalue context.
-  void ConsumeAsRvalue_(std::unique_ptr<ExprNode>& expr);
+  void ConsumeAsRvalue_(NonNullUniquePtr<ExprNode>& expr);
   /// @brief Performs integer promotions on `expr` (e.g. `char` -> `int`).
-  void PromoteIfNeeded_(std::unique_ptr<ExprNode>& expr);
+  void PromoteIfNeeded_(NonNullUniquePtr<ExprNode>& expr);
   /// @brief Performs usual arithmetic conversions on `lhs` and `rhs`, returning
   /// the common type.
-  std::unique_ptr<Type> UsualArithmeticConvert_(std::unique_ptr<ExprNode>& lhs,
-                                                std::unique_ptr<ExprNode>& rhs);
+  NonNullUniquePtr<Type> UsualArithmeticConvert_(
+      NonNullUniquePtr<ExprNode>& lhs, NonNullUniquePtr<ExprNode>& rhs);
   /// @brief Computes `int_const_val` for a cast from `expr` to `target_type`.
   std::optional<std::int64_t> FoldCastConst_(const Type& target_type,
                                              const ExprNode& expr) const;

@@ -2,13 +2,13 @@
 #define VITAMINC_INCLUDE_SUPPORT_SCOPE_HPP_
 
 #include <cstdint>
-#include <memory>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "support/symbol.hpp"
+#include "support/unique_ptr.hpp"
 
 // 6.2.1 Scopes of identifiers
 enum class ScopeKind : std::uint8_t {
@@ -27,11 +27,11 @@ enum class ScopeKind : std::uint8_t {
 /// @brief Has a symbol table and a type table associating with the scope kind.
 struct Scope {
   ScopeKind kind;
-  std::unique_ptr<SymbolTable> symbol_table;
-  std::unique_ptr<TypeTable> type_table;
+  NonNullUniquePtr<SymbolTable> symbol_table;
+  NonNullUniquePtr<TypeTable> type_table;
 
-  Scope(ScopeKind kind, std::unique_ptr<SymbolTable> symbol_table,
-        std::unique_ptr<TypeTable> type_table)
+  Scope(ScopeKind kind, NonNullUniquePtr<SymbolTable> symbol_table,
+        NonNullUniquePtr<TypeTable> type_table)
       : kind{kind},
         symbol_table{std::move(symbol_table)},
         type_table{std::move(type_table)} {}
@@ -68,32 +68,32 @@ class ScopeStack {
   /// scope; otherwise, the original entry.
   /// @throws `NotInScopeError`
   /// @throws `NotInSuchKindOfScopeError`
-  std::shared_ptr<SymbolEntry> AddSymbol(std::unique_ptr<SymbolEntry> entry,
-                                         ScopeKind kind);
+  SymbolEntry* VITAMINC_NONNULL AddSymbol(NonNullUniquePtr<SymbolEntry> entry,
+                                          ScopeKind kind);
   /// @brief Looks up the symbol with the `id` from through all scopes.
   /// @return The symbol with the `id` if it exists; otherwise, `nullptr`.
   /// @throws `NotInScopeError`
-  std::shared_ptr<SymbolEntry> LookUpSymbol(const std::string& id) const;
+  SymbolEntry* VITAMINC_NULLABLE LookUpSymbol(const std::string& id) const;
   /// @brief Probes the symbol with the `id` from the top-most scope.
   /// @return The symbol with the `id` if it exists; otherwise, `nullptr`.
   /// @throws `NotInScopeError`
-  std::shared_ptr<SymbolEntry> ProbeSymbol(const std::string& id) const;
+  SymbolEntry* VITAMINC_NULLABLE ProbeSymbol(const std::string& id) const;
 
   /// @brief Adds the `entry` to the top-most scope of the `kind`.
   /// @return The added entry if the `id` of the `entry` isn't already in such
   /// scope; otherwise, the original entry.
   /// @throws `NotInScopeError`
   /// @throws `NotInSuchKindOfScopeError`
-  std::shared_ptr<TypeEntry> AddType(std::unique_ptr<TypeEntry> entry,
-                                     ScopeKind kind);
+  TypeEntry* VITAMINC_NONNULL AddType(NonNullUniquePtr<TypeEntry> entry,
+                                      ScopeKind kind);
   /// @brief Looks up the type with the `id` from through all scopes.
   /// @return The type with the `id` if it exists; otherwise, `nullptr`.
   /// @throws `NotInScopeError`
-  std::shared_ptr<TypeEntry> LookUpType(const std::string& id) const;
+  TypeEntry* VITAMINC_NULLABLE LookUpType(const std::string& id) const;
   /// @brief Probes the type with the `id` from the top-most scope.
   /// @return The type with the `id` if it exists; otherwise, `nullptr`.
   /// @throws `NotInScopeError`
-  std::shared_ptr<TypeEntry> ProbeType(const std::string& id) const;
+  TypeEntry* VITAMINC_NULLABLE ProbeType(const std::string& id) const;
 
  private:
   std::vector<Scope> scopes_{};
@@ -117,9 +117,9 @@ class ScopeStack {
   /// @return The added entry if the `id` of the `entry` isn't already in such
   /// scope; otherwise, the original entry.
   template <typename Entry>
-  std::shared_ptr<Entry> AddEntry_(
-      std::unique_ptr<Entry> entry, ScopeKind kind,
-      std::unique_ptr<TableTemplate<Entry>> Scope::*table);
+  Entry* VITAMINC_NONNULL AddEntry_(
+      NonNullUniquePtr<Entry> entry, ScopeKind kind,
+      NonNullUniquePtr<TableTemplate<Entry>> Scope::*VITAMINC_NONNULL table);
 
   /// @brief Looks up the `id` from through all scopes.
   /// @tparam Table The type of the table to look up from the scope.
@@ -129,9 +129,10 @@ class ScopeStack {
   /// @return The entry with the `id` if it exists; otherwise, `nullptr`.
   /// @throws `NotInScopeError`
   template <typename Entry>
-  std::shared_ptr<Entry> LookUpEntry_(
-      const std::string& id,
-      std::unique_ptr<TableTemplate<Entry>> Scope::*table) const;
+  Entry* VITAMINC_NULLABLE
+  LookUpEntry_(const std::string& id,
+               NonNullUniquePtr<TableTemplate<Entry>> Scope::*VITAMINC_NONNULL
+                   table) const;
 
   /// @brief Probes the `id` from the top-most scope.
   /// @tparam Table The type of the table to probe from the scope.
@@ -141,9 +142,10 @@ class ScopeStack {
   /// @return The entry with the `id` if it exists; otherwise, `nullptr`.
   /// @throws `NotInScopeError`
   template <typename Entry>
-  std::shared_ptr<Entry> ProbeEntry_(
-      const std::string& id,
-      std::unique_ptr<TableTemplate<Entry>> Scope::*table) const;
+  Entry* VITAMINC_NULLABLE
+  ProbeEntry_(const std::string& id,
+              NonNullUniquePtr<TableTemplate<Entry>> Scope::*VITAMINC_NONNULL
+                  table) const;
 };
 
 #endif  // VITAMINC_INCLUDE_SUPPORT_SCOPE_HPP_

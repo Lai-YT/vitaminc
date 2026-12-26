@@ -2,7 +2,6 @@
 
 #include <cassert>
 #include <iostream>
-#include <memory>
 #include <string>
 #include <type_traits>
 #include <variant>
@@ -11,6 +10,7 @@
 #include "frontend/location.hpp"
 #include "support/operator.hpp"
 #include "support/type.hpp"
+#include "support/unique_ptr.hpp"
 
 namespace {
 
@@ -472,9 +472,9 @@ void AstDumper::Visit(const UnaryExprNode& unary_expr) {
   std::visit(
       [this](auto&& operand) {
         using T = std::decay_t<decltype(operand)>;
-        if constexpr (std::is_same_v<T, std::unique_ptr<ExprNode>>) {
+        if constexpr (std::is_same_v<T, NonNullUniquePtr<ExprNode>>) {
           operand->Accept(*this);
-        } else if constexpr (std::is_same_v<T, std::unique_ptr<Type>>) {
+        } else if constexpr (std::is_same_v<T, NonNullUniquePtr<Type>>) {
           std::cout << indenter_.Indent() << operand->ToString() << '\n';
         }
       },

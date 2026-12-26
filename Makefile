@@ -3,6 +3,11 @@ CXX := g++
 GCOV ?= gcov-$(shell $(CXX) -dumpversion | cut -d. -f1)
 RUN_CLANG_TIDY ?= run-clang-tidy
 CXXFLAGS = -g3 -std=c++17 -Wall -MMD -Iinclude -I$(shell llvm-config-18 --includedir) -Werror
+
+ifeq ($(shell $(CXX) --version 2>&1 | grep -q clang && echo clang),clang)
+    CXXFLAGS += -Wnullable-to-nonnull-conversion
+endif
+
 LDLIBS = -lfmt $(shell llvm-config-18 --libs core)
 COVERAGE_DIR = $(CURDIR)/.coverage
 GCOVFLAGS = -fprofile-arcs -ftest-coverage

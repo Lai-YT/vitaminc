@@ -3,7 +3,6 @@
 
 #include <cstddef>
 #include <deque>
-#include <memory>
 #include <string_view>
 #include <variant>
 #include <vector>
@@ -12,21 +11,22 @@
 #include "frontend/lexer.hpp"
 #include "frontend/location.hpp"
 #include "support/type.hpp"
+#include "support/unique_ptr.hpp"
 
 class Parser {
  public:
   explicit Parser(Lexer& lexer) : lexer_{lexer} {}
 
-  std::unique_ptr<TransUnitNode> Parse();
+  NonNullUniquePtr<TransUnitNode> Parse();
 
  private:
   struct ParameterList {
-    std::vector<std::unique_ptr<ParamNode>> params;
+    std::vector<NonNullUniquePtr<ParamNode>> params;
     bool is_variadic = false;
   };
 
   using TypeSpec =
-      std::variant<std::unique_ptr<Type>, std::unique_ptr<DeclNode>>;
+      std::variant<NonNullUniquePtr<Type>, NonNullUniquePtr<DeclNode>>;
 
   struct DeclSpec {
     TypeSpec type_spec;
@@ -36,8 +36,8 @@ class Parser {
   /// @brief Keeps a parsed initializer separate until the declarator type is
   /// resolved.
   struct InitDeclarator {
-    std::unique_ptr<DeclNode> decl;
-    std::unique_ptr<ExprNode> initializer;
+    NonNullUniquePtr<DeclNode> decl;
+    NullableUniquePtr<ExprNode> initializer;
   };
 
   // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
@@ -61,14 +61,14 @@ class Parser {
   Token ExpectNum_();
 
   /* Top-level */
-  std::unique_ptr<TransUnitNode> TranslationUnit_();
-  std::unique_ptr<ExternDeclNode> ExternalDecl_();
+  NonNullUniquePtr<TransUnitNode> TranslationUnit_();
+  NonNullUniquePtr<ExternDeclNode> ExternalDecl_();
 
   /* Declarations & Types */
-  std::unique_ptr<DeclStmtNode> Declaration_();
+  NonNullUniquePtr<DeclStmtNode> Declaration_();
   /// @brief Resolve declarator types against `decl_specifiers` and build a
   /// `DeclStmtNode` (shared by `Declaration_` and `ExternalDecl_`).
-  std::unique_ptr<DeclStmtNode> BuildDeclStmt_(
+  NonNullUniquePtr<DeclStmtNode> BuildDeclStmt_(
       Location loc, DeclSpec decl_specifiers,
       std::vector<InitDeclarator> init_decl_list);
   /// @brief Apply the initializer to the declaration. The declarator type
@@ -76,65 +76,65 @@ class Parser {
   void ApplyInitializer_(InitDeclarator&);
   DeclSpec DeclarationSpecifiers_();
   TypeSpec TypeSpecifier_();
-  std::unique_ptr<RecordDeclNode> StructOrUnionSpecifier_();
-  std::vector<std::unique_ptr<FieldNode>> StructDeclarationList_();
-  std::vector<std::unique_ptr<FieldNode>> StructDeclaration_();
-  std::unique_ptr<Type> SpecifierQualifierList_();
+  NonNullUniquePtr<RecordDeclNode> StructOrUnionSpecifier_();
+  std::vector<NonNullUniquePtr<FieldNode>> StructDeclarationList_();
+  std::vector<NonNullUniquePtr<FieldNode>> StructDeclaration_();
+  NonNullUniquePtr<Type> SpecifierQualifierList_();
   TypeSpec EnumSpecifier_();
-  std::vector<std::unique_ptr<EnumConstDeclNode>> EnumeratorList_();
-  std::unique_ptr<EnumConstDeclNode> Enumerator_();
+  std::vector<NonNullUniquePtr<EnumConstDeclNode>> EnumeratorList_();
+  NonNullUniquePtr<EnumConstDeclNode> Enumerator_();
 
   InitDeclarator InitDeclarator_();
   /// @brief Parse the optional `("=" initializer)?` tail.
   /// @brief `nullptr` if no tail.
-  std::unique_ptr<ExprNode> InitDeclaratorInitializer_();
-  std::unique_ptr<DeclNode> Declarator_();
-  std::unique_ptr<DeclNode> DirectDeclarator_();
+  NullableUniquePtr<ExprNode> InitDeclaratorInitializer_();
+  NonNullUniquePtr<DeclNode> Declarator_();
+  NonNullUniquePtr<DeclNode> DirectDeclarator_();
   int PointerOpt_();
 
   ParameterList ParameterTypeListOpt_();
   ParameterList ParameterTypeList_();
-  std::unique_ptr<ParamNode> ParameterDeclaration_();
-  std::unique_ptr<Type> TypeName_();
-  std::unique_ptr<Type> AbstractDeclaratorOpt_();
-  std::unique_ptr<Type> AbstractDeclarator_();
-  std::unique_ptr<Type> DirectAbstractDeclarator_();
+  NonNullUniquePtr<ParamNode> ParameterDeclaration_();
+  NonNullUniquePtr<Type> TypeName_();
+  NonNullUniquePtr<Type> AbstractDeclaratorOpt_();
+  NonNullUniquePtr<Type> AbstractDeclarator_();
+  NonNullUniquePtr<Type> DirectAbstractDeclarator_();
 
-  std::unique_ptr<ExprNode> Initializer_();
-  std::unique_ptr<InitListExprNode> InitializerList_(Location lbrace);
+  NonNullUniquePtr<ExprNode> Initializer_();
+  NonNullUniquePtr<InitListExprNode> InitializerList_(Location lbrace);
 
   /* Statements */
-  std::unique_ptr<CompoundStmtNode> CompoundStmt_(Location loc);
-  std::unique_ptr<StmtNode> Stmt_();
-  std::unique_ptr<LoopInitNode> LoopInit_();
+  NonNullUniquePtr<CompoundStmtNode> CompoundStmt_(Location loc);
+  NonNullUniquePtr<StmtNode> Stmt_();
+  NonNullUniquePtr<LoopInitNode> LoopInit_();
 
   /* Expressions */
-  std::unique_ptr<ExprNode> ExprOpt_();
-  std::unique_ptr<ExprNode> Expr_();
-  std::unique_ptr<ExprNode> AssignExpr_();
-  std::unique_ptr<ExprNode> CondExpr_();
-  std::unique_ptr<ExprNode> ConstExpr_();
-  std::unique_ptr<ExprNode> LogicOrExpr_();
-  std::unique_ptr<ExprNode> LogicAndExpr_();
-  std::unique_ptr<ExprNode> InclusiveOrExpr_();
-  std::unique_ptr<ExprNode> ExclusiveOrExpr_();
-  std::unique_ptr<ExprNode> AndExpr_();
-  std::unique_ptr<ExprNode> EqExpr_();
-  std::unique_ptr<ExprNode> RelationalExpr_();
-  std::unique_ptr<ExprNode> ShiftExpr_();
-  std::unique_ptr<ExprNode> AddExpr_();
-  std::unique_ptr<ExprNode> MulExpr_();
-  std::unique_ptr<ExprNode> CastExpr_();
-  std::unique_ptr<ExprNode> UnaryExpr_();
-  std::unique_ptr<ExprNode> PostfixExpr_();
-  std::unique_ptr<ExprNode> PrimaryExpr_();
-  std::unique_ptr<IdExprNode> Id_();
-  std::unique_ptr<ExprNode> Constant_();
-  std::unique_ptr<ExprNode> StringLiteral_();
-  std::vector<std::unique_ptr<ExprNode>> ArgListOpt_();
+  NonNullUniquePtr<ExprNode> ExprOpt_();
+  NonNullUniquePtr<ExprNode> Expr_();
+  NonNullUniquePtr<ExprNode> AssignExpr_();
+  NonNullUniquePtr<ExprNode> CondExpr_();
+  NonNullUniquePtr<ExprNode> ConstExpr_();
+  NonNullUniquePtr<ExprNode> LogicOrExpr_();
+  NonNullUniquePtr<ExprNode> LogicAndExpr_();
+  NonNullUniquePtr<ExprNode> InclusiveOrExpr_();
+  NonNullUniquePtr<ExprNode> ExclusiveOrExpr_();
+  NonNullUniquePtr<ExprNode> AndExpr_();
+  NonNullUniquePtr<ExprNode> EqExpr_();
+  NonNullUniquePtr<ExprNode> RelationalExpr_();
+  NonNullUniquePtr<ExprNode> ShiftExpr_();
+  NonNullUniquePtr<ExprNode> AddExpr_();
+  NonNullUniquePtr<ExprNode> MulExpr_();
+  NonNullUniquePtr<ExprNode> CastExpr_();
+  NonNullUniquePtr<ExprNode> UnaryExpr_();
+  NonNullUniquePtr<ExprNode> PostfixExpr_();
+  NonNullUniquePtr<ExprNode> PrimaryExpr_();
+  NonNullUniquePtr<IdExprNode> Id_();
+  NonNullUniquePtr<ExprNode> Constant_();
+  NonNullUniquePtr<ExprNode> StringLiteral_();
+  std::vector<NonNullUniquePtr<ExprNode>> ArgListOpt_();
 
   template <typename NextFn, typename MatchFn>
-  std::unique_ptr<ExprNode> ParseLeftAssocBinary_(NextFn next, MatchFn match);
+  NonNullUniquePtr<ExprNode> ParseLeftAssocBinary_(NextFn next, MatchFn match);
 
   [[noreturn]] void ErrorToken_(const Token& tok, std::string_view msg) const;
   [[noreturn]] void ErrorAt_(const Location& loc, std::string_view msg) const;

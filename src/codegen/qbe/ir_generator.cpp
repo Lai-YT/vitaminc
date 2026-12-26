@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <iosfwd>
 #include <map>
-#include <memory>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -23,6 +22,7 @@
 #include "codegen/qbe/sigil.hpp"
 #include "support/operator.hpp"
 #include "support/type.hpp"
+#include "support/unique_ptr.hpp"
 
 namespace {
 
@@ -315,7 +315,7 @@ class QbeContext {
 };
 
 QbeIrGenerator::QbeIrGenerator(std::ostream& output)
-    : output_{output}, ctx_{std::make_unique<QbeContext>()} {}
+    : output_{output}, ctx_{MakeNonNullUniquePtr<QbeContext>()} {}
 
 QbeIrGenerator::~QbeIrGenerator() = default;
 
@@ -686,7 +686,7 @@ void QbeIrGenerator::Visit(const ParamNode& parameter) {
 }
 
 void QbeIrGenerator::AllocMemForParams_(
-    const std::vector<std::unique_ptr<ParamNode>>& parameters) {
+    const std::vector<NonNullUniquePtr<ParamNode>>& parameters) {
   for (const auto& param : parameters) {
     const auto id = ctx_->GetSigilOfDecl(*param);
     auto reg = ctx_->CreateNextFuncScopeTempSigil();
@@ -1250,7 +1250,7 @@ void QbeIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
 
 void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
   if (const auto* operand =
-          std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand)) {
+          std::get_if<NonNullUniquePtr<ExprNode>>(&unary_expr.operand)) {
     (*operand)->Accept(*this);
   }
 
@@ -1261,7 +1261,7 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       // `operand` is an lvalue, so `Accept` produced its address once.
       auto addr = ctx_->TakePrevExprSigil();
       const auto& operand =
-          *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
+          *std::get<NonNullUniquePtr<ExprNode>>(unary_expr.operand);
       const auto expr = ctx_->CreateNextFuncScopeTempSigil();
       WriteInstr_("{} ={} {} {}", expr, GetRegType(*operand.type),
                   GetLoadOp(*operand.type), addr);
@@ -1317,7 +1317,7 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
     } break;
     case UnaryOperator::kDeref: {
       const auto& operand_type =
-          std::get<std::unique_ptr<ExprNode>>(unary_expr.operand)->type;
+          std::get<NonNullUniquePtr<ExprNode>>(unary_expr.operand)->type;
       if (operand_type->IsFuncPtr()) {
         // No-op; the function itself also evaluates to the address.
         break;
@@ -1342,10 +1342,10 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       const auto& operand_type = std::visit(
           [](auto&& operand) -> Type& {
             using T = std::decay_t<decltype(operand)>;
-            if constexpr (std::is_same_v<T, std::unique_ptr<ExprNode>>) {
+            if constexpr (std::is_same_v<T, NonNullUniquePtr<ExprNode>>) {
               return *operand->type;
 
-            } else if constexpr (std::is_same_v<T, std::unique_ptr<Type>>) {
+            } else if constexpr (std::is_same_v<T, NonNullUniquePtr<Type>>) {
               return *operand;
             }
           },

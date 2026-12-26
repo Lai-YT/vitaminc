@@ -2,39 +2,39 @@
 #define SYMBOL_HPP_
 
 #include <map>
-#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 
 #include "ast/ast.hpp"
 #include "support/type.hpp"
+#include "support/unique_ptr.hpp"
 
 struct SymbolEntry {
   std::string id;
-  std::unique_ptr<Type> type;
+  NonNullUniquePtr<Type> type;
   /// @brief The value, when this symbol is an enumeration constant.
   std::optional<int> enum_const_value;
-  const VarDeclNode* decl_ref = nullptr;
+  const VarDeclNode* VITAMINC_NULLABLE decl_ref = nullptr;
 
   /// @brief Whether the symbol has a definition.
   bool has_definition;
   Linkage linkage = Linkage::kNone;
 
-  SymbolEntry(DeclNode& decl, bool has_definition = false)
+  SymbolEntry(const DeclNode& decl, bool has_definition = false)
       : id{decl.id},
         type{decl.type->Clone()},
-        decl_ref{dynamic_cast<VarDeclNode*>(&decl)},
+        decl_ref{dynamic_cast<const VarDeclNode*>(&decl)},
         has_definition{has_definition},
         linkage{decl.linkage} {}
 
-  SymbolEntry(std::string id, std::unique_ptr<Type> type)
+  SymbolEntry(std::string id, NonNullUniquePtr<Type> type)
       : id{std::move(id)}, type{std::move(type)}, has_definition{false} {}
 };
 
 struct TypeEntry {
   std::string id;
-  std::unique_ptr<Type> type;
+  NonNullUniquePtr<Type> type;
   bool has_definition;
 
   TypeEntry(DeclNode& decl, bool has_definition)
@@ -48,19 +48,19 @@ class TableTemplate {
   /// already in the table.
   /// @returns The added entry if the `id` of the `entry` isn't
   /// already in the table; otherwise, the original entry.
-  std::shared_ptr<Entry> Add(std::unique_ptr<Entry> entry);
+  Entry* VITAMINC_NONNULL Add(NonNullUniquePtr<Entry> entry);
   /// @brief Probes the entry with the `id` from the table.
   /// @returns The entry with the `id` if it exists; otherwise, `nullptr`.
-  std::shared_ptr<Entry> Probe(const std::string& id) const;
+  Entry* VITAMINC_NULLABLE Probe(const std::string& id) const;
 
-  const std::map<std::string, std::shared_ptr<Entry>>&
+  const std::map<std::string, NonNullUniquePtr<Entry>>&
   entries()  // NOLINT(readability-identifier-naming)
       const noexcept {
     return entries_;
   }
 
  private:
-  std::map<std::string, std::shared_ptr<Entry>> entries_{};
+  std::map<std::string, NonNullUniquePtr<Entry>> entries_{};
 };
 
 /// @brief Stores declared symbols.

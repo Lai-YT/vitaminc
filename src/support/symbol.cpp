@@ -1,24 +1,24 @@
 #include "support/symbol.hpp"
 
 #include <map>
-#include <memory>
 #include <string>
 #include <utility>
 
+#include "support/unique_ptr.hpp"
+
 template <typename Entry>
-std::shared_ptr<Entry> TableTemplate<Entry>::Add(std::unique_ptr<Entry> entry) {
+Entry* TableTemplate<Entry>::Add(NonNullUniquePtr<Entry> entry) {
   const std::string& id = entry->id;
   if (!Probe(id)) {
-    entries_.insert({id, std::shared_ptr<Entry>{std::move(entry)}});
+    entries_.insert({id, std::move(entry)});
   }
-  return entries_.at(id);
+  return entries_.at(id).get();
 }
 
 template <typename Entry>
-std::shared_ptr<Entry> TableTemplate<Entry>::Probe(
-    const std::string& id) const {
+Entry* TableTemplate<Entry>::Probe(const std::string& id) const {
   if (entries_.count(id)) {
-    return entries_.at(id);
+    return entries_.at(id).get();
   }
   return nullptr;
 }

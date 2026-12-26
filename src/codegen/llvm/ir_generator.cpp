@@ -26,7 +26,6 @@
 #include <cassert>
 #include <cstddef>
 #include <iosfwd>
-#include <memory>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -38,6 +37,7 @@
 #include "codegen/llvm/ir_builder_helper.hpp"
 #include "support/operator.hpp"
 #include "support/type.hpp"
+#include "support/unique_ptr.hpp"
 
 namespace {
 
@@ -933,7 +933,7 @@ void LlvmIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
 
 void LlvmIrGenerator::Visit(const UnaryExprNode& unary_expr) {
   if (const auto* operand =
-          std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand)) {
+          std::get_if<NonNullUniquePtr<ExprNode>>(&unary_expr.operand)) {
     (*operand)->Accept(*this);
   }
 
@@ -943,7 +943,7 @@ void LlvmIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       // Equivalent to i += 1 or i -= 1.
       // `operand` is an lvalue, so `Accept` produced its address once.
       auto* addr = val_recorder.ValOfPrevExpr();
-      auto& operand = *std::get<std::unique_ptr<ExprNode>>(unary_expr.operand);
+      auto& operand = *std::get<NonNullUniquePtr<ExprNode>>(unary_expr.operand);
       auto* val = builder_.CreateLoad(
           builder_helper_.GetOrCreateLLVMType(*operand.type), addr);
 
@@ -993,7 +993,7 @@ void LlvmIrGenerator::Visit(const UnaryExprNode& unary_expr) {
     } break;
     case UnaryOperator::kDeref: {
       const auto& operand_type =
-          std::get<std::unique_ptr<ExprNode>>(unary_expr.operand)->type;
+          std::get<NonNullUniquePtr<ExprNode>>(unary_expr.operand)->type;
       if (operand_type->IsFuncPtr()) {
         // No-op; the value is still the function itself.
         break;
@@ -1013,10 +1013,10 @@ void LlvmIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       const auto& operand_type = std::visit(
           [](auto&& operand) -> Type& {
             using T = std::decay_t<decltype(operand)>;
-            if constexpr (std::is_same_v<T, std::unique_ptr<ExprNode>>) {
+            if constexpr (std::is_same_v<T, NonNullUniquePtr<ExprNode>>) {
               return *operand->type;
 
-            } else if constexpr (std::is_same_v<T, std::unique_ptr<Type>>) {
+            } else if constexpr (std::is_same_v<T, NonNullUniquePtr<Type>>) {
               return *operand;
             }
           },

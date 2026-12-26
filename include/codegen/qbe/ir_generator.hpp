@@ -5,7 +5,6 @@
 
 #include <cstddef>
 #include <iosfwd>
-#include <memory>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -15,6 +14,7 @@
 #include "ast/visitor.hpp"
 #include "codegen/qbe/sigil.hpp"
 #include "support/type.hpp"
+#include "support/unique_ptr.hpp"
 
 class QbeContext;
 
@@ -69,16 +69,17 @@ class QbeIrGenerator : public NonModifyingVisitor {
  private:
   std::ostream& output_;
   /// @note To allow output to buffers.
-  std::ostream* cur_output_ = &output_;
+  std::ostream* VITAMINC_NONNULL cur_output_ = &output_;
   std::unordered_map<std::size_t, Sigil> agg_types_;
-  std::unique_ptr<QbeContext> ctx_;
+  NonNullUniquePtr<QbeContext> ctx_;
   std::vector<std::string> str_literals_;
   /// @brief Block-scope static variables whose `data` emission is deferred
   /// until the end of the translation unit (outside any function body).
-  std::vector<const VarDeclNode*> deferred_static_vars_;
+  std::vector<const VarDeclNode * VITAMINC_NONNULL> deferred_static_vars_;
   /// @brief Unique IR names for block-scope static variables
   /// (`Linkage::kNone`).
-  std::unordered_map<const VarDeclNode*, std::string> static_var_names_;
+  std::unordered_map<const VarDeclNode * VITAMINC_NONNULL, std::string>
+      static_var_names_;
   std::size_t static_var_counter_ = 0;
 
   const std::string& GetStaticVarName_(const VarDeclNode& decl) const {
@@ -134,7 +135,7 @@ class QbeIrGenerator : public NonModifyingVisitor {
   /// @brief Called by the code generation of `FuncDefNode` to allocate memory
   /// for the parameters. The value of the parameters are stored in their
   /// corresponding memory locations.
-  void AllocMemForParams_(const std::vector<std::unique_ptr<ParamNode>>&);
+  void AllocMemForParams_(const std::vector<NonNullUniquePtr<ParamNode>>&);
 
   /// @brief Called by the code generation of `SwitchStmtNode` to generate the
   /// statement of its cases.

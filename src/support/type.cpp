@@ -4,12 +4,13 @@
 #include <cassert>
 #include <cstddef>
 #include <iterator>
-#include <memory>
 #include <numeric>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "support/unique_ptr.hpp"
 
 bool Type::IsFuncPtr() const noexcept {
   if (const auto* ptr = this->As<PtrType>()) {
@@ -69,8 +70,8 @@ std::string UnknownType::ToString() const {
   return "unknown";
 }
 
-std::unique_ptr<Type> UnknownType::Clone() const {
-  return std::make_unique<UnknownType>();
+NonNullUniquePtr<Type> UnknownType::Clone() const {
+  return MakeNonNullUniquePtr<UnknownType>();
 }
 
 bool Int32Type::IsEqual(const Type& that) const noexcept {
@@ -85,8 +86,8 @@ std::string Int32Type::ToString() const {
   return "int";
 }
 
-std::unique_ptr<Type> Int32Type::Clone() const {
-  return std::make_unique<Int32Type>();
+NonNullUniquePtr<Type> Int32Type::Clone() const {
+  return MakeNonNullUniquePtr<Int32Type>();
 }
 
 bool Int32Type::ConvertibleHook_(const Type& that) const noexcept {
@@ -105,8 +106,8 @@ std::string UInt32Type::ToString() const {
   return "unsigned int";
 }
 
-std::unique_ptr<Type> UInt32Type::Clone() const {
-  return std::make_unique<UInt32Type>();
+NonNullUniquePtr<Type> UInt32Type::Clone() const {
+  return MakeNonNullUniquePtr<UInt32Type>();
 }
 
 bool UInt32Type::ConvertibleHook_(const Type& that) const noexcept {
@@ -125,8 +126,8 @@ std::string CharType::ToString() const {
   return "char";
 }
 
-std::unique_ptr<Type> CharType::Clone() const {
-  return std::make_unique<CharType>();
+NonNullUniquePtr<Type> CharType::Clone() const {
+  return MakeNonNullUniquePtr<CharType>();
 }
 
 bool CharType::ConvertibleHook_(const Type& that) const noexcept {
@@ -145,8 +146,8 @@ std::string UCharType::ToString() const {
   return "unsigned char";
 }
 
-std::unique_ptr<Type> UCharType::Clone() const {
-  return std::make_unique<UCharType>();
+NonNullUniquePtr<Type> UCharType::Clone() const {
+  return MakeNonNullUniquePtr<UCharType>();
 }
 
 bool UCharType::ConvertibleHook_(const Type& that) const noexcept {
@@ -165,8 +166,8 @@ std::string SCharType::ToString() const {
   return "signed char";
 }
 
-std::unique_ptr<Type> SCharType::Clone() const {
-  return std::make_unique<SCharType>();
+NonNullUniquePtr<Type> SCharType::Clone() const {
+  return MakeNonNullUniquePtr<SCharType>();
 }
 
 bool SCharType::ConvertibleHook_(const Type& that) const noexcept {
@@ -185,8 +186,8 @@ std::string VoidType::ToString() const {
   return "void";
 }
 
-std::unique_ptr<Type> VoidType::Clone() const {
-  return std::make_unique<VoidType>();
+NonNullUniquePtr<Type> VoidType::Clone() const {
+  return MakeNonNullUniquePtr<VoidType>();
 }
 
 bool PtrType::IsEqual(const Type& that) const noexcept {
@@ -229,8 +230,8 @@ std::string PtrType::ToString() const {
   return base_type_->ToString() + "*";
 }
 
-std::unique_ptr<Type> PtrType::Clone() const {
-  return std::make_unique<PtrType>(base_type_->Clone());
+NonNullUniquePtr<Type> PtrType::Clone() const {
+  return MakeNonNullUniquePtr<PtrType>(base_type_->Clone());
 }
 
 bool PtrType::ConvertibleHook_(const Type& that) const noexcept {
@@ -264,8 +265,8 @@ bool ArrType::IsEqual(const Type& that) const noexcept {
   return lhs.IsEqual(rhs) && len_ == that_arr->len_;
 }
 
-std::unique_ptr<Type> ArrType::Decay() const noexcept {
-  return std::make_unique<PtrType>(element_type_->Clone());
+NonNullUniquePtr<Type> ArrType::Decay() const noexcept {
+  return MakeNonNullUniquePtr<PtrType>(element_type_->Clone());
 }
 
 /// @note The size of an array is (size of base type) * (number of elements).
@@ -281,8 +282,8 @@ std::string ArrType::ToString() const {
   return element_type_->ToString() + "[" + std::to_string(len_) + "]";
 }
 
-std::unique_ptr<Type> ArrType::Clone() const {
-  return std::make_unique<ArrType>(element_type_->Clone(), len_);
+NonNullUniquePtr<Type> ArrType::Clone() const {
+  return MakeNonNullUniquePtr<ArrType>(element_type_->Clone(), len_);
 }
 
 std::size_t ArrType::len() const {
@@ -307,8 +308,8 @@ bool FuncType::IsEqual(const Type& that) const noexcept {
   return false;
 }
 
-std::unique_ptr<Type> FuncType::Decay() const noexcept {
-  return std::make_unique<PtrType>(this->Clone());
+NonNullUniquePtr<Type> FuncType::Decay() const noexcept {
+  return MakeNonNullUniquePtr<PtrType>(this->Clone());
 }
 
 std::size_t FuncType::size() const {
@@ -330,15 +331,15 @@ std::string FuncType::ToString() const {
   return str;
 }
 
-std::unique_ptr<Type> FuncType::Clone() const {
+NonNullUniquePtr<Type> FuncType::Clone() const {
   auto cloned_return_type = return_type_->Clone();
-  auto cloned_param_types = std::vector<std::unique_ptr<Type>>{};
+  auto cloned_param_types = std::vector<NonNullUniquePtr<Type>>{};
   for (const auto& param_type : param_types_) {
     cloned_param_types.push_back(param_type->Clone());
   }
-  return std::make_unique<FuncType>(std::move(cloned_return_type),
-                                    std::move(cloned_param_types),
-                                    is_variadic_);
+  return MakeNonNullUniquePtr<FuncType>(std::move(cloned_return_type),
+                                        std::move(cloned_param_types),
+                                        is_variadic_);
 }
 
 std::string StructType::id() const noexcept {
@@ -459,14 +460,14 @@ std::string StructType::ToString() const {
   return "struct " + id_;
 }
 
-std::unique_ptr<Type> StructType::Clone() const {
-  auto cloned_fields = std::vector<std::unique_ptr<Field>>{};
+NonNullUniquePtr<Type> StructType::Clone() const {
+  auto cloned_fields = std::vector<NonNullUniquePtr<Field>>{};
   for (const auto& field : fields_) {
     auto cloned_field =
-        std::make_unique<Field>(field->id, field->type->Clone());
+        MakeNonNullUniquePtr<Field>(field->id, field->type->Clone());
     cloned_fields.push_back(std::move(cloned_field));
   }
-  return std::make_unique<StructType>(id_, std::move(cloned_fields));
+  return MakeNonNullUniquePtr<StructType>(id_, std::move(cloned_fields));
 }
 
 std::string UnionType::id() const noexcept {
@@ -570,14 +571,14 @@ std::string UnionType::ToString() const {
   return "union " + id_;
 }
 
-std::unique_ptr<Type> UnionType::Clone() const {
-  auto cloned_fields = std::vector<std::unique_ptr<Field>>{};
+NonNullUniquePtr<Type> UnionType::Clone() const {
+  auto cloned_fields = std::vector<NonNullUniquePtr<Field>>{};
   for (const auto& field : fields_) {
     auto cloned_field =
-        std::make_unique<Field>(field->id, field->type->Clone());
+        MakeNonNullUniquePtr<Field>(field->id, field->type->Clone());
     cloned_fields.push_back(std::move(cloned_field));
   }
-  return std::make_unique<UnionType>(id_, std::move(cloned_fields));
+  return MakeNonNullUniquePtr<UnionType>(id_, std::move(cloned_fields));
 }
 
 std::string EnumType::id() const noexcept {
@@ -613,8 +614,8 @@ std::string EnumType::ToString() const {
   return "enum " + id_;
 }
 
-std::unique_ptr<Type> EnumType::Clone() const {
-  return std::make_unique<EnumType>(id_);
+NonNullUniquePtr<Type> EnumType::Clone() const {
+  return MakeNonNullUniquePtr<EnumType>(id_);
 }
 
 bool EnumType::ConvertibleHook_(const Type& that) const noexcept {

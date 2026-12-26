@@ -18,6 +18,7 @@
 #include "ast/visitor.hpp"
 #include "codegen/llvm/ir_builder_helper.hpp"
 #include "support/type.hpp"
+#include "support/unique_ptr.hpp"
 
 class LlvmIrGenerator : public NonModifyingVisitor {
  public:
@@ -85,7 +86,8 @@ class LlvmIrGenerator : public NonModifyingVisitor {
   /// @note Because a later definition may create a new `GlobalVariable` with
   /// the complete type and erases the old one, the value handled is stored
   /// instead to have the uses updated automatically.
-  std::unordered_map<const DeclNode*, llvm::TrackingVH<llvm::Value>>
+  std::unordered_map<const DeclNode * VITAMINC_NONNULL,
+                     llvm::TrackingVH<llvm::Value>>
       decl_to_val_;
   /// @brief Counter to disambiguate block-scope static variable names in IR.
   std::size_t static_var_counter_ = 0;
@@ -97,8 +99,8 @@ class LlvmIrGenerator : public NonModifyingVisitor {
   ///
   /// @return The constant initializer for a global variable or `nullptr` for a
   /// local variable.
-  llvm::Constant* GenerateInitializers_(const Type& type, ExprNode& init,
-                                        llvm::Value* addr);
+  llvm::Constant* VITAMINC_NULLABLE GenerateInitializers_(
+      const Type& type, ExprNode& init, llvm::Value* VITAMINC_NULLABLE addr);
 };
 
 #endif  // VITAMINC_INCLUDE_CODEGEN_LLVM_IR_GENERATOR_HPP_

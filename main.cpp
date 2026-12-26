@@ -13,6 +13,7 @@
 
 #include "driver/command.hpp"
 #include "driver/option.hpp"
+#include "support/unique_ptr.hpp"
 
 namespace {
 
@@ -122,7 +123,7 @@ std::optional<CompilePipeline> CreatePipeline(
 
     for (const auto& input : inputs) {
       if (input.extension() == ".c") {
-        pipeline.Add(std::make_unique<DumpAstCommand>(input));
+        pipeline.Add(MakeNonNullUniquePtr<DumpAstCommand>(input));
       } else {
         WarnOut() << input.string() << ": input unused\n";
       }
@@ -167,8 +168,8 @@ std::optional<CompilePipeline> CreatePipeline(
       if (input.extension() == ".c") {
         auto output_path =
             make_output_path(EmitStage::kIr, stem, get_target_ir_ext());
-        pipeline.Add(std::make_unique<CompileCommand>(input, output_path,
-                                                      options.target));
+        pipeline.Add(MakeNonNullUniquePtr<CompileCommand>(input, output_path,
+                                                          options.target));
         input = output_path;
       } else if (options.stage == EmitStage::kIr) {
         WarnOut() << input.string() << ": 'compiler' input unused\n";
@@ -178,8 +179,8 @@ std::optional<CompilePipeline> CreatePipeline(
     if (options.stage >= EmitStage::kAsm) {
       if (input.extension() == get_target_ir_ext()) {
         auto output_path = make_output_path(EmitStage::kAsm, stem, ".s");
-        pipeline.Add(std::make_unique<CodeGenCommand>(input, output_path,
-                                                      options.target));
+        pipeline.Add(MakeNonNullUniquePtr<CodeGenCommand>(input, output_path,
+                                                          options.target));
         input = output_path;
       } else if (options.stage == EmitStage::kAsm) {
         WarnOut() << input.string() << ": 'backend' input unused\n";
@@ -189,7 +190,7 @@ std::optional<CompilePipeline> CreatePipeline(
     if (options.stage >= EmitStage::kObj) {
       if (input.extension() == ".s") {
         auto output_path = make_output_path(EmitStage::kObj, stem, ".o");
-        pipeline.Add(std::make_unique<AssembleCommand>(input, output_path));
+        pipeline.Add(MakeNonNullUniquePtr<AssembleCommand>(input, output_path));
         input = output_path;
       } else if (options.stage == EmitStage::kObj) {
         WarnOut() << input.string() << ": 'assembler' input unused\n";
@@ -206,7 +207,8 @@ std::optional<CompilePipeline> CreatePipeline(
 
   if (options.stage >= EmitStage::kExec) {
     auto output_path = output.value_or("a.out");
-    pipeline.Add(std::make_unique<LinkCommand>(std::move(objs), output_path));
+    pipeline.Add(
+        MakeNonNullUniquePtr<LinkCommand>(std::move(objs), output_path));
   }
 
   return pipeline;

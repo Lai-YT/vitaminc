@@ -18,6 +18,7 @@
 #include "support/scope.hpp"
 #include "support/symbol.hpp"
 #include "support/type.hpp"
+#include "support/unique_ptr.hpp"
 
 namespace {
 
@@ -72,7 +73,7 @@ bool TypeChecker::IsInBodyOf_(BodyType type) const {
          body_types_.end();
 }
 
-std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
+NonNullUniquePtr<Type> TypeChecker::ResolveType_(const Type& type) {
   if (type.IsArithmetic() || type.Is<VoidType>()) {
     return type.Clone();
   }
@@ -85,7 +86,7 @@ std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
     if (record_type->IsUnnamed()) {
       return record_type->Clone();
     }
-    if (auto entry = env_.LookUpType(record_type->id())) {
+    if (auto* entry = env_.LookUpType(record_type->id())) {
       return entry->type->Clone();
     }
     // The type is kept, perhaps incomplete.
@@ -95,23 +96,23 @@ std::unique_ptr<Type> TypeChecker::ResolveType_(const Type& type) {
   // Resolve recursively.
 
   if (const auto* ptr_type = type.As<PtrType>()) {
-    return std::make_unique<PtrType>(ResolveType_(ptr_type->base_type()));
+    return MakeNonNullUniquePtr<PtrType>(ResolveType_(ptr_type->base_type()));
   }
 
   if (const auto* arr_type = type.As<ArrType>()) {
-    return std::make_unique<ArrType>(ResolveType_(arr_type->element_type()),
-                                     arr_type->len());
+    return MakeNonNullUniquePtr<ArrType>(ResolveType_(arr_type->element_type()),
+                                         arr_type->len());
   }
 
   if (const auto* func_type = type.As<FuncType>()) {
     auto ret_type = ResolveType_(func_type->return_type());
-    auto param_types = std::vector<std::unique_ptr<Type>>{};
+    auto param_types = std::vector<NonNullUniquePtr<Type>>{};
     param_types.reserve(func_type->param_types().size());
 
     for (const auto& param_type : func_type->param_types()) {
       param_types.push_back(ResolveType_(*param_type));
     }
-    return std::make_unique<FuncType>(
+    return MakeNonNullUniquePtr<FuncType>(
         std::move(ret_type), std::move(param_types), func_type->IsVariadic());
   }
 
@@ -149,7 +150,7 @@ std::optional<std::int64_t> TypeChecker::FoldCastConst_(
 }
 
 void TypeChecker::ConvertIfNeeded_(const Type& target_type,
-                                   std::unique_ptr<ExprNode>& expr) {
+                                   NonNullUniquePtr<ExprNode>& expr) {
   if (expr->type->IsEqual(target_type)) {
     return;
   }
@@ -160,12 +161,12 @@ void TypeChecker::ConvertIfNeeded_(const Type& target_type,
   }
   auto const_val = FoldCastConst_(target_type, *expr);
   const auto loc = expr->loc;
-  expr =
-      std::make_unique<CastExprNode>(loc, target_type.Clone(), std::move(expr));
+  expr = MakeNonNullUniquePtr<CastExprNode>(loc, target_type.Clone(),
+                                            std::move(expr));
   expr->int_const_val = const_val;
 }
 
-void TypeChecker::DecayIfNeeded_(std::unique_ptr<ExprNode>& expr) {
+void TypeChecker::DecayIfNeeded_(NonNullUniquePtr<ExprNode>& expr) {
   // 6.3.2.1
   // 3 Except when it is the operand of the sizeof operator or the unary &
   // operator, or is a string literal used to initialize an array, an expression
@@ -181,13 +182,13 @@ void TypeChecker::DecayIfNeeded_(std::unique_ptr<ExprNode>& expr) {
   if (expr->type->Is<ArrType, FuncType>()) {
     const auto loc = expr->loc;
     auto decayed = expr->type->Decay();
-    expr = std::make_unique<CastExprNode>(loc, std::move(decayed),
-                                          std::move(expr));
+    expr = MakeNonNullUniquePtr<CastExprNode>(loc, std::move(decayed),
+                                              std::move(expr));
     expr->value_category = ValueCategory::kRvalue;
   }
 }
 
-void TypeChecker::ConsumeAsRvalue_(std::unique_ptr<ExprNode>& expr) {
+void TypeChecker::ConsumeAsRvalue_(NonNullUniquePtr<ExprNode>& expr) {
   // 6.3.2.1p2 Except when it is the operand of the sizeof operator, the unary &
   // operator, the ++ operator, the -- operator, or the left operand of the .
   // operator or an assignment operator, an lvalue that does not have array type
@@ -199,7 +200,7 @@ void TypeChecker::ConsumeAsRvalue_(std::unique_ptr<ExprNode>& expr) {
   expr->value_category = ValueCategory::kRvalue;
 }
 
-void TypeChecker::PromoteIfNeeded_(std::unique_ptr<ExprNode>& expr) {
+void TypeChecker::PromoteIfNeeded_(NonNullUniquePtr<ExprNode>& expr) {
   // 6.3.1.1
   // If an int can represent all values of the original type, the value is
   // converted to an int; otherwise, it is converted to an unsigned int. These
@@ -213,8 +214,8 @@ void TypeChecker::PromoteIfNeeded_(std::unique_ptr<ExprNode>& expr) {
   }
 }
 
-std::unique_ptr<Type> TypeChecker::UsualArithmeticConvert_(
-    std::unique_ptr<ExprNode>& lhs, std::unique_ptr<ExprNode>& rhs) {
+NonNullUniquePtr<Type> TypeChecker::UsualArithmeticConvert_(
+    NonNullUniquePtr<ExprNode>& lhs, NonNullUniquePtr<ExprNode>& rhs) {
   assert(lhs->type->IsArithmetic() && rhs->type->IsArithmetic());
   // 6.3.1.8
   // The integer promotions are performed on both operands.
@@ -245,15 +246,14 @@ std::unique_ptr<Type> TypeChecker::UsualArithmeticConvert_(
   if (lhs->type->Is<UInt32Type>() || rhs->type->Is<UInt32Type>()) {
     ConvertIfNeeded_(UInt32Type{}, lhs);
     ConvertIfNeeded_(UInt32Type{}, rhs);
-    return std::make_unique<UInt32Type>();
+    return MakeNonNullUniquePtr<UInt32Type>();
   }
-  return std::make_unique<Int32Type>();
+  return MakeNonNullUniquePtr<Int32Type>();
 }
 
 void TypeChecker::CheckInitializer_(const Type& object_type,
-                                    std::unique_ptr<ExprNode>& init,
+                                    NonNullUniquePtr<ExprNode>& init,
                                     bool is_static_storage) {
-  assert(init);
   init->Accept(*this);
   if (auto* init_list = dynamic_cast<InitListExprNode*>(init.get())) {
     if (const auto* arr_type = object_type.As<ArrType>()) {
@@ -332,7 +332,7 @@ void TypeChecker::Visit(VarDeclNode& decl) {
   } else if (decl.storage_class == StorageClass::kExtern) {
     // `extern` inherits linkage from a visible prior declaration with linkage;
     // otherwise it defaults to external linkage.
-    if (auto prior = env_.LookUpSymbol(decl.id);
+    if (auto* prior = env_.LookUpSymbol(decl.id);
         prior && prior->linkage != Linkage::kNone) {
       decl.linkage = prior->linkage;
     } else {
@@ -398,8 +398,8 @@ void TypeChecker::Visit(VarDeclNode& decl) {
                    "array initializer must be an initializer list");
         }
 
-        decl.type =
-            std::make_unique<ArrType>(arr_type->element_type().Clone(), size);
+        decl.type = MakeNonNullUniquePtr<ArrType>(
+            arr_type->element_type().Clone(), size);
       } else if (decl.IsDefinition()) {
         ErrorAt_(decl.loc, "array size missing in '{}'", decl.id);
       }
@@ -409,12 +409,14 @@ void TypeChecker::Visit(VarDeclNode& decl) {
   }
 
   if (decl.init) {
-    CheckInitializer_(*decl.type, decl.init,
+    auto init = AsNonNullUniquePtr(std::move(decl.init));
+    CheckInitializer_(*decl.type, init,
                       decl.storage_duration == StorageDuration::kStatic);
+    decl.init = std::move(init);
   }
 
   assert(!decl.IsUnnamed());
-  if (auto local_sym = env_.ProbeSymbol(decl.id)) {
+  if (auto* local_sym = env_.ProbeSymbol(decl.id)) {
     // Two declarations in the same scope conflict if either has no linkage.
     if (decl.linkage == Linkage::kNone ||
         local_sym->linkage == Linkage::kNone) {
@@ -424,7 +426,7 @@ void TypeChecker::Visit(VarDeclNode& decl) {
 
   if (decl.linkage != Linkage::kNone) {
     // Symbols with linkage must agree across the entire translation unit.
-    if (auto linked_sym = linkage_symbols_.Probe(decl.id)) {
+    if (auto* linked_sym = linkage_symbols_.Probe(decl.id)) {
       if (linked_sym->linkage != decl.linkage) {
         ErrorAt_(decl.loc, "conflicting linkage for '{}'", decl.id);
       }
@@ -442,57 +444,57 @@ void TypeChecker::Visit(VarDeclNode& decl) {
       linked_sym->has_definition |= decl.IsDefinition();
     } else {
       linkage_symbols_.Add(
-          std::make_unique<SymbolEntry>(decl, decl.IsDefinition()));
+          MakeNonNullUniquePtr<SymbolEntry>(decl, decl.IsDefinition()));
     }
 
-    auto symbol =
-        env_.AddSymbol(std::make_unique<SymbolEntry>(decl, decl.IsDefinition()),
-                       env_.CurrentScopeKind());
+    auto* symbol = env_.AddSymbol(
+        MakeNonNullUniquePtr<SymbolEntry>(decl, decl.IsDefinition()),
+        env_.CurrentScopeKind());
     // Update incomplete type if this declaration completes it.
     if (symbol->type->IsIncomplete() && !decl.type->IsIncomplete()) {
       symbol->type = decl.type->Clone();
     }
     symbol->has_definition |= decl.IsDefinition();
   } else {
-    auto symbol =
-        env_.AddSymbol(std::make_unique<SymbolEntry>(decl, decl.IsDefinition()),
-                       env_.CurrentScopeKind());
+    auto* symbol = env_.AddSymbol(
+        MakeNonNullUniquePtr<SymbolEntry>(decl, decl.IsDefinition()),
+        env_.CurrentScopeKind());
     symbol->has_definition |= decl.IsDefinition();
   }
 }
 
 void TypeChecker::Visit(RecordDeclNode& record_decl) {
-  if (auto type = env_.ProbeType(record_decl.id);
+  if (auto* type = env_.ProbeType(record_decl.id);
       type && type->has_definition && record_decl.IsDefinition()) {
     ErrorAt_(record_decl.loc, "redefinition of '{}'", record_decl.id);
   }
 
   // For definitions, resolve the fields' type.
   if (record_decl.IsDefinition()) {
-    auto fields = std::vector<std::unique_ptr<Field>>{};
+    auto fields = std::vector<NonNullUniquePtr<Field>>{};
     fields.reserve(record_decl.fields.size());
     for (auto& field : record_decl.fields) {
       field->Accept(*this);
       fields.push_back(
-          std::make_unique<Field>(field->id, field->type->Clone()));
+          MakeNonNullUniquePtr<Field>(field->id, field->type->Clone()));
     }
 
     if (record_decl.type->Is<StructType>()) {
       record_decl.type =
-          std::make_unique<StructType>(record_decl.id, std::move(fields));
+          MakeNonNullUniquePtr<StructType>(record_decl.id, std::move(fields));
     } else {
       record_decl.type =
-          std::make_unique<UnionType>(record_decl.id, std::move(fields));
+          MakeNonNullUniquePtr<UnionType>(record_decl.id, std::move(fields));
     }
   }
 
   if (!record_decl.IsUnnamed()) {
     // If there's already a declaration; update its type.
-    if (auto type = env_.ProbeType(record_decl.id)) {
+    if (auto* type = env_.ProbeType(record_decl.id)) {
       type->type = record_decl.type->Clone();
     } else {
-      auto decl_type =
-          std::make_unique<TypeEntry>(record_decl, record_decl.IsDefinition());
+      auto decl_type = MakeNonNullUniquePtr<TypeEntry>(
+          record_decl, record_decl.IsDefinition());
       env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
     }
   }
@@ -553,14 +555,14 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
       ErrorAt_(enum_const->loc, "enumerator value outside the range of 'int'");
     }
     enum_const->val = static_cast<int>(value);
-    auto symbol = std::make_unique<SymbolEntry>(*enum_const);
+    auto symbol = MakeNonNullUniquePtr<SymbolEntry>(*enum_const);
     symbol->enum_const_value = enum_const->val;
     // The enum constant is introduced as a symbol in the current scope.
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
     next_value = value + 1;
   }
   if (!enum_decl.IsUnnamed()) {
-    auto decl_type = std::make_unique<TypeEntry>(enum_decl, true);
+    auto decl_type = MakeNonNullUniquePtr<TypeEntry>(enum_decl, true);
     env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
   }
 }
@@ -588,7 +590,7 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
   if (func_decl.storage_class == StorageClass::kStatic) {
     func_decl.linkage = Linkage::kInternal;
   } else {
-    if (auto prior = env_.LookUpSymbol(func_decl.id);
+    if (auto* prior = env_.LookUpSymbol(func_decl.id);
         prior && prior->linkage != Linkage::kNone) {
       func_decl.linkage = prior->linkage;
     } else {
@@ -596,12 +598,12 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
     }
   }
 
-  if (auto local_sym = env_.ProbeSymbol(func_decl.id);
+  if (auto* local_sym = env_.ProbeSymbol(func_decl.id);
       local_sym && local_sym->linkage == Linkage::kNone) {
     ErrorAt_(func_decl.loc, "redefinition of '{}'", func_decl.id);
   }
 
-  if (auto linked_sym = linkage_symbols_.Probe(func_decl.id)) {
+  if (auto* linked_sym = linkage_symbols_.Probe(func_decl.id)) {
     if (linked_sym->linkage != func_decl.linkage) {
       ErrorAt_(func_decl.loc, "conflicting linkage for '{}'", func_decl.id);
     }
@@ -629,25 +631,25 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
   }
   // The type of some parameters may be decayed to pointer type.
   // The type of the function should be updated accordingly.
-  auto decayed_param_types = std::vector<std::unique_ptr<Type>>{};
+  auto decayed_param_types = std::vector<NonNullUniquePtr<Type>>{};
   for (auto& parameter : func_decl.parameters) {
     decayed_param_types.push_back(parameter->type->Clone());
   }
   const auto* func_type = func_decl.type->As<FuncType>();
   assert(func_type);
-  func_decl.type = std::make_unique<FuncType>(func_type->return_type().Clone(),
-                                              std::move(decayed_param_types),
-                                              func_type->IsVariadic());
+  func_decl.type = MakeNonNullUniquePtr<FuncType>(
+      func_type->return_type().Clone(), std::move(decayed_param_types),
+      func_type->IsVariadic());
   auto symbol =
-      std::make_unique<SymbolEntry>(func_decl, func_decl.IsDefinition());
-  auto added_sym = env_.AddSymbol(std::move(symbol), func_symbol_scope);
+      MakeNonNullUniquePtr<SymbolEntry>(func_decl, func_decl.IsDefinition());
+  auto* added_sym = env_.AddSymbol(std::move(symbol), func_symbol_scope);
   added_sym->has_definition |= func_decl.IsDefinition();
 
-  if (auto linked_sym = linkage_symbols_.Probe(func_decl.id)) {
+  if (auto* linked_sym = linkage_symbols_.Probe(func_decl.id)) {
     linked_sym->has_definition |= func_decl.IsDefinition();
   } else {
     linkage_symbols_.Add(
-        std::make_unique<SymbolEntry>(func_decl, func_decl.IsDefinition()));
+        MakeNonNullUniquePtr<SymbolEntry>(func_decl, func_decl.IsDefinition()));
   }
 
   if (func_decl.IsDefinition()) {
@@ -688,7 +690,7 @@ void TypeChecker::Visit(ParamNode& parameter) {
   }
 
   if (!parameter.IsUnnamed()) {
-    auto symbol = std::make_unique<SymbolEntry>(parameter);
+    auto symbol = MakeNonNullUniquePtr<SymbolEntry>(parameter);
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
   }
 }
@@ -761,22 +763,25 @@ void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
   }
 
   ret_stmt.expr->Accept(*this);
-  ConsumeAsRvalue_(ret_stmt.expr);
+
+  auto expr = AsNonNullUniquePtr(std::move(ret_stmt.expr));
+  ConsumeAsRvalue_(expr);
 
   if (current_func_return_type_->Is<VoidType>()) {
     ErrorAt_(ret_stmt.loc, "void function should not return a value");
   }
-  if (!ret_stmt.expr->type->IsConvertibleTo(*current_func_return_type_)) {
+  if (!expr->type->IsConvertibleTo(*current_func_return_type_)) {
     ErrorTypeAt_(
-        ret_stmt.expr->loc,
+        expr->loc,
         "returning '{}' from a function with incompatible result type '{}'",
-        *ret_stmt.expr->type, *current_func_return_type_);
+        *expr->type, *current_func_return_type_);
   }
   // 6.8.6.4
   // If the expression has a type different from the return type of the function
   // in which it appears, the value is converted as if by assignment to an
   // object having the return type of the function.
-  ConvertIfNeeded_(*current_func_return_type_, ret_stmt.expr);
+  ConvertIfNeeded_(*current_func_return_type_, expr);
+  ret_stmt.expr = std::move(expr);
 }
 
 void TypeChecker::Visit(GotoStmtNode& goto_stmt) {
@@ -882,7 +887,7 @@ void TypeChecker::Visit(NullExprNode&) {
 }
 
 void TypeChecker::Visit(IdExprNode& id_expr) {
-  auto symbol = env_.LookUpSymbol(id_expr.id);
+  auto* symbol = env_.LookUpSymbol(id_expr.id);
   if (!symbol) {
     ErrorAt_(id_expr.loc, "'{}' undeclared", id_expr.id);
   }
@@ -894,7 +899,7 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
   // 3. An object variable (lvalue per 6.3.2.1p1).
   if (symbol->enum_const_value) {
     id_expr.int_const_val = symbol->enum_const_value;
-    id_expr.const_expr = std::make_unique<IntConstExprNode>(
+    id_expr.const_expr = MakeNonNullUniquePtr<IntConstExprNode>(
         id_expr.loc, *symbol->enum_const_value);
     id_expr.const_expr->Accept(*this);
     id_expr.value_category = ValueCategory::kRvalue;
@@ -906,9 +911,9 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
 
 void TypeChecker::Visit(IntConstExprNode& int_expr) {
   if (IsInRange<std::int32_t>(int_expr.val)) {
-    int_expr.type = std::make_unique<Int32Type>();
+    int_expr.type = MakeNonNullUniquePtr<Int32Type>();
   } else if (IsInRange<std::uint32_t>(int_expr.val)) {
-    int_expr.type = std::make_unique<UInt32Type>();
+    int_expr.type = MakeNonNullUniquePtr<UInt32Type>();
   } else {
     ErrorAt_(int_expr.loc, "integer literal out of range");
   }
@@ -920,8 +925,8 @@ void TypeChecker::Visit(StrLiteralExprNode& str_expr) {
   // are initialized with the individual bytes of the multibyte character
   // sequence; ...
   // 6.5.1p4 A string literal is an lvalue.
-  str_expr.type = std::make_unique<ArrType>(std::make_unique<CharType>(),
-                                            str_expr.val.size() + 1 /* null */);
+  str_expr.type = MakeNonNullUniquePtr<ArrType>(
+      MakeNonNullUniquePtr<CharType>(), str_expr.val.size() + 1 /* null */);
   str_expr.value_category = ValueCategory::kLvalue;
 }
 
@@ -1014,8 +1019,8 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
   call_expr.func_expr->Accept(*this);
   ConsumeAsRvalue_(call_expr.func_expr);
 
-  // The function expression should be a function pointer as a function would be
-  // decayed.
+  // The function expression should be a function pointer as a function would
+  // have decayed.
   const FuncType* func_type = nullptr;
   if (const auto* ptr_type = call_expr.func_expr->type->As<PtrType>()) {
     func_type = ptr_type->base_type().As<FuncType>();
@@ -1131,7 +1136,7 @@ void TypeChecker::Visit(RecordMemExprNode& mem_expr) {
 }
 
 void TypeChecker::Visit(UnaryExprNode& unary_expr) {
-  auto* operand = std::get_if<std::unique_ptr<ExprNode>>(&unary_expr.operand);
+  auto* operand = std::get_if<NonNullUniquePtr<ExprNode>>(&unary_expr.operand);
   if (operand) {
     (*operand)->Accept(*this);
     // 6.3.2.1p2-4: &, sizeof, ++, and -- do not perform lvalue-to-rvalue
@@ -1156,7 +1161,8 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       if (!(*operand)->IsLvalue() && !(*operand)->type->Is<FuncType>()) {
         ErrorAt_((*operand)->loc, "taking address requires lvalue operand");
       }
-      unary_expr.type = std::make_unique<PtrType>((*operand)->type->Clone());
+      unary_expr.type =
+          MakeNonNullUniquePtr<PtrType>((*operand)->type->Clone());
     } break;
     case UnaryOperator::kIncr:
     case UnaryOperator::kDecr:
@@ -1199,7 +1205,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       }
 
       if (auto* type =
-              std::get_if<std::unique_ptr<Type>>(&unary_expr.operand)) {
+              std::get_if<NonNullUniquePtr<Type>>(&unary_expr.operand)) {
         *type = ResolveType_(**type);
         if ((*type)->IsIncomplete()) {
           ErrorTypeAt_(
@@ -1210,7 +1216,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       }
       // The value of the result is implementation-defined, and its type (an
       // unsigned integer type) is `size_t`, ...
-      unary_expr.type = std::make_unique<UInt32Type>();
+      unary_expr.type = MakeNonNullUniquePtr<UInt32Type>();
       break;
     case UnaryOperator::kPos:
     case UnaryOperator::kNeg:
@@ -1242,7 +1248,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
       if (!(*operand)->type->IsScalar()) {
         error_invalid_argument();
       }
-      unary_expr.type = std::make_unique<Int32Type>();
+      unary_expr.type = MakeNonNullUniquePtr<Int32Type>();
       break;
   }
 
@@ -1251,7 +1257,7 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
   if (unary_expr.op == UnaryOperator::kSizeof) {
     std::size_t size = 0;
     if (const auto* type =
-            std::get_if<std::unique_ptr<Type>>(&unary_expr.operand)) {
+            std::get_if<NonNullUniquePtr<Type>>(&unary_expr.operand)) {
       size = ResolveType_(**type)->size();
     } else {
       size = (*operand)->type->size();
@@ -1380,7 +1386,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       // Is pointer arithemtic.
       if (is_ptr_to_obj(lhs_type) && is_ptr_to_obj(rhs_type) &&
           lhs_type.IsEqual(rhs_type)) {
-        bin_expr.type = std::make_unique<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
         break;
       }
       if (is_ptr_to_obj(lhs_type) && rhs_type.IsInteger()) {
@@ -1415,11 +1421,11 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       //   compatible incomplete types.
       if (lhs_type.IsReal() && rhs_type.IsReal()) {
         UsualArithmeticConvert_(bin_expr.lhs, bin_expr.rhs);
-        bin_expr.type = std::make_unique<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
         break;
       }
       if (is_ptr_to_obj(lhs_type) && lhs_type.IsEqual(rhs_type)) {
-        bin_expr.type = std::make_unique<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
         break;
       }
       error_invalid_operand();
@@ -1434,12 +1440,12 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
       // * one operand is a pointer and the other is a null pointer constant.
       if (lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) {
         UsualArithmeticConvert_(bin_expr.lhs, bin_expr.rhs);
-        bin_expr.type = std::make_unique<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
         break;
       }
       if (lhs_type.Is<PtrType>() && rhs_type.Is<PtrType>() &&
           lhs_type.IsConvertibleTo(rhs_type)) {
-        bin_expr.type = std::make_unique<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
         break;
       }
       error_invalid_operand();
@@ -1454,7 +1460,7 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
     case BinaryOperator::kLor:
     case BinaryOperator::kLand:
       if (lhs_type.IsScalar() && rhs_type.IsScalar()) {
-        bin_expr.type = std::make_unique<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
         break;
       }
       error_invalid_operand();

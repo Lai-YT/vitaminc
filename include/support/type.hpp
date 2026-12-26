@@ -2,22 +2,23 @@
 #define VITAMINC_INCLUDE_SUPPORT_TYPE_HPP_
 
 #include <cstddef>
-#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "support/unique_ptr.hpp"
 
 /// @brief The abstract base class for all types.
 class Type {
  public:
   /// @return This type cast to `T`, or `nullptr` if the cast fails.
   template <typename T>
-  T* As() noexcept {
+  T* VITAMINC_NULLABLE As() noexcept {
     return dynamic_cast<T*>(this);
   }
   /// @return This type cast to `const T`, or `nullptr` if the cast fails.
   template <typename T>
-  const T* As() const noexcept {
+  const T* VITAMINC_NULLABLE As() const noexcept {
     return dynamic_cast<const T*>(this);
   }
   /// @return Whether this type can be dynamically cast to any of `T`.
@@ -67,14 +68,14 @@ class Type {
 
   /// @note Types that decay when using as parameters should implement their own
   /// decay rule.
-  virtual std::unique_ptr<Type> Decay() const noexcept {
+  virtual NonNullUniquePtr<Type> Decay() const noexcept {
     return this->Clone();
   }
 
   virtual std::size_t size()  // NOLINT(readability-identifier-naming)
       const = 0;
   virtual std::string ToString() const = 0;
-  virtual std::unique_ptr<Type> Clone() const = 0;
+  virtual NonNullUniquePtr<Type> Clone() const = 0;
 
   virtual ~Type() = default;
   Type() = default;
@@ -97,7 +98,7 @@ class Type {
 class UnknownType : public Type {
  public:
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
  private:
   // @note Shouldn't be called.
@@ -114,7 +115,7 @@ class VoidType : public Type {
   }
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 };
 
 /// @brief A signed 32-bit integer type.
@@ -123,7 +124,7 @@ class Int32Type : public Type {
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
  private:
   bool ConvertibleHook_(const Type& that) const noexcept override;
@@ -135,7 +136,7 @@ class UInt32Type : public Type {
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
  private:
   bool ConvertibleHook_(const Type& that) const noexcept override;
@@ -147,7 +148,7 @@ class CharType : public Type {
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
  private:
   bool ConvertibleHook_(const Type& that) const noexcept override;
@@ -158,7 +159,7 @@ class UCharType : public Type {
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
  private:
   bool ConvertibleHook_(const Type& that) const noexcept override;
@@ -169,7 +170,7 @@ class SCharType : public Type {
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
  private:
   bool ConvertibleHook_(const Type& that) const noexcept override;
@@ -177,7 +178,7 @@ class SCharType : public Type {
 
 class PtrType : public Type {
  public:
-  explicit PtrType(std::unique_ptr<Type> base_type)
+  explicit PtrType(NonNullUniquePtr<Type> base_type)
       : base_type_{std::move(base_type)} {}
 
   const Type& base_type()  // NOLINT(readability-identifier-naming)
@@ -188,18 +189,18 @@ class PtrType : public Type {
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
  private:
   bool ConvertibleHook_(const Type& that) const noexcept override;
-  std::unique_ptr<Type> base_type_;
+  NonNullUniquePtr<Type> base_type_;
 };
 
 class ArrType : public Type {
  public:
   /// @param element_type The type of a single element in the array.
   /// @param len An array type is incomplete if its length is 0.
-  explicit ArrType(std::unique_ptr<Type> element_type, std::size_t len = 0)
+  explicit ArrType(NonNullUniquePtr<Type> element_type, std::size_t len = 0)
       : element_type_{std::move(element_type)}, len_{len} {}
 
   const Type& element_type()  // NOLINT(readability-identifier-naming)
@@ -208,10 +209,10 @@ class ArrType : public Type {
   }
 
   bool IsEqual(const Type& that) const noexcept override;
-  std::unique_ptr<Type> Decay() const noexcept override;
+  NonNullUniquePtr<Type> Decay() const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
   bool IsIncomplete() const noexcept override {
     return len_ == 0;
@@ -219,14 +220,14 @@ class ArrType : public Type {
   std::size_t len() const;  // NOLINT(readability-identifier-naming)
 
  private:
-  std::unique_ptr<Type> element_type_;
+  NonNullUniquePtr<Type> element_type_;
   std::size_t len_;
 };
 
 class FuncType : public Type {
  public:
-  FuncType(std::unique_ptr<Type> return_type,
-           std::vector<std::unique_ptr<Type>> param_types,
+  FuncType(NonNullUniquePtr<Type> return_type,
+           std::vector<NonNullUniquePtr<Type>> param_types,
            bool is_variadic = false)
       : return_type_{std::move(return_type)},
         param_types_{std::move(param_types)},
@@ -238,7 +239,7 @@ class FuncType : public Type {
   }
 
   // XXX: Consider exposing iterators for constness.
-  const std::vector<std::unique_ptr<Type>>&
+  const std::vector<NonNullUniquePtr<Type>>&
   param_types()  // NOLINT(readability-identifier-naming)
       const noexcept {
     return param_types_;
@@ -254,23 +255,23 @@ class FuncType : public Type {
   }
 
   bool IsEqual(const Type& that) const noexcept override;
-  std::unique_ptr<Type> Decay() const noexcept override;
+  NonNullUniquePtr<Type> Decay() const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
  private:
-  std::unique_ptr<Type> return_type_;
-  std::vector<std::unique_ptr<Type>> param_types_;
+  NonNullUniquePtr<Type> return_type_;
+  std::vector<NonNullUniquePtr<Type>> param_types_;
   bool is_variadic_;
 };
 
 /// @brief Field stores the name and the type of a member in struct or union.
 struct Field {
   std::string id;
-  std::unique_ptr<Type> type;
+  NonNullUniquePtr<Type> type;
 
-  Field(std::string id, std::unique_ptr<Type> type)
+  Field(std::string id, NonNullUniquePtr<Type> type)
       : id{std::move(id)}, type{std::move(type)} {}
 };
 
@@ -283,7 +284,7 @@ class RecordType : public Type {
     return id().empty();
   }
   /// @return The fields of a record type.
-  virtual const std::vector<std::unique_ptr<Field>>&
+  virtual const std::vector<NonNullUniquePtr<Field>>&
   fields()  // NOLINT(readability-identifier-naming)
       const noexcept = 0;
   /// @brief Checks if `id` is a member of the record type.
@@ -312,10 +313,10 @@ class StructType : public RecordType {
  public:
   /// @param id The identifier of the struct type. May be empty ("") for unnamed
   /// structs.
-  StructType(std::string id, std::vector<std::unique_ptr<Field>> fields)
+  StructType(std::string id, std::vector<NonNullUniquePtr<Field>> fields)
       : id_{std::move(id)}, fields_{std::move(fields)} {}
 
-  const std::vector<std::unique_ptr<Field>>& fields() const noexcept override {
+  const std::vector<NonNullUniquePtr<Field>>& fields() const noexcept override {
     return fields_;
   }
   std::string id() const noexcept override;
@@ -333,21 +334,21 @@ class StructType : public RecordType {
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
  private:
   std::string id_;
-  std::vector<std::unique_ptr<Field>> fields_;
+  std::vector<NonNullUniquePtr<Field>> fields_;
 };
 
 class UnionType : public RecordType {
  public:
   /// @param id The identifier of the union type. May be empty ("") for unnamed
   /// unions.
-  UnionType(std::string id, std::vector<std::unique_ptr<Field>> fields)
+  UnionType(std::string id, std::vector<NonNullUniquePtr<Field>> fields)
       : id_{std::move(id)}, fields_{std::move(fields)} {}
 
-  const std::vector<std::unique_ptr<Field>>& fields() const noexcept override {
+  const std::vector<NonNullUniquePtr<Field>>& fields() const noexcept override {
     return fields_;
   }
   std::string id() const noexcept override;
@@ -365,11 +366,11 @@ class UnionType : public RecordType {
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
  private:
   std::string id_;
-  std::vector<std::unique_ptr<Field>> fields_;
+  std::vector<NonNullUniquePtr<Field>> fields_;
 };
 
 class EnumType : public Type {
@@ -391,7 +392,7 @@ class EnumType : public Type {
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
-  std::unique_ptr<Type> Clone() const override;
+  NonNullUniquePtr<Type> Clone() const override;
 
  private:
   std::string id_;
