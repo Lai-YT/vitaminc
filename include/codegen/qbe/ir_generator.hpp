@@ -135,14 +135,13 @@ class QbeIrGenerator : public NonModifyingVisitor {
   /// @brief Called by the code generation of `SwitchStmtNode` to generate the
   /// condition matching of the cases.
   void GenerateConditions_(const SwitchStmtNode&, const Sigil& first_cond_label,
-                           int ctrl_num);
+                           const Sigil& ctrl);
 
-  /// @brief Copy the bytes of `expr`'s type from its address to `dst_addr_num`.
-  void Memcpy_(int dst_addr_num, const ExprNode& expr);
+  /// @brief Copy the bytes of `expr`'s type from its address to `dst_addr`.
+  void Memcpy_(const Sigil& dst_addr, const ExprNode& expr);
   /// @param len In bytes.
-  template <typename DstAddrT, typename SrcAddrT>
-  void Memcpy_(DstAddrT dst_addr_num, SrcAddrT src_addr_num, std::size_t len) {
-    WriteInstr_("blit {}, {}, {}", src_addr_num, dst_addr_num, len);
+  void Memcpy_(const Sigil& dst_addr, const Sigil& src_addr, std::size_t len) {
+    WriteInstr_("blit {}, {}, {}", src_addr, dst_addr, len);
   }
 
   /// @brief Generates initializers recursively for a automatic-duration
@@ -150,7 +149,7 @@ class QbeIrGenerator : public NonModifyingVisitor {
   /// @param base_addr Base address of the variable.
   /// @param offset Offset of the current subobject from the base address.
   void GenerateAutoInitializers_(const Type& type, ExprNode& init,
-                                 int base_addr, std::size_t offset);
+                                 const Sigil& base_addr, std::size_t offset);
   /// @brief Generates initializers recursively for a static-duration variable.
   /// @param offset Offset of the next position in the global data, updated
   /// during generation.
