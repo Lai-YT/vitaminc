@@ -83,7 +83,7 @@ class QbeIrGenerator : public NonModifyingVisitor {
                                             : decl.id;
   }
 
-  qbe::compiler_generated::GlobalPointer RegisterStrLiteral_(std::string val);
+  Sigil RegisterStrLiteral_(std::string val);
 
   static constexpr auto kIndentStr = "\t";
 
@@ -97,11 +97,7 @@ class QbeIrGenerator : public NonModifyingVisitor {
   }
 
   /// @brief Writes the definition of a label with newline.
-  void WriteLabel_(const qbe::user_defined::BlockLabel& label) {
-    Write_("{}\n", label);
-  }
-  /// @brief Writes the definition of a label with newline.
-  void WriteLabel_(const qbe::compiler_generated::BlockLabel& label) {
+  void WriteLabel_(const Sigil& label) {
     Write_("{}\n", label);
   }
 
@@ -138,10 +134,8 @@ class QbeIrGenerator : public NonModifyingVisitor {
   void GenerateCases_(const SwitchStmtNode&);
   /// @brief Called by the code generation of `SwitchStmtNode` to generate the
   /// condition matching of the cases.
-  void GenerateConditions_(
-      const SwitchStmtNode&,
-      const qbe::compiler_generated::BlockLabel& first_cond_label,
-      int ctrl_num);
+  void GenerateConditions_(const SwitchStmtNode&, const Sigil& first_cond_label,
+                           int ctrl_num);
 
   /// @brief Copy the bytes of `expr`'s type from its address to `dst_addr_num`.
   void Memcpy_(int dst_addr_num, const ExprNode& expr);
