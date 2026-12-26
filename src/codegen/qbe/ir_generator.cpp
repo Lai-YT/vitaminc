@@ -957,8 +957,7 @@ void QbeIrGenerator::GenerateConditions_(const SwitchStmtNode& switch_stmt,
        i < e; ++i) {
     WriteLabel_(cond_label);
     const auto& case_block = ctx_->CurrentSwitchBlock().cases.at(i);
-    const auto expr = ctx_->CreateNextFuncScopeTempSigil();
-    WriteInstr_("{} =w copy {}", expr, case_block.value);
+    const auto expr = Sigil::CreateIntegerConstant(case_block.value);
     const auto match = ctx_->CreateNextFuncScopeTempSigil();
     WriteInstr_("{} =w ceqw {}, {}", match, ctrl, expr);
     const auto is_last_cond = i == e - 1;
@@ -1014,26 +1013,14 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
   }
 
   if (id_expr.type->Is<FuncType>()) {
-    auto addr = ctx_->CreateNextFuncScopeTempSigil();
-    WriteInstr_("{} =l copy {}", addr, Sigil::CreateGlobalPointer(id_expr.id));
-    ctx_->RecordPrevExprSigil(std::move(addr));
+    ctx_->RecordPrevExprSigil(Sigil::CreateGlobalPointer(id_expr.id));
     return;
   }
 
   if (id_expr.IsLvalue() || id_expr.type->Is<ArrType, RecordType>()) {
     if (id_expr.decl_ref->storage_duration == StorageDuration::kStatic) {
-      auto addr = ctx_->CreateNextFuncScopeTempSigil();
-      WriteInstr_(
-          "{} =l copy {}", addr,
+      ctx_->RecordPrevExprSigil(
           Sigil::CreateGlobalPointer(GetStaticVarName_(*id_expr.decl_ref)));
-      ctx_->RecordPrevExprSigil(std::move(addr));
-      return;
-    }
-    if (id_expr.type->Is<ArrType>()) {
-      auto addr = ctx_->CreateNextFuncScopeTempSigil();
-      WriteInstr_("{} =l copy {}", addr,
-                  ctx_->GetSigilOfDecl(*id_expr.decl_ref));
-      ctx_->RecordPrevExprSigil(std::move(addr));
       return;
     }
     ctx_->RecordPrevExprSigil(ctx_->GetSigilOfDecl(*id_expr.decl_ref));
@@ -1057,16 +1044,13 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
 }
 
 void QbeIrGenerator::Visit(const IntConstExprNode& int_expr) {
-  auto num = ctx_->CreateNextFuncScopeTempSigil();
-  WriteInstr_("{} =w copy {}", num, int_expr.val);
-  ctx_->RecordPrevExprSigil(std::move(num));
+  auto int_const_val = Sigil::CreateIntegerConstant(int_expr.val);
+  ctx_->RecordPrevExprSigil(std::move(int_const_val));
 }
 
 void QbeIrGenerator::Visit(const StrLiteralExprNode& str_expr) {
-  const auto ptr = RegisterStrLiteral_(str_expr.val + '\0');
-  auto addr = ctx_->CreateNextFuncScopeTempSigil();
-  WriteInstr_("{} =l copy {}", addr, ptr);
-  ctx_->RecordPrevExprSigil(std::move(addr));
+  auto ptr = RegisterStrLiteral_(str_expr.val + '\0');
+  ctx_->RecordPrevExprSigil(std::move(ptr));
 }
 
 void QbeIrGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
@@ -1340,8 +1324,8 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
             }
           },
           unary_expr.operand);
-      WriteInstr_("{} =w copy {}", res, operand_type.size());
-      ctx_->RecordPrevExprSigil(std::move(res));
+      ctx_->RecordPrevExprSigil(Sigil::CreateIntegerConstant(
+          static_cast<std::int64_t>(operand_type.size())));
     } break;
     default:
       break;

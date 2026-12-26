@@ -19,6 +19,9 @@ class Sigil {
     kFuncScopeTemp = '%',
     /// @brief User-defined Aggregate Types.
     kAggregateType = ':',
+    /// @brief Pure integer constant without a prefix.
+    /// @note Not an original QBE sigil; added for convenience.
+    kIntegerConstant,
   };
 
  public:
@@ -50,7 +53,14 @@ class Sigil {
     return Sigil{Sigil::Prefix::kAggregateType, name};
   }
 
+  static Sigil CreateIntegerConstant(std::int64_t int_const_val) {
+    return Sigil{int_const_val};
+  }
+
   std::string Repr() const {
+    if (prefix_ == Prefix::kIntegerConstant) {
+      return name_;
+    }
     return fmt::format("{}{}", static_cast<char>(prefix_), name_);
   }
 
@@ -60,6 +70,9 @@ class Sigil {
   Sigil(Prefix preifx, std::string_view name, int number)
       : prefix_{preifx}, name_{fmt::format("{}.{}", name, number)} {}
   Sigil(Prefix prefix, int number) : Sigil{prefix, "", number} {}
+
+  explicit Sigil(std::int64_t value)
+      : prefix_{Prefix::kIntegerConstant}, name_{std::to_string(value)} {}
 
   Prefix prefix_;
   std::string name_;
