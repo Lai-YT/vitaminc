@@ -108,7 +108,11 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
     auto* return_type = GetOrCreateLLVMType(func_type->return_type());
     std::vector<llvm::Type*> param_types;
     for (const auto& param_type : func_type->param_types()) {
-      param_types.push_back(GetOrCreateLLVMType(*param_type));
+      // Struct/union parameters are passed by the address on the caller's
+      // stack.
+      param_types.push_back(param_type->Is<RecordType>()
+                                ? builder_.getPtrTy()
+                                : GetOrCreateLLVMType(*param_type));
     }
     return llvm::FunctionType::get(return_type, param_types,
                                    func_type->IsVariadic());

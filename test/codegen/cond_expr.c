@@ -1,5 +1,9 @@
 int printf(char*, ...);
 
+struct S {
+  int x;
+};
+
 int main() {
   int i = 0;
   int j = 5;
@@ -11,5 +15,9 @@ int main() {
   printf("%d\n", p ? 1 : 0);
   p = &j;
   printf("%d\n", p ? 1 : 0);
+
+  struct S s1 = {1};
+  struct S s2 = {2};
+  printf("%d\n", (1 ? s2 : s1).x);
   return 0;
 }

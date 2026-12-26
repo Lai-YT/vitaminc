@@ -3,6 +3,7 @@
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/Twine.h>
 #include <llvm/IR/Argument.h>
+#include <llvm/IR/Attributes.h>
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Constant.h>
 #include <llvm/IR/Constants.h>
@@ -434,17 +435,29 @@ void LlvmIrGenerator::Visit(const FieldNode& field) {
 }
 
 void LlvmIrGenerator::Visit(const FuncDeclNode& func_decl) {
+  // NOTE: Struct/union parameters are passed by the address on the caller's
+  // stack. The callee is expected to copy them to its own stack.
+
   // If there's already a declaration, insert the function body to it.
   // Otherwise, create one.
   auto* func = module_.getFunction(func_decl.id);
   if (!func) {
-    // Explicit cast to llvm::FunctionType to avoid compiler error.
     auto* func_type = llvm::dyn_cast<llvm::FunctionType>(
         builder_helper_.GetOrCreateLLVMType(*(func_decl.type)));
     const auto linkage = (func_decl.linkage == Linkage::kInternal)
                              ? llvm::GlobalValue::InternalLinkage
                              : llvm::GlobalValue::ExternalLinkage;
     func = llvm::Function::Create(func_type, linkage, func_decl.id, module_);
+    for (std::size_t i = 0; i < func_decl.parameters.size(); ++i) {
+      const auto& param_type = *func_decl.parameters.at(i)->type;
+      if (param_type.Is<RecordType>()) {
+        auto* record_type = builder_helper_.GetOrCreateLLVMType(param_type);
+        func->addParamAttr(
+            i, llvm::Attribute::getWithByValType(context_, record_type));
+        func->addParamAttr(
+            i, llvm::Attribute::getWithAlignment(context_, llvm::Align(1)));
+      }
+    }
   }
 
   if (!func_decl.IsDefinition()) {
@@ -458,8 +471,15 @@ void LlvmIrGenerator::Visit(const FuncDeclNode& func_decl) {
     parameter->Accept(*this);
     arg.setName(parameter->id);
 
-    auto* addr = builder_.CreateAlloca(arg.getType());
-    builder_.CreateStore(&arg, addr);
+    auto* param_type = builder_helper_.GetOrCreateLLVMType(*parameter->type);
+    auto* addr = builder_.CreateAlloca(param_type);
+    if (parameter->type->Is<RecordType>()) {
+      // Copy the struct/union to the callee's stack.
+      builder_.CreateMemCpy(addr, llvm::MaybeAlign{}, &arg, llvm::MaybeAlign{},
+                            parameter->type->size());
+    } else {
+      builder_.CreateStore(&arg, addr);
+    }
     decl_to_val_[parameter.get()] = addr;
   }
 
@@ -814,8 +834,10 @@ void LlvmIrGenerator::Visit(const CondExprNode& cond_expr) {
   if (!is_void) {
     // NOTE: Since we do not know which operand will be executed in runtime, we
     // create a Phi node to merge both values.
-    auto* phi_res = builder_.CreatePHI(
-        builder_helper_.GetOrCreateLLVMType(*cond_expr.type), 2);
+    auto* phi_type = cond_expr.type->Is<RecordType>()
+                         ? builder_.getPtrTy()
+                         : builder_helper_.GetOrCreateLLVMType(*cond_expr.type);
+    auto* phi_res = builder_.CreatePHI(phi_type, 2);
     phi_res->addIncoming(second_val, second_bb);
     phi_res->addIncoming(third_val, third_bb);
     val_recorder.Record(phi_res);
@@ -832,32 +854,28 @@ void LlvmIrGenerator::Visit(const FuncCallExprNode& call_expr) {
   }
 
   call_expr.func_expr->Accept(*this);
-  auto* val = val_recorder.ValOfPrevExpr();
-  if (auto* func = llvm::dyn_cast<llvm::Function>(val)) {
-    auto* called_func = module_.getFunction(func->getName());
-    auto* return_res = builder_.CreateCall(called_func, arg_vals);
-    if (!call_expr.type->Is<VoidType>()) {
-      val_recorder.Record(return_res);
-    }
-  } else if (val->getType()->isPointerTy()) {
-    llvm::Type* expr_type = nullptr;
-    if (auto* ptr_type = call_expr.func_expr->type->As<PtrType>()) {
-      expr_type = builder_helper_.GetOrCreateLLVMType(ptr_type->base_type());
-    } else {
-      // If the expression is a dereferenced function pointer, the type of the
-      // value diverges from the type of the expression, with the former being a
-      // pointer type and the latter being a function type.
-      assert(call_expr.func_expr->type->Is<FuncType>());
-      expr_type =
-          builder_helper_.GetOrCreateLLVMType(*(call_expr.func_expr->type));
-    }
+  auto* func_addr = val_recorder.ValOfPrevExpr();
 
-    auto* func_type = llvm::dyn_cast<llvm::FunctionType>(expr_type);
-    assert(func_type);
-    auto* return_res = builder_.CreateCall(func_type, val, arg_vals);
-    if (!call_expr.type->Is<VoidType>()) {
-      val_recorder.Record(return_res);
+  const auto* ptr_type = call_expr.func_expr->type->As<PtrType>();
+  assert(ptr_type);
+  auto* func_type = llvm::dyn_cast<llvm::FunctionType>(
+      builder_helper_.GetOrCreateLLVMType(ptr_type->base_type()));
+  assert(func_type);
+  auto* call_inst = builder_.CreateCall(func_type, func_addr, arg_vals);
+  // NOTE: Struct/union parameters are passed by the address on the caller's
+  // stack. The callee is expected to copy them to its own stack.
+  for (std::size_t i = 0; i < call_expr.args.size(); ++i) {
+    const auto& arg_type = *call_expr.args.at(i)->type;
+    if (arg_type.Is<RecordType>()) {
+      auto* record_llvm_type = builder_helper_.GetOrCreateLLVMType(arg_type);
+      call_inst->addParamAttr(
+          i, llvm::Attribute::getWithByValType(context_, record_llvm_type));
+      call_inst->addParamAttr(
+          i, llvm::Attribute::getWithAlignment(context_, llvm::Align(1)));
     }
+  }
+  if (!call_expr.type->Is<VoidType>()) {
+    val_recorder.Record(call_inst);
   }
 }
 

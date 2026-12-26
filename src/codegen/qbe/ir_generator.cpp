@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -88,13 +89,14 @@ std::string GetLoadOp(const Type& type) {
 }
 
 std::string GetRegType(const Type& type) {
-  return type.Is<PtrType, ArrType, FuncType>() ? "l" : "w";
+  return type.Is<PtrType, ArrType, FuncType, RecordType>() ? "l" : "w";
 }
 
 std::size_t GetAlignment(const Type& type) {
   if (const auto* arr_type = type.As<ArrType>()) {
-    return arr_type->element_type().size();
-  } else if (type.Is<RecordType>()) {
+    return GetAlignment(arr_type->element_type());
+  }
+  if (type.Is<RecordType>()) {
     // NOTE: packed
     return 1;
   }
@@ -679,7 +681,7 @@ void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
 
 void QbeIrGenerator::Visit(const ParamNode& parameter) {
   auto id = ctx_->CreateNextFuncScopeTempSigil();
-  Write_("{} {}", GetRegType(*parameter.type), id);
+  Write_("{} {}", GetParamArgType_(*parameter.type), id);
   ctx_->SetSigilOfDecl(parameter, std::move(id));
 }
 
@@ -688,8 +690,16 @@ void QbeIrGenerator::AllocMemForParams_(
   for (const auto& param : parameters) {
     const auto id = ctx_->GetSigilOfDecl(*param);
     auto reg = ctx_->CreateNextFuncScopeTempSigil();
-    WriteInstr_("{0} =l alloc{1} {1}", reg, param->type->size());
-    WriteInstr_("{} {}, {}", GetStoreOp(*param->type), id, reg);
+    WriteInstr_("{} =l alloc{} {}", reg, GetAlignment(*param->type),
+                param->type->size());
+
+    // NOTE: Struct/union parameters are passed by the address on the caller's
+    // stack. The callee is expected to copy them to its own stack.
+    if (param->type->Is<RecordType>()) {
+      Memcpy_(reg, id, param->type->size());
+    } else {
+      WriteInstr_("{} {}, {}", GetStoreOp(*param->type), id, reg);
+    }
     // Update to store the new number.
     ctx_->SetSigilOfDecl(*param, std::move(reg));
   }
@@ -716,12 +726,19 @@ void QbeIrGenerator::Visit(const ExternDeclNode& extern_decl) {
 }
 
 void QbeIrGenerator::Visit(const TransUnitNode& trans_unit) {
+  // Buffer the translation unit body so aggregate `type` definitions can be
+  // emitted at the top of the QBE IR file before any function references them.
+  std::ostringstream body_buf;
+  cur_output_ = &body_buf;
+
   for (const auto& extern_decl : trans_unit.extern_decls) {
     extern_decl->Accept(*this);
   }
 
-  for (const auto* var_decl : deferred_static_vars_) {
-    EmitStaticVarData_(*var_decl);
+  cur_output_ = &output_;
+
+  for (const auto& [size, sigil] : agg_types_) {
+    Write_("type {} = align 1 {{ b {} }}\n", sigil, size);
   }
 
   for (auto i = std::size_t{0}; i < str_literals_.size(); ++i) {
@@ -730,6 +747,12 @@ void QbeIrGenerator::Visit(const TransUnitNode& trans_unit) {
            Sigil::CreateGlobalPointer("str", static_cast<int>(i)),
            EscapeString(str_literals_.at(i)));
   }
+
+  for (const auto* var_decl : deferred_static_vars_) {
+    EmitStaticVarData_(*var_decl);
+  }
+
+  output_ << body_buf.str();
 }
 
 void QbeIrGenerator::Visit(const IfStmtNode& if_stmt) {
@@ -1146,8 +1169,11 @@ void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
     Write_("{} ={} call {}(", res, GetRegType(*call_expr.type), func);
   }
   // Traverse the argument number along with the argument to get the type.
+  // NOTE: Struct/union parameters are passed by the address on the caller's
+  // stack. The callee is expected to copy them to its own stack.
   for (auto i = size_t{0}, e = arg_nums.size(); i < e; ++i) {
-    Write_("{} {}", GetRegType(*call_expr.args.at(i)->type), arg_nums.at(i));
+    Write_("{} {}", GetParamArgType_(*call_expr.args.at(i)->type),
+           arg_nums.at(i));
     if (i != e - 1) {
       Write_(", ");
     }
@@ -1552,6 +1578,23 @@ void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
   }
 }
 
+Sigil QbeIrGenerator::GetOrCreateAggregateType_(const RecordType& type) {
+  // Aggregate types are represented as byte sequences.
+  if (!agg_types_.count(type.size())) {
+    (void)agg_types_.emplace(
+        type.size(),
+        Sigil::CreateAggregateType("agg", static_cast<int>(type.size())));
+  }
+  return agg_types_.at(type.size());
+}
+
+std::string QbeIrGenerator::GetParamArgType_(const Type& type) {
+  if (const auto* record_type = type.As<RecordType>()) {
+    return GetOrCreateAggregateType_(*record_type).Repr();
+  }
+  return GetRegType(type);
+}
+
 void QbeIrGenerator::VWrite_(fmt::string_view format, fmt::format_args args) {
-  fmt::vprint(output_, format, args);
+  fmt::vprint(*cur_output_, format, args);
 }

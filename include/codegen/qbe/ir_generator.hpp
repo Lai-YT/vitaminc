@@ -68,6 +68,9 @@ class QbeIrGenerator : public NonModifyingVisitor {
 
  private:
   std::ostream& output_;
+  /// @note To allow output to buffers.
+  std::ostream* cur_output_ = &output_;
+  std::unordered_map<std::size_t, Sigil> agg_types_;
   std::unique_ptr<QbeContext> ctx_;
   std::vector<std::string> str_literals_;
   /// @brief Block-scope static variables whose `data` emission is deferred
@@ -84,6 +87,10 @@ class QbeIrGenerator : public NonModifyingVisitor {
   }
 
   Sigil RegisterStrLiteral_(std::string val);
+
+  /// @brief Returns the aggregate type corresponding to the given record type,
+  /// creating it if it does not exist.
+  Sigil GetOrCreateAggregateType_(const RecordType&);
 
   static constexpr auto kIndentStr = "\t";
 
@@ -164,6 +171,9 @@ class QbeIrGenerator : public NonModifyingVisitor {
   /// @param offset Offset of the next position in the static data, updated
   /// during emission.
   void WriteStaticZero_(std::size_t size, std::size_t& offset);
+
+  /// @brief Returns the QBE parameter/argument type string for `type`.
+  std::string GetParamArgType_(const Type& type);
 };
 
 #endif  // VITAMINC_INCLUDE_CODEGEN_QBE_IR_GENERATOR_HPP_
