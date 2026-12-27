@@ -62,9 +62,14 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
     return builder_.getInt8Ty();
   } else if (type.Is<PtrType>()) {
     return builder_.getPtrTy();
-  } else if (const auto* arr_type = type.As<ArrType>()) {
+  } else if (const auto* arr_type = type.As<ConstBoundArrType>()) {
     return llvm::ArrayType::get(GetOrCreateLLVMType(arr_type->element_type()),
                                 arr_type->len());
+  } else if (const auto* arr_type = type.As<UnboundedArrType>()) {
+    // External declarations such as `extern int arr[];` use `[0 x T]` until a
+    // definition provides the concrete bound.
+    return llvm::ArrayType::get(GetOrCreateLLVMType(arr_type->element_type()),
+                                0);
   } else if (const auto* struct_type = type.As<StructType>()) {
     // A prefix is needed to distinguish struct and union with the same name.
     const auto name =

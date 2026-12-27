@@ -100,8 +100,34 @@ NonNullUniquePtr<Type> TypeChecker::ResolveType_(const Type& type) {
   }
 
   if (const auto* arr_type = type.As<ArrType>()) {
-    return MakeNonNullUniquePtr<ArrType>(ResolveType_(arr_type->element_type()),
-                                         arr_type->len());
+    auto elem_type = ResolveType_(arr_type->element_type());
+    if (const auto* expr_arr = arr_type->As<ExprBoundArrType>()) {
+      const auto& len_expr = expr_arr->len_expr();
+      len_expr->Accept(*this);
+      // 6.7.5.2p1: If they are present, the expressions in brackets shall have
+      // integer type. If the expression is a constant expression, it shall have
+      // a value greater than zero.
+      if (!len_expr->type->IsInteger()) {
+        ErrorTypeAt_(len_expr->loc, "size of array has non-integer type '{}'",
+                     *len_expr->type);
+      }
+      if (!len_expr->int_const_val) {
+        ErrorAt_(len_expr->loc,
+                 "array size is not an integer constant expression");
+      }
+      if (*len_expr->int_const_val <= 0) {
+        ErrorAt_(len_expr->loc, "size of array must be positive (got {})",
+                 *len_expr->int_const_val);
+      }
+      return MakeNonNullUniquePtr<ConstBoundArrType>(
+          std::move(elem_type),
+          static_cast<std::size_t>(*len_expr->int_const_val));
+    }
+    if (const auto* const_arr = arr_type->As<ConstBoundArrType>()) {
+      return MakeNonNullUniquePtr<ConstBoundArrType>(std::move(elem_type),
+                                                     const_arr->len());
+    }
+    return MakeNonNullUniquePtr<UnboundedArrType>(std::move(elem_type));
   }
 
   if (const auto* func_type = type.As<FuncType>()) {
@@ -398,7 +424,7 @@ void TypeChecker::Visit(VarDeclNode& decl) {
                    "array initializer must be an initializer list");
         }
 
-        decl.type = MakeNonNullUniquePtr<ArrType>(
+        decl.type = MakeNonNullUniquePtr<ConstBoundArrType>(
             arr_type->element_type().Clone(), size);
       } else if (decl.IsDefinition()) {
         ErrorAt_(decl.loc, "array size missing in '{}'", decl.id);
@@ -928,7 +954,7 @@ void TypeChecker::Visit(StrLiteralExprNode& str_expr) {
   // are initialized with the individual bytes of the multibyte character
   // sequence; ...
   // 6.5.1p4 A string literal is an lvalue.
-  str_expr.type = MakeNonNullUniquePtr<ArrType>(
+  str_expr.type = MakeNonNullUniquePtr<ConstBoundArrType>(
       MakeNonNullUniquePtr<CharType>(), str_expr.val.size() + 1 /* null */);
   str_expr.value_category = ValueCategory::kLvalue;
 }

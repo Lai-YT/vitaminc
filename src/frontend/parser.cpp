@@ -41,8 +41,15 @@ NonNullUniquePtr<Type> ResolveType(NonNullUniquePtr<Type> resolved_type,
   if (const auto* arr_type = unknown_type->As<ArrType>()) {
     resolved_type =
         ResolveType(std::move(resolved_type), arr_type->element_type().Clone());
-    return MakeNonNullUniquePtr<ArrType>(std::move(resolved_type),
-                                         arr_type->len());
+    if (const auto* expr_arr = arr_type->As<ExprBoundArrType>()) {
+      return MakeNonNullUniquePtr<ExprBoundArrType>(std::move(resolved_type),
+                                                    expr_arr->len_expr());
+    }
+    if (const auto* const_arr = arr_type->As<ConstBoundArrType>()) {
+      return MakeNonNullUniquePtr<ConstBoundArrType>(std::move(resolved_type),
+                                                     const_arr->len());
+    }
+    return MakeNonNullUniquePtr<UnboundedArrType>(std::move(resolved_type));
   }
   if (const auto* func_type = unknown_type->As<FuncType>()) {
     resolved_type =
@@ -548,14 +555,7 @@ NonNullUniquePtr<DeclNode> Parser::DirectDeclarator_() {
 
   while (Check_("[") || Check_("(")) {
     if (Match_("[")) {
-      std::size_t len = 0;
-      if (!Match_("]")) {
-        const Token num = ExpectNum_();
-        Expect_("]");
-        len = static_cast<std::size_t>(num.num);
-      }
-      auto arr_type = MakeNonNullUniquePtr<ArrType>(
-          MakeNonNullUniquePtr<UnknownType>(), len);
+      auto arr_type = ParseArrayType_();
       auto type = ResolveType(std::move(arr_type), std::move(decl->type));
       decl->type = std::move(type);
     } else if (Match_("(")) {
@@ -578,6 +578,18 @@ NonNullUniquePtr<DeclNode> Parser::DirectDeclarator_() {
     }
   }
   return decl;
+}
+
+NonNullUniquePtr<ArrType> Parser::ParseArrayType_() {
+  if (Match_("]")) {
+    return MakeNonNullUniquePtr<UnboundedArrType>(
+        MakeNonNullUniquePtr<UnknownType>());
+  }
+  NullableUniquePtr<ExprNode> len_expr = AssignExpr_();
+  Expect_("]");
+  return MakeNonNullUniquePtr<ExprBoundArrType>(
+      MakeNonNullUniquePtr<UnknownType>(),
+      std::shared_ptr<ExprNode>{std::move(len_expr)});
 }
 
 // pointer_opt = "*"*
@@ -724,14 +736,7 @@ NonNullUniquePtr<Type> Parser::DirectAbstractDeclarator_() {
 
   while (Check_("[") || Check_("(")) {
     if (Match_("[")) {
-      std::size_t len = 0;
-      if (!Match_("]")) {
-        const Token num = ExpectNum_();
-        Expect_("]");
-        len = static_cast<std::size_t>(num.num);
-      }
-      auto arr_type = MakeNonNullUniquePtr<ArrType>(
-          MakeNonNullUniquePtr<UnknownType>(), len);
+      auto arr_type = ParseArrayType_();
       type = ResolveType(std::move(arr_type), std::move(type));
     } else if (Match_("(")) {
       auto param_list = ParameterTypeListOpt_();

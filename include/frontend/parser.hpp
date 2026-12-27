@@ -90,6 +90,7 @@ class Parser {
   NullableUniquePtr<ExprNode> InitDeclaratorInitializer_();
   NonNullUniquePtr<DeclNode> Declarator_();
   NonNullUniquePtr<DeclNode> DirectDeclarator_();
+  NonNullUniquePtr<ArrType> ParseArrayType_();
   int PointerOpt_();
 
   ParameterList ParameterTypeListOpt_();

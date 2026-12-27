@@ -348,7 +348,7 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
   if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
     const auto& inits = init_list->inits;
 
-    if (const auto* arr_type = type.As<ArrType>()) {
+    if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
         return GenerateStaticInitializers_(type, *inits.front(), offset);
@@ -413,7 +413,7 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
   }
 
   if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
-    if (const auto* arr_type = type.As<ArrType>()) {
+    if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       std::string bytes = str_lit->val;
       bytes.push_back('\0');
       const auto write_len = std::min(arr_type->len(), bytes.size());
@@ -454,7 +454,7 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
   if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
     const auto& inits = init_list->inits;
 
-    if (const auto* arr_type = type.As<ArrType>()) {
+    if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
         return GenerateAutoInitializers_(type, *inits.front(), base_addr,
@@ -532,7 +532,7 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
   const auto dest_addr = get_addr(offset);
 
   if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
-    if (const auto* arr_type = type.As<ArrType>()) {
+    if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       const auto copy_len = std::min(arr_type->len(), str_lit->val.size() + 1);
       const auto str_ptr = RegisterStrLiteral_(str_lit->val + '\0');
       Memcpy_(dest_addr, str_ptr, copy_len);

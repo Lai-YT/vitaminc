@@ -59,11 +59,13 @@ bool Type::IsUnsigned() const noexcept {
 }
 
 bool UnknownType::IsEqual(const Type& that) const noexcept {
-  assert(false);
+  assert(false && "UnknownType must be resolved before IsEqual");
+  return false;
 }
 
 std::size_t UnknownType::size() const {
-  assert(false);
+  assert(false && "cannot query size of an unknown type");
+  return 0;
 }
 
 std::string UnknownType::ToString() const {
@@ -179,7 +181,8 @@ bool VoidType::IsEqual(const Type& that) const noexcept {
 }
 
 std::size_t VoidType::size() const {
-  assert(false);
+  assert(false && "cannot query size of void type");
+  return 0;
 }
 
 std::string VoidType::ToString() const {
@@ -244,50 +247,85 @@ bool PtrType::ConvertibleHook_(const Type& that) const noexcept {
   return false;
 }
 
-bool ArrType::IsEqual(const Type& that) const noexcept {
-  const auto* that_arr = that.As<ArrType>();
-  if (!that_arr) {
-    return false;
-  }
-
-  // For two array types to be compatible, both shall have compatible element
-  // types, and if both size specifiers are present, and are integer constant
-  // expressions, then both size specifiers shall have the same constant
-  // value.
-
-  const auto& lhs = *element_type_;
-  const auto& rhs = *that_arr->element_type_;
-
-  if (IsIncomplete() || that_arr->IsIncomplete()) {
-    return lhs.IsEqual(rhs);
-  }
-
-  return lhs.IsEqual(rhs) && len_ == that_arr->len_;
-}
-
 NonNullUniquePtr<Type> ArrType::Decay() const noexcept {
   return MakeNonNullUniquePtr<PtrType>(element_type_->Clone());
 }
 
-/// @note The size of an array is (size of base type) * (number of elements).
-std::size_t ArrType::size() const {
-  assert(!IsIncomplete());
-  return element_type_->size() * len_;
-}
-
-std::string ArrType::ToString() const {
-  if (IsIncomplete()) {
-    return element_type_->ToString() + "[]";
+bool UnboundedArrType::IsEqual(const Type& that) const noexcept {
+  const auto* that_arr = that.As<ArrType>();
+  if (!that_arr) {
+    return false;
   }
-  return element_type_->ToString() + "[" + std::to_string(len_) + "]";
+  // An incomplete array type is compatible with any array type having a
+  // compatible element type.
+  assert(!that_arr->Is<ExprBoundArrType>());
+  return element_type().IsEqual(that_arr->element_type());
 }
 
-NonNullUniquePtr<Type> ArrType::Clone() const {
-  return MakeNonNullUniquePtr<ArrType>(element_type_->Clone(), len_);
+std::size_t UnboundedArrType::size() const {
+  assert(false && "cannot query size of an unbounded array type");
+  return 0;
 }
 
-std::size_t ArrType::len() const {
-  return len_;
+std::string UnboundedArrType::ToString() const {
+  return element_type().ToString() + "[]";
+}
+
+NonNullUniquePtr<Type> UnboundedArrType::Clone() const {
+  return MakeNonNullUniquePtr<UnboundedArrType>(element_type().Clone());
+}
+
+bool ConstBoundArrType::IsEqual(const Type& that) const noexcept {
+  const auto* that_arr = that.As<ArrType>();
+  if (!that_arr) {
+    return false;
+  }
+  assert(!that_arr->Is<ExprBoundArrType>());
+  if (!element_type().IsEqual(that_arr->element_type())) {
+    return false;
+  }
+  if (const auto* that_const = that_arr->As<ConstBoundArrType>()) {
+    return len_ == that_const->len_;
+  }
+  // Compatible with `UnboundedArrType` of the same element type.
+  return true;
+}
+
+/// @note The size of an array is (size of base type) * (number of elements).
+std::size_t ConstBoundArrType::size() const {
+  return element_type().size() * len_;
+}
+
+std::string ConstBoundArrType::ToString() const {
+  return element_type().ToString() + "[" + std::to_string(len_) + "]";
+}
+
+NonNullUniquePtr<Type> ConstBoundArrType::Clone() const {
+  return MakeNonNullUniquePtr<ConstBoundArrType>(element_type().Clone(), len_);
+}
+
+bool ExprBoundArrType::IsEqual(const Type&) const noexcept {
+  assert(false && "ExprBoundArrType must be resolved before IsEqual");
+  return false;
+}
+
+std::size_t ExprBoundArrType::size() const {
+  assert(false && "ExprBoundArrType must be resolved before size");
+  return 0;
+}
+
+std::string ExprBoundArrType::ToString() const {
+  return element_type().ToString() + "[<expr>]";
+}
+
+NonNullUniquePtr<Type> ExprBoundArrType::Clone() const {
+  return MakeNonNullUniquePtr<ExprBoundArrType>(element_type().Clone(),
+                                                len_expr_);
+}
+
+bool ExprBoundArrType::IsIncomplete() const noexcept {
+  assert(false && "ExprBoundArrType must be resolved before IsIncomplete");
+  return true;
 }
 
 bool FuncType::IsEqual(const Type& that) const noexcept {
@@ -313,7 +351,8 @@ NonNullUniquePtr<Type> FuncType::Decay() const noexcept {
 }
 
 std::size_t FuncType::size() const {
-  assert(false);
+  assert(false && "cannot query size of a function type");
+  return 0;
 }
 
 std::string FuncType::ToString() const {

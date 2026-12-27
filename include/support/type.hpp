@@ -2,11 +2,14 @@
 #define VITAMINC_INCLUDE_SUPPORT_TYPE_HPP_
 
 #include <cstddef>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "support/unique_ptr.hpp"
+
+struct ExprNode;
 
 /// @brief The abstract base class for all types.
 class Type {
@@ -196,32 +199,90 @@ class PtrType : public Type {
   NonNullUniquePtr<Type> base_type_;
 };
 
+/// @brief Abstract base class for array types.
+///
+/// Subclasses distinguish the syntactic/semantic states of an array bound.
 class ArrType : public Type {
  public:
-  /// @param element_type The type of a single element in the array.
-  /// @param len An array type is incomplete if its length is 0.
-  explicit ArrType(NonNullUniquePtr<Type> element_type, std::size_t len = 0)
-      : element_type_{std::move(element_type)}, len_{len} {}
+  explicit ArrType(NonNullUniquePtr<Type> element_type)
+      : element_type_{std::move(element_type)} {}
 
   const Type& element_type()  // NOLINT(readability-identifier-naming)
       const noexcept {
     return *element_type_;
   }
 
-  bool IsEqual(const Type& that) const noexcept override;
   NonNullUniquePtr<Type> Decay() const noexcept override;
+
+ private:
+  NonNullUniquePtr<Type> element_type_;
+};
+
+/// @brief An incomplete array type `T[]` with no bound specified.
+class UnboundedArrType : public ArrType {
+ public:
+  explicit UnboundedArrType(NonNullUniquePtr<Type> element_type)
+      : ArrType{std::move(element_type)} {}
+
+  bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
   NonNullUniquePtr<Type> Clone() const override;
 
   bool IsIncomplete() const noexcept override {
-    return len_ == 0;
+    return true;
   }
-  std::size_t len() const;  // NOLINT(readability-identifier-naming)
+};
+
+/// @brief A complete array type `T[N]` with a positive constant bound.
+class ConstBoundArrType : public ArrType {
+ public:
+  ConstBoundArrType(NonNullUniquePtr<Type> element_type, std::size_t len)
+      : ArrType{std::move(element_type)}, len_{len} {
+    assert(len_ > 0);
+  }
+
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  NonNullUniquePtr<Type> Clone() const override;
+
+  bool IsIncomplete() const noexcept override {
+    return false;
+  }
+
+  std::size_t len() const noexcept {  // NOLINT(readability-identifier-naming)
+    return len_;
+  }
 
  private:
-  NonNullUniquePtr<Type> element_type_;
   std::size_t len_;
+};
+
+/// @brief A parser-only array type `T[expr]` whose bound has not yet been
+/// evaluated by `TypeChecker`.
+class ExprBoundArrType : public ArrType {
+ public:
+  ExprBoundArrType(NonNullUniquePtr<Type> element_type,
+                   std::shared_ptr<ExprNode> len_expr)
+      : ArrType{std::move(element_type)}, len_expr_{std::move(len_expr)} {}
+
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  NonNullUniquePtr<Type> Clone() const override;
+
+  bool IsIncomplete() const noexcept override;
+
+  const std::shared_ptr<ExprNode>&
+  len_expr()  // NOLINT(readability-identifier-naming)
+      const noexcept {
+    return len_expr_;
+  }
+
+ private:
+  // shared pointer is used to allow cloning.
+  std::shared_ptr<ExprNode> len_expr_;
 };
 
 class FuncType : public Type {

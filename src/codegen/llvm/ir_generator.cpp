@@ -169,7 +169,7 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
   if (const auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
     const auto& inits = init_list->inits;
 
-    if (const auto* arr_type = type.As<ArrType>()) {
+    if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
         return GenerateInitializers_(type, *inits.front(), addr);
@@ -314,7 +314,7 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
   }
 
   if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
-    if (const auto* arr_type = type.As<ArrType>()) {
+    if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       if (is_global) {
         std::string bytes = str_lit->val;
         bytes.push_back('\0');

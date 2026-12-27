@@ -1,0 +1,2 @@
+arr_size_not_int.c:2:9: error:   int a["abc"];
+                                       ^ size of array has non-integer type 'char[4]'
