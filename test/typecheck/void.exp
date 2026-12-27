@@ -159,7 +159,8 @@ TransUnit <invalid loc>
               CastExpr <62:23> void*
                 UnaryExpr <62:30> int* &
                   IdExpr <62:31> x: int
-              IdExpr <62:35> ip: int*
+              CastExpr <62:35> void*
+                IdExpr <62:35> ip: int*
         ExprStmt <63:3>
           CastExpr <63:3> void
             IdExpr <63:9> cond_vp: void*

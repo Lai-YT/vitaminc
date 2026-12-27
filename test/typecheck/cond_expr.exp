@@ -13,5 +13,73 @@ TransUnit <invalid loc>
                 IntConstExpr <3:16> 4: int
               IntConstExpr <3:20> 2: int
               IntConstExpr <3:24> 3: int
-        ReturnStmt <4:3>
-          IntConstExpr <4:10> 0: int
+        DeclStmt <5:3>
+          VarDecl <5:9> vp: void*
+        DeclStmt <6:3>
+          VarDecl <6:8> p: int*
+        ExprStmt <7:3>
+          CondExpr <7:5> void*
+            IntConstExpr <7:3> 0: int
+            IdExpr <7:7> vp: void*
+            CastExpr <7:12> void*
+              IdExpr <7:12> p: int*
+        ExprStmt <8:3>
+          CondExpr <8:5> void*
+            IntConstExpr <8:3> 0: int
+            CastExpr <8:7> void*
+              IdExpr <8:7> p: int*
+            IdExpr <8:11> vp: void*
+        ExprStmt <9:3>
+          CondExpr <9:5> void*
+            IntConstExpr <9:3> 0: int
+            IdExpr <9:7> vp: void*
+            CastExpr <9:12> void*
+              IntConstExpr <9:12> 0: int
+        ExprStmt <10:3>
+          CondExpr <10:5> void*
+            IntConstExpr <10:3> 0: int
+            CastExpr <10:7> void*
+              IntConstExpr <10:7> 0: int
+            IdExpr <10:11> vp: void*
+        ExprStmt <11:3>
+          CondExpr <11:5> void*
+            IntConstExpr <11:3> 0: int
+            IdExpr <11:7> vp: void*
+            CastExpr <11:12> void*
+              CastExpr <11:12> int*
+                IntConstExpr <11:18> 0: int
+        ExprStmt <12:3>
+          CondExpr <12:5> void*
+            IntConstExpr <12:3> 0: int
+            CastExpr <12:7> void*
+              CastExpr <12:7> int*
+                IntConstExpr <12:13> 0: int
+            IdExpr <12:17> vp: void*
+        ExprStmt <13:3>
+          CondExpr <13:5> int*
+            IntConstExpr <13:3> 0: int
+            IdExpr <13:7> p: int*
+            CastExpr <13:11> int*
+              IntConstExpr <13:11> 0: int
+        ExprStmt <14:3>
+          CondExpr <14:5> int*
+            IntConstExpr <14:3> 0: int
+            CastExpr <14:7> int*
+              IntConstExpr <14:7> 0: int
+            IdExpr <14:11> p: int*
+        ExprStmt <15:3>
+          CondExpr <15:5> int*
+            IntConstExpr <15:3> 0: int
+            IdExpr <15:7> p: int*
+            CastExpr <15:11> int*
+              CastExpr <15:11> void*
+                IntConstExpr <15:18> 0: int
+        ExprStmt <16:3>
+          CondExpr <16:5> int*
+            IntConstExpr <16:3> 0: int
+            CastExpr <16:7> int*
+              CastExpr <16:7> void*
+                IntConstExpr <16:14> 0: int
+            IdExpr <16:18> p: int*
+        ReturnStmt <17:3>
+          IntConstExpr <17:10> 0: int

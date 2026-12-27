@@ -989,7 +989,7 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
     cond_expr.type = UsualArithmeticConvert_(then, or_else);
   } else if (then->type->IsEqual(*or_else->type)) {
     cond_expr.type = then->type->Clone();
-  } else if (then->type->Is<PtrType>() && or_else->type->Is<PtrType>()) {
+  } else if (then->type->Is<PtrType>() || or_else->type->Is<PtrType>()) {
     // If both the second and third operands are pointers or one is a null
     // pointer constant and the other is a pointer, the result type is a pointer
     // to a type qualified with all the type qualifiers of the types pointed-to
@@ -998,10 +998,20 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
     // types, the result type is a pointer to an appropriately qualified version
     // of the composite type; if one operand is a null pointer constant, the
     // result has the type of the other operand; ...
-    if (then->type->IsVoidPtr() || then->type->IsEqual(*or_else->type)) {
+    if (IsNullPointerConstant(*or_else)) {
+      ConvertIfNeeded_(*then->type, or_else);
+    }
+    if (IsNullPointerConstant(*then)) {
+      ConvertIfNeeded_(*or_else->type, then);
+    }
+    if (then->type->IsVoidPtr()) {
+      ConvertIfNeeded_(*then->type, or_else);
+    }
+    if (or_else->type->IsVoidPtr()) {
+      ConvertIfNeeded_(*or_else->type, then);
+    }
+    if (then->type->IsEqual(*or_else->type)) {
       cond_expr.type = then->type->Clone();
-    } else if (or_else->type->IsVoidPtr()) {
-      cond_expr.type = or_else->type->Clone();
     } else {
       error_incompatible_operand();
     }
