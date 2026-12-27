@@ -1,0 +1,2 @@
+func_decl_local_redefinition.c:3:7: error:   int foo();
+                                                 ^ redefinition of 'foo' as different kind of symbol

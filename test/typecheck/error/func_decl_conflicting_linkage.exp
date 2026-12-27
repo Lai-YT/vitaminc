@@ -1,0 +1,2 @@
+func_decl_conflicting_linkage.c:2:12: error: static int foo(int);
+                                                        ^ conflicting linkage for 'foo'

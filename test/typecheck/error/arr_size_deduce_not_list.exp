@@ -1,0 +1,2 @@
+arr_size_deduce_not_list.c:2:15: error:   int arr[] = 1;
+                                                      ^ array initializer must be an initializer list

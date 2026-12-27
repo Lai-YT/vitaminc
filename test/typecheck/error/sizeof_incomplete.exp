@@ -1,0 +1,2 @@
+sizeof_incomplete.c:3:10: error:   sizeof(*p);
+                                          ^ invalid application of 'sizeof' to an incomplete type 'void'

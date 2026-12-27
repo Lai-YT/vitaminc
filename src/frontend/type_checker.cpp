@@ -600,7 +600,10 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
 
   if (auto* local_sym = env_.ProbeSymbol(func_decl.id);
       local_sym && local_sym->linkage == Linkage::kNone) {
-    ErrorAt_(func_decl.loc, "redefinition of '{}'", func_decl.id);
+    // A block-scope identifier with no linkage cannot be redeclared as a
+    // function.
+    ErrorAt_(func_decl.loc, "redefinition of '{}' as different kind of symbol",
+             func_decl.id);
   }
 
   if (auto* linked_sym = linkage_symbols_.Probe(func_decl.id)) {
