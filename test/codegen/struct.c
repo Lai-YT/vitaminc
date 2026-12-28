@@ -17,6 +17,9 @@ int main(void) {
   struct Date d = {2025, 12, 28};
   printf("%d-%d-%d\n", d.year, d.month, d.day);
 
+  struct Point p_partial = {1};
+  printf("%d %d\n", p_partial.x, p_partial.y);
+
   struct Point p;
   p.x = 1;
   p.y = 2;

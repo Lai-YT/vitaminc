@@ -55,5 +55,9 @@ int main(void) {
   int big = 300;
   printf("%d %u\n", (char)big, (unsigned int)-1);
 
+  int null_as_int = (int)(void*)0;
+  int* int_as_ptr = (int*)0;
+  printf("%d %d\n", null_as_int, int_as_ptr == (void*)0);
+
   return 0;
 }

@@ -5,6 +5,7 @@ int puts(char* s);
 char* gp = "global ptr";
 char* gp2 = {"global brace ptr"};
 char ga[] = "global arr";
+char ga_list[] = {"global arr"};
 char ga_pad[8] = "abc";
 char ga_trunc[3] = "abcdef";
 char* g_ptrs[2] = {"one", "two"};
@@ -73,6 +74,7 @@ int main() {
   // Global char array initializers.
   printf("%d\n", sizeof(ga));
   puts(ga);
+  puts(ga_list);
   printf("%d\n", sum_bytes(ga_pad, 8));
   printf("%d\n", sum_bytes(ga_trunc, 3));
 

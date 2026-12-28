@@ -1,4 +1,3 @@
-int value;
 enum E {
-  A = value,
+  A = (0, 1),
 };
