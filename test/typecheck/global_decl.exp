@@ -15,14 +15,16 @@ TransUnit <invalid loc>
           IntConstExpr <3:21> 3: int
   ExternDecl <5:1>
     DeclStmt <5:1>
-      RecordDecl <5:8> struct animal definition
+      RecordDecl <5:8> struct Animal definition
         Field <6:7> lion: int
         Field <7:7> tiger: int
   ExternDecl <10:1>
     FuncDecl <10:5> main: int () definition
       CompoundStmt <10:12>
         ExprStmt <11:3>
-          IdExpr <11:3> c: int
+          SimpleAssignmentExpr <11:5> int
+            IdExpr <11:3> b: int
+            IdExpr <11:7> c: int
         ExprStmt <12:3>
           SimpleAssignmentExpr <12:10> int
             ArrSubExpr <12:3> int
@@ -31,9 +33,17 @@ TransUnit <invalid loc>
               IntConstExpr <12:7> 0: int
             IntConstExpr <12:12> 2: int
         DeclStmt <13:3>
-          VarDecl <13:17> cat: struct animal
-            InitListExpr <13:23> struct animal
+          VarDecl <13:17> cat: struct Animal
+            InitListExpr <13:23> struct Animal
               IntConstExpr <13:24> 1: int
               IntConstExpr <13:27> 1: int
         ReturnStmt <14:3>
-          IntConstExpr <14:10> 0: int
+          BinaryExpr <14:21> int +
+            BinaryExpr <14:12> int +
+              IdExpr <14:10> b: int
+              ArrSubExpr <14:14> int
+                CastExpr <14:14> int*
+                  IdExpr <14:14> arr: int[3]
+                IntConstExpr <14:18> 0: int
+            RecordMemExpr <14:23> .lion: int
+              IdExpr <14:23> cat: struct Animal

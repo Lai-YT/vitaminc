@@ -2,27 +2,51 @@ TransUnit <invalid loc>
   ExternDecl <1:1>
     FuncDecl <1:5> main: int () definition
       CompoundStmt <1:12>
-        ExprStmt <2:3>
-          BinaryExpr <2:5> int >
-            IntConstExpr <2:3> 1: int
-            IntConstExpr <2:7> 2: int
-        ExprStmt <3:3>
-          BinaryExpr <3:5> int <
-            IntConstExpr <3:3> 1: int
-            IntConstExpr <3:7> 2: int
-        ExprStmt <4:3>
-          BinaryExpr <4:5> int >=
-            IntConstExpr <4:3> 1: int
-            IntConstExpr <4:8> 2: int
-        ExprStmt <5:3>
-          BinaryExpr <5:5> int <=
-            IntConstExpr <5:3> 1: int
-            IntConstExpr <5:8> 2: int
-        ExprStmt <6:3>
-          BinaryExpr <6:5> int ==
-            IntConstExpr <6:3> 1: int
-            IntConstExpr <6:8> 2: int
-        ExprStmt <7:3>
-          BinaryExpr <7:5> int !=
-            IntConstExpr <7:3> 1: int
-            IntConstExpr <7:8> 2: int
+        DeclStmt <2:3>
+          VarDecl <2:7> a: int
+            IntConstExpr <2:11> 1: int
+        DeclStmt <3:3>
+          VarDecl <3:7> b: int
+            IntConstExpr <3:11> 2: int
+        DeclStmt <4:3>
+          VarDecl <4:7> r1: int
+            BinaryExpr <4:14> int >
+              IdExpr <4:12> a: int
+              IdExpr <4:16> b: int
+        DeclStmt <5:3>
+          VarDecl <5:7> r2: int
+            BinaryExpr <5:14> int <
+              IdExpr <5:12> a: int
+              IdExpr <5:16> b: int
+        DeclStmt <6:3>
+          VarDecl <6:7> r3: int
+            BinaryExpr <6:14> int >=
+              IdExpr <6:12> a: int
+              IdExpr <6:17> b: int
+        DeclStmt <7:3>
+          VarDecl <7:7> r4: int
+            BinaryExpr <7:14> int <=
+              IdExpr <7:12> a: int
+              IdExpr <7:17> b: int
+        DeclStmt <8:3>
+          VarDecl <8:7> r5: int
+            BinaryExpr <8:14> int ==
+              IdExpr <8:12> a: int
+              IdExpr <8:17> b: int
+        DeclStmt <9:3>
+          VarDecl <9:7> r6: int
+            BinaryExpr <9:14> int !=
+              IdExpr <9:12> a: int
+              IdExpr <9:17> b: int
+        ReturnStmt <10:3>
+          BinaryExpr <10:33> int +
+            BinaryExpr <10:28> int +
+              BinaryExpr <10:23> int +
+                BinaryExpr <10:18> int +
+                  BinaryExpr <10:13> int +
+                    IdExpr <10:10> r1: int
+                    IdExpr <10:15> r2: int
+                  IdExpr <10:20> r3: int
+                IdExpr <10:25> r4: int
+              IdExpr <10:30> r5: int
+            IdExpr <10:35> r6: int

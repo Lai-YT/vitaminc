@@ -1,49 +1,32 @@
-char g_c = 65;
-unsigned int g_u = 10 + 20;
+struct Header {
+  int tag;
+  int len;
+};
 
-char to_char(int x) {
-  return x;
-}
+struct Derived {
+  int tag;
+  int len;
+  char payload[4];
+};
 
-unsigned int to_uint(char c) {
-  return c;
-}
+void helper(void) {}
 
 int main() {
-  char c = 10;
   unsigned int u = 20;
-  unsigned u2 = 30;
-  int i = c;
-  int j = u;
-
-  // Integer promotions.
-  int p1 = +c;
-  int p2 = -c;
-  int p3 = ~c;
-  int p4 = c << 1;
-
-  // Usual arithmetic conversions.
-  int a1 = c + i;
-  unsigned int a2 = c + u;
-  unsigned int a3 = i + u;
-  int cmp = i < u;
-  unsigned int cond = 1 ? c : u;
-  -(1 * -2147483648);
-
-  // Assignment and function call conversions.
-  c = i;
-  u = i;
-  u = to_uint(i);
-  c = to_char(u2);
-
-  // Explicit casts.
   char ec = (char)300;
   unsigned int eu = (unsigned int)-1;
   int ei = (int)u;
-  char ep = (int)&ec;
+  char ep = (char)(int)&ec;
 
-  int sc = sizeof(char);
-  int su = sizeof(unsigned int);
+  struct Derived d;
+  d.tag = 7;
+  d.len = 12;
+  struct Header* h = (struct Header*)&d;
 
-  return 0;
+  char arr[4] = "abc";
+  void* vp_arr = (void*)arr;
+  void* vp_fn = (void*)helper;
+  void* vp_null = (void*)0;
+
+  return ei + (int)ec + (int)eu + ep + h->tag + (vp_arr != vp_fn) + (vp_null == (void*)0);
 }

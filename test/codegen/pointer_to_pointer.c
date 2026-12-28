@@ -1,6 +1,10 @@
 int printf(char*, ...);
 
-int main() {
+int add_ptr_ptrs(int** x, int** y) {
+  return **x + **y;
+}
+
+int main(void) {
   int a = 10;
   int* pa = &a;
   int** ppa = &pa;
@@ -13,6 +17,7 @@ int main() {
 
   **ppa = 30;
   printf("%d\n", b);
+  printf("%d\n", add_ptr_ptrs(&pa, &pb));
 
   return 0;
 }

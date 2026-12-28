@@ -1,13 +1,13 @@
 int main() {
-  int a = 0;
+  int i = 0;
+  int sum = 0;
   do {
-    if (1) {
-      a = 5;
+    i = i + 1;
+    if (i == 2) {
       continue;
     }
-    a = 0;
+    sum = sum + i;
+  } while (i < 5);
 
-  } while (a < 5);
-
-  return 0;
+  return sum;
 }

@@ -2,29 +2,30 @@ int printf(char*, ...);
 
 int *global_ptr;
 
-int main() {
+int add_ptrs(int* x, int* y) {
+  return *x + *y;
+}
+
+int main(void) {
   int a = 10;
   int *b = &a, *c;
   printf("%d\n", a);
 
   *b = 5;
-  printf("%d\n", a);
-  printf("%d\n", *b);
+  printf("%d %d\n", a, *b);
 
   c = b;
   *c = 4;
-  printf("%d\n", a);
-  printf("%d\n", *c);
+  printf("%d %d\n", a, *c);
 
   int* d = c;
   *d = 3;
-  printf("%d\n", a);
-  printf("%d\n", *d);
+  printf("%d %d\n", a, *d);
 
   int x = 1;
   int y = 2;
-  int z = *&x + *&y;
-  printf("%d\n", z);
+  printf("%d\n", *&x + *&y);
+  printf("%d\n", add_ptrs(&x, &y));
 
   global_ptr = &x;
   printf("%d\n", *global_ptr);

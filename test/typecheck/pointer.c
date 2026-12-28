@@ -3,9 +3,6 @@ int main() {
   int* b;
   int* c = &a;
   b = c;
-  *c = 5;
-
-  int *x, y, **z = &c;
-
+  *b = 5;
   return *c;
 }

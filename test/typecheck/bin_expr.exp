@@ -2,69 +2,58 @@ TransUnit <invalid loc>
   ExternDecl <1:1>
     FuncDecl <1:5> main: int () definition
       CompoundStmt <1:12>
-        ExprStmt <2:3>
-          BinaryExpr <2:5> int +
-            IntConstExpr <2:3> 1: int
-            IntConstExpr <2:7> 2: int
-        ExprStmt <3:3>
-          BinaryExpr <3:5> int -
-            IntConstExpr <3:3> 1: int
-            IntConstExpr <3:7> 2: int
-        ExprStmt <4:3>
-          BinaryExpr <4:5> int *
-            IntConstExpr <4:3> 1: int
-            IntConstExpr <4:7> 2: int
-        ExprStmt <5:3>
-          BinaryExpr <5:5> int /
-            IntConstExpr <5:3> 1: int
-            IntConstExpr <5:7> 2: int
-        ExprStmt <6:3>
-          BinaryExpr <6:5> int %
-            IntConstExpr <6:3> 1: int
-            IntConstExpr <6:7> 2: int
-        ExprStmt <7:3>
-          BinaryExpr <7:21> int +
-            BinaryExpr <7:13> int +
-              BinaryExpr <7:5> int -
-                IntConstExpr <7:3> 1: int
-                BinaryExpr <7:9> int *
-                  IntConstExpr <7:7> 2: int
-                  IntConstExpr <7:11> 3: int
-              BinaryExpr <7:17> int /
-                IntConstExpr <7:15> 4: int
-                IntConstExpr <7:19> 5: int
-            BinaryExpr <7:25> int %
-              IntConstExpr <7:23> 6: int
-              IntConstExpr <7:27> 2: int
-        ExprStmt <8:3>
-          BinaryExpr <8:5> int &
-            IntConstExpr <8:3> 1: int
-            IntConstExpr <8:7> 4: int
-        ExprStmt <9:3>
-          BinaryExpr <9:5> int |
-            IntConstExpr <9:3> 1: int
-            IntConstExpr <9:7> 2: int
-        ExprStmt <10:3>
-          BinaryExpr <10:5> int ^
-            IntConstExpr <10:3> 1: int
-            IntConstExpr <10:7> 3: int
-        ExprStmt <11:3>
-          BinaryExpr <11:5> int <<
-            IntConstExpr <11:3> 1: int
-            IntConstExpr <11:8> 16: int
-        ExprStmt <12:3>
-          BinaryExpr <12:9> int >>
-            IntConstExpr <12:3> 65536: int
-            IntConstExpr <12:12> 16: int
-        ExprStmt <13:3>
-          BinaryExpr <13:5> int &&
-            IntConstExpr <13:3> 1: int
-            IntConstExpr <13:8> 1: int
-        ExprStmt <14:3>
-          BinaryExpr <14:5> int ||
-            IntConstExpr <14:3> 0: int
-            IntConstExpr <14:8> 0: int
-        ExprStmt <15:3>
-          BinaryExpr <15:4> int ,
-            IntConstExpr <15:3> 1: int
-            IntConstExpr <15:6> 2: int
+        DeclStmt <2:3>
+          VarDecl <2:7> x: int
+            IntConstExpr <2:11> 10: int
+        DeclStmt <3:3>
+          VarDecl <3:7> y: int
+            IntConstExpr <3:11> 3: int
+        DeclStmt <4:3>
+          VarDecl <4:7> arith: int
+            BinaryExpr <4:37> int %
+              BinaryExpr <4:33> int /
+                BinaryExpr <4:23> int *
+                  BinaryExpr <4:18> int +
+                    IdExpr <4:16> x: int
+                    IdExpr <4:20> y: int
+                  BinaryExpr <4:28> int -
+                    IdExpr <4:26> x: int
+                    IdExpr <4:30> y: int
+                IdExpr <4:35> y: int
+              IntConstExpr <4:39> 2: int
+        DeclStmt <5:3>
+          VarDecl <5:7> bits: int
+            BinaryExpr <5:43> int |
+              BinaryExpr <5:32> int |
+                BinaryExpr <5:22> int |
+                  BinaryExpr <5:17> int &
+                    IdExpr <5:15> x: int
+                    IdExpr <5:19> y: int
+                  BinaryExpr <5:27> int ^
+                    IdExpr <5:25> x: int
+                    IdExpr <5:29> y: int
+                BinaryExpr <5:37> int <<
+                  IntConstExpr <5:35> 1: int
+                  IntConstExpr <5:40> 4: int
+              BinaryExpr <5:49> int >>
+                IntConstExpr <5:46> 64: int
+                IntConstExpr <5:52> 2: int
+        DeclStmt <6:3>
+          VarDecl <6:7> logic: int
+            BinaryExpr <6:32> int ||
+              BinaryExpr <6:22> int &&
+                BinaryExpr <6:18> int >
+                  IdExpr <6:16> x: int
+                  IntConstExpr <6:20> 0: int
+                BinaryExpr <6:27> int >
+                  IdExpr <6:25> y: int
+                  IntConstExpr <6:29> 0: int
+              BinaryExpr <6:38> int ==
+                IdExpr <6:36> x: int
+                IntConstExpr <6:41> 0: int
+        ReturnStmt <7:3>
+          BinaryExpr <7:23> int +
+            BinaryExpr <7:16> int +
+              IdExpr <7:10> arith: int
+              IdExpr <7:18> bits: int
+            IdExpr <7:25> logic: int

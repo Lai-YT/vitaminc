@@ -1,82 +1,37 @@
 int printf(char*, ...);
 
-int main() {
-  //
-  // switch statement
-  //
-  switch (3) {
-    case 0:
-      printf("%d\n", 1);
+int dispatch(int op, int sub) {
+  int res = 0;
+  switch (op) {
+    case 1:
+      res = 10;
       break;
+    case 2:
+      switch (sub) {
+        case 0:
+          res = 20;
+          break;
+        default:
+          res = 21;
+          break;
+      }
+      break;
+    default:
+      res = 100;
+      /* fallthrough */
     case 3:
-      printf("%d\n", 2);
+      res = res + 30;
       break;
-    default:
-      printf("%d\n", 3);
   }
-  printf("%d\n", 4);
+  return res;
+}
 
-  //
-  // switch statement default in the middle and fall through
-  //
-  switch (3) {
-    case 1:
-      printf("%d\n", 5);
-      break;
-    default:
-      printf("%d\n", 6);  // <- Should execute this line.
-    case 2:
-      printf("%d\n", 7);  // <- And then fall through to this line.
-  }
-  printf("%d\n", 8);
-
-  //
-  // Nested switch statement
-  //
-  switch (2) {
-    case 1:
-      switch (1) {
-        case 1:
-          printf("%d\n", 9);
-          break;
-        case 2:
-          printf("%d\n", 10);
-          break;
-        default:
-          printf("%d\n", 11);
-          break;
-      }
-      printf("%d\n", 12);
-      break;
-    case 2:
-      switch (1) {
-        case 1:
-          printf("%d\n", 13);  // <- Should execute this line.
-          break;
-        case 2:
-          printf("%d\n", 14);
-          break;
-        default:
-          printf("%d\n", 15);
-          break;
-      }
-      printf("%d\n", 16);
-      break;
-    default:
-      switch (1) {
-        case 1:
-          printf("%d\n", 17);
-          break;
-        case 2:
-          printf("%d\n", 18);
-          break;
-        default:
-          printf("%d\n", 19);
-          break;
-      }
-      printf("%d\n", 20);
-  }
-  printf("%d\n", 21);
-
+int main(void) {
+  printf("%d %d %d %d %d\n",
+         dispatch(1, 0),
+         dispatch(2, 0),
+         dispatch(2, 5),
+         dispatch(3, 0),
+         dispatch(9, 0));
   return 0;
 }

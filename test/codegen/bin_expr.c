@@ -1,18 +1,15 @@
 int printf(char*, ...);
 
-int main() {
+int main(void) {
+  int x = 7;
+  int y = 6;
   printf("%d\n", 7 % 6 + 5 * 4 - 3 / 2 + 1);
-  printf("%d\n", 5 | 4);
-  printf("%d\n", 5 ^ 4);
-  printf("%d\n", 5 & 4);
-  printf("%d\n", 1 << 16);
-  printf("%d\n", -1 << 31);
-  printf("%d\n", 65536 >> 16);
-  printf("%d\n", -1 >> 16);
-  printf("%d\n", 4 && 3);
-  printf("%d\n", 0 && 2);
-  printf("%d\n", 5 || 0);
-  printf("%d\n", 0 || 0);
-  printf("%d\n", (1, 2));
+  printf("%d\n", x % y + 5 * 4 - 3 / 2 + 1);
+  printf("%d %d %d\n", 5 | 4, 5 ^ 4, 5 & 4);
+  printf("%d %d %d\n", x | y, x ^ y, x & y);
+  printf("%d %d\n", 1 << 16, -1 << 31);
+  printf("%d %d\n", 65536 >> 16, -1 >> 16);
+  printf("%d %d %d %d\n", 4 && 3, 0 && 2, 5 || 0, 0 || 0);
+  printf("%d %d\n", (x > 0) && (y > 0), (x == 0) || (y == 0));
   return 0;
 }

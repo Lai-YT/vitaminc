@@ -3,8 +3,8 @@ TransUnit <invalid loc>
     FuncDecl <1:5> main: int () definition
       CompoundStmt <1:12>
         DeclStmt <2:3>
-          VarDecl <2:7> j: int
-            IntConstExpr <2:11> 0: int
+          VarDecl <2:7> sum: int
+            IntConstExpr <2:13> 0: int
         DeclStmt <3:3>
           VarDecl <3:7> i: int
         ForStmt <4:3>
@@ -12,21 +12,21 @@ TransUnit <invalid loc>
             SimpleAssignmentExpr <4:10> int
               IdExpr <4:8> i: int
               IntConstExpr <4:12> 0: int
-          BinaryExpr <4:28> int <
-            IdExpr <4:26> i: int
-            IntConstExpr <4:30> 5: int
-          SimpleAssignmentExpr <4:35> int
-            IdExpr <4:33> i: int
-            BinaryExpr <4:39> int +
-              IdExpr <4:37> i: int
-              IntConstExpr <4:41> 1: int
-          CompoundStmt <4:44>
+          BinaryExpr <4:17> int <
+            IdExpr <4:15> i: int
+            IntConstExpr <4:19> 5: int
+          SimpleAssignmentExpr <4:24> int
+            IdExpr <4:22> i: int
+            BinaryExpr <4:28> int +
+              IdExpr <4:26> i: int
+              IntConstExpr <4:30> 1: int
+          CompoundStmt <4:33>
             ExprStmt <5:5>
-              SimpleAssignmentExpr <5:7> int
-                IdExpr <5:5> j: int
-                BinaryExpr <5:11> int +
-                  IdExpr <5:9> j: int
-                  IntConstExpr <5:13> 1: int
+              SimpleAssignmentExpr <5:9> int
+                IdExpr <5:5> sum: int
+                BinaryExpr <5:15> int +
+                  IdExpr <5:11> sum: int
+                  IdExpr <5:17> i: int
         ForStmt <7:3>
           LoopInit <7:8>
             DeclStmt <7:8>
@@ -34,20 +34,27 @@ TransUnit <invalid loc>
                 IntConstExpr <7:16> 0: int
               VarDecl <7:19> b: int
                 IntConstExpr <7:23> 5: int
-          BinaryExpr <7:39> int <
-            IdExpr <7:37> a: int
-            IdExpr <7:41> b: int
-          SimpleAssignmentExpr <7:46> int
-            IdExpr <7:44> a: int
-            BinaryExpr <7:50> int +
-              IdExpr <7:48> a: int
-              IntConstExpr <7:52> 1: int
-          CompoundStmt <7:55>
+          BinaryExpr <7:28> int <
+            IdExpr <7:26> a: int
+            IdExpr <7:30> b: int
+          SimpleAssignmentExpr <7:35> int
+            IdExpr <7:33> a: int
+            BinaryExpr <7:39> int +
+              IdExpr <7:37> a: int
+              IntConstExpr <7:41> 1: int
+          CompoundStmt <7:44>
             ExprStmt <8:5>
-              SimpleAssignmentExpr <8:7> int
-                IdExpr <8:5> j: int
-                BinaryExpr <8:11> int +
-                  IdExpr <8:9> j: int
-                  IntConstExpr <8:13> 1: int
-        ReturnStmt <11:3>
-          IntConstExpr <11:10> 0: int
+              SimpleAssignmentExpr <8:9> int
+                IdExpr <8:5> sum: int
+                BinaryExpr <8:15> int +
+                  IdExpr <8:11> sum: int
+                  IdExpr <8:17> a: int
+        ForStmt <10:3>
+          LoopInit <10:8>
+            NullStmt <10:8>
+          NullStmt <10:9>
+          NullStmt <10:10>
+          CompoundStmt <10:12>
+            BreakStmt <11:5>
+        ReturnStmt <14:3>
+          IdExpr <14:10> sum: int

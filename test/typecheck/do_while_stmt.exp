@@ -18,5 +18,17 @@ TransUnit <invalid loc>
           BinaryExpr <5:14> int <
             IdExpr <5:12> i: int
             IntConstExpr <5:16> 5: int
-        ReturnStmt <7:3>
-          IntConstExpr <7:10> 0: int
+        WhileStmt <7:3>
+          // Do
+          ExprStmt <8:5>
+            SimpleAssignmentExpr <8:7> int
+              IdExpr <8:5> i: int
+              BinaryExpr <8:11> int -
+                IdExpr <8:9> i: int
+                IntConstExpr <8:13> 1: int
+          // While
+          BinaryExpr <9:12> int >
+            IdExpr <9:10> i: int
+            IntConstExpr <9:14> 0: int
+        ReturnStmt <11:3>
+          IdExpr <11:10> i: int

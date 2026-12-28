@@ -3,14 +3,26 @@ TransUnit <invalid loc>
     FuncDecl <1:5> main: int () definition
       CompoundStmt <1:12>
         DeclStmt <2:3>
-          VarDecl <2:7> i: int
-            IntConstExpr <2:11> 0: int
+          VarDecl <2:7> uninit: int
         DeclStmt <3:3>
-          VarDecl <3:7> j: int
+          VarDecl <3:7> init: int
+            IntConstExpr <3:14> 0: int
         DeclStmt <4:3>
           VarDecl <4:7> a: int
           VarDecl <4:10> b: int
             IntConstExpr <4:14> 1: int
           VarDecl <4:17> c: int
           VarDecl <4:20> d: int
-            IntConstExpr <4:24> 0: int
+            IdExpr <4:24> init: int
+        ExprStmt <5:3>
+          SimpleAssignmentExpr <5:10> int
+            IdExpr <5:3> uninit: int
+            IdExpr <5:12> d: int
+        ReturnStmt <6:3>
+          BinaryExpr <6:20> int +
+            BinaryExpr <6:16> int +
+              BinaryExpr <6:12> int +
+                IdExpr <6:10> a: int
+                IdExpr <6:14> b: int
+              IdExpr <6:18> c: int
+            IdExpr <6:22> uninit: int

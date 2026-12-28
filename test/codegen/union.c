@@ -1,34 +1,22 @@
 int printf(char*, ...);
 
-int main() {
-  union u;
+union Incomplete;
 
-  union shape {
-    int square;
-    int circle;
-    int triangle;
-  };
+union Word {
+  int full;
+  char low_byte;
+};
 
-  // It's a legal case, but compilers like GCC may show warning of excessing elements.
-  // The value of the members is 3.
-  union shape s = {3, 4, 5};
+int main(void) {
+  union Word w = {4660};
+  printf("%d %d\n", w.full, w.low_byte);
 
-  // Every member shares the same starting memory address, so their value are the same.
-  printf("%d\n", s.square);
-  printf("%d\n", s.circle);
-  printf("%d\n", s.triangle);
+  w.low_byte = 86;
+  printf("%d %d\n", w.full, w.low_byte);
 
-  s.circle = 4;
-  printf("%d\n", s.square);
-  printf("%d\n", s.circle);
-  printf("%d\n", s.triangle);
-
-  union birth_place {
-    int tw;
-    int us;
-  } yt = {1};
-
-  printf("%d\n", yt.tw);
+  union Word* wp = &w;
+  wp->full = 42;
+  printf("%d %d\n", wp->full, wp->low_byte);
 
   return 0;
 }

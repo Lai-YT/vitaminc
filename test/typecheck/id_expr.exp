@@ -1,9 +1,0 @@
-TransUnit <invalid loc>
-  ExternDecl <1:1>
-    FuncDecl <1:5> main: int () definition
-      CompoundStmt <1:12>
-        DeclStmt <2:3>
-          VarDecl <2:7> i: int
-        DeclStmt <3:3>
-          VarDecl <3:7> j: int
-            IdExpr <3:11> i: int

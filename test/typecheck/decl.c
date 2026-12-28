@@ -1,5 +1,7 @@
 int main() {
-  int i = 0;
-  int j;
-  int a, b = 1, c, d = 0;
+  int uninit;
+  int init = 0;
+  int a, b = 1, c, d = init;
+  uninit = d;
+  return a + b + c + uninit;
 }

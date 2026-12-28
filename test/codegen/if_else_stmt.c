@@ -1,50 +1,22 @@
 int printf(char*, ...);
 
-int main() {
-  //
-  // if statement
-  //
-  if (1) {
-    printf("%d\n", 1);
-  }
-  printf("%d\n", 2);
-
-  //
-  // if-else statement
-  //
-  if (1) {
-    printf("%d\n", 3);
+int classify(int x) {
+  int res = 0;
+  if (x < 0) {
+    res = -1;
+  } else if (x == 0) {
+    res = 0;
   } else {
-    printf("%d\n", 4);
-  }
-
-  //
-  // Nested if-else statement
-  // Each part is consist of another if-else statement and an if statement.
-  //
-  if (1) {
-    if (1) {
-      printf("%d\n", 5);
+    if (x < 10) {
+      res = 1;
     } else {
-      printf("%d\n", 6);
+      res = 2;
     }
-    if (1) {
-      printf("%d\n", 7);
-    }
-    printf("%d\n", 8);
-  } else {
-    printf("%d\n", 9);
-    if (1) {
-      printf("%d\n", 10);
-    } else {
-      printf("%d\n", 11);
-    }
-    if (1) {
-      printf("%d\n", 12);
-    }
-    printf("%d\n", 13);
   }
-  printf("%d\n", 14);
+  return res;
+}
 
+int main(void) {
+  printf("%d %d %d %d\n", classify(-5), classify(0), classify(5), classify(15));
   return 0;
 }

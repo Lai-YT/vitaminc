@@ -1,168 +1,98 @@
 TransUnit <invalid loc>
   ExternDecl <1:1>
     DeclStmt <1:1>
-      VarDecl <1:6> g_c: char
-        CastExpr <1:12> char
-          IntConstExpr <1:12> 65: int
-  ExternDecl <2:1>
-    DeclStmt <2:1>
-      VarDecl <2:14> g_u: unsigned int
-        CastExpr <2:23> unsigned int
-          BinaryExpr <2:23> int +
-            IntConstExpr <2:20> 10: int
-            IntConstExpr <2:25> 20: int
-  ExternDecl <4:1>
-    FuncDecl <4:6> to_char: char (int) definition
-      Param <4:18> x: int
-      CompoundStmt <4:21>
-        ReturnStmt <5:3>
-          CastExpr <5:10> char
-            IdExpr <5:10> x: int
-  ExternDecl <8:1>
-    FuncDecl <8:14> to_uint: unsigned int (char) definition
-      Param <8:27> c: char
-      CompoundStmt <8:30>
-        ReturnStmt <9:3>
-          CastExpr <9:10> unsigned int
-            IdExpr <9:10> c: char
+      RecordDecl <1:8> struct Header definition
+        Field <2:7> tag: int
+        Field <3:7> len: int
+  ExternDecl <6:1>
+    DeclStmt <6:1>
+      RecordDecl <6:8> struct Derived definition
+        Field <7:7> tag: int
+        Field <8:7> len: int
+        Field <9:8> payload: char[4]
   ExternDecl <12:1>
-    FuncDecl <12:5> main: int () definition
-      CompoundStmt <12:12>
-        DeclStmt <13:3>
-          VarDecl <13:8> c: char
-            CastExpr <13:12> char
-              IntConstExpr <13:12> 10: int
-        DeclStmt <14:3>
-          VarDecl <14:16> u: unsigned int
-            CastExpr <14:20> unsigned int
-              IntConstExpr <14:20> 20: int
+    FuncDecl <12:6> helper: void () definition
+      CompoundStmt <12:19>
+  ExternDecl <14:1>
+    FuncDecl <14:5> main: int () definition
+      CompoundStmt <14:12>
         DeclStmt <15:3>
-          VarDecl <15:12> u2: unsigned int
-            CastExpr <15:17> unsigned int
-              IntConstExpr <15:17> 30: int
+          VarDecl <15:16> u: unsigned int
+            CastExpr <15:20> unsigned int
+              IntConstExpr <15:20> 20: int
         DeclStmt <16:3>
-          VarDecl <16:7> i: int
-            CastExpr <16:11> int
-              IdExpr <16:11> c: char
+          VarDecl <16:8> ec: char
+            CastExpr <16:13> char
+              IntConstExpr <16:19> 300: int
         DeclStmt <17:3>
-          VarDecl <17:7> j: int
-            CastExpr <17:11> int
-              IdExpr <17:11> u: unsigned int
-        DeclStmt <20:3>
-          VarDecl <20:7> p1: int
-            UnaryExpr <20:12> int +
-              CastExpr <20:13> int
-                IdExpr <20:13> c: char
+          VarDecl <17:16> eu: unsigned int
+            CastExpr <17:21> unsigned int
+              UnaryExpr <17:35> int -
+                IntConstExpr <17:36> 1: int
+        DeclStmt <18:3>
+          VarDecl <18:7> ei: int
+            CastExpr <18:12> int
+              IdExpr <18:17> u: unsigned int
+        DeclStmt <19:3>
+          VarDecl <19:8> ep: char
+            CastExpr <19:13> char
+              CastExpr <19:19> int
+                UnaryExpr <19:24> char* &
+                  IdExpr <19:25> ec: char
         DeclStmt <21:3>
-          VarDecl <21:7> p2: int
-            UnaryExpr <21:12> int -
-              CastExpr <21:13> int
-                IdExpr <21:13> c: char
-        DeclStmt <22:3>
-          VarDecl <22:7> p3: int
-            UnaryExpr <22:12> int ~
-              CastExpr <22:13> int
-                IdExpr <22:13> c: char
-        DeclStmt <23:3>
-          VarDecl <23:7> p4: int
-            BinaryExpr <23:14> int <<
-              CastExpr <23:12> int
-                IdExpr <23:12> c: char
-              IntConstExpr <23:17> 1: int
+          VarDecl <21:18> d: struct Derived
+        ExprStmt <22:3>
+          SimpleAssignmentExpr <22:9> int
+            RecordMemExpr <22:3> .tag: int
+              IdExpr <22:3> d: struct Derived
+            IntConstExpr <22:11> 7: int
+        ExprStmt <23:3>
+          SimpleAssignmentExpr <23:9> int
+            RecordMemExpr <23:3> .len: int
+              IdExpr <23:3> d: struct Derived
+            IntConstExpr <23:11> 12: int
+        DeclStmt <24:3>
+          VarDecl <24:18> h: struct Header*
+            CastExpr <24:22> struct Header*
+              UnaryExpr <24:38> struct Derived* &
+                IdExpr <24:39> d: struct Derived
         DeclStmt <26:3>
-          VarDecl <26:7> a1: int
-            BinaryExpr <26:14> int +
-              CastExpr <26:12> int
-                IdExpr <26:12> c: char
-              IdExpr <26:16> i: int
+          VarDecl <26:8> arr: char[4]
+            StrLiteralExpr <26:17> "abc": char[4]
         DeclStmt <27:3>
-          VarDecl <27:16> a2: unsigned int
-            BinaryExpr <27:23> unsigned int +
-              CastExpr <27:21> unsigned int
-                CastExpr <27:21> int
-                  IdExpr <27:21> c: char
-              IdExpr <27:25> u: unsigned int
+          VarDecl <27:9> vp_arr: void*
+            CastExpr <27:18> void*
+              CastExpr <27:25> char*
+                IdExpr <27:25> arr: char[4]
         DeclStmt <28:3>
-          VarDecl <28:16> a3: unsigned int
-            BinaryExpr <28:23> unsigned int +
-              CastExpr <28:21> unsigned int
-                IdExpr <28:21> i: int
-              IdExpr <28:25> u: unsigned int
+          VarDecl <28:9> vp_fn: void*
+            CastExpr <28:17> void*
+              CastExpr <28:24> void (*)()
+                IdExpr <28:24> helper: void ()
         DeclStmt <29:3>
-          VarDecl <29:7> cmp: int
-            BinaryExpr <29:15> int <
-              CastExpr <29:13> unsigned int
-                IdExpr <29:13> i: int
-              IdExpr <29:17> u: unsigned int
-        DeclStmt <30:3>
-          VarDecl <30:16> cond: unsigned int
-            CondExpr <30:25> unsigned int
-              IntConstExpr <30:23> 1: int
-              CastExpr <30:27> unsigned int
-                CastExpr <30:27> int
-                  IdExpr <30:27> c: char
-              IdExpr <30:31> u: unsigned int
-        ExprStmt <31:3>
-          UnaryExpr <31:3> unsigned int -
-            BinaryExpr <31:7> unsigned int *
-              CastExpr <31:5> unsigned int
-                IntConstExpr <31:5> 1: int
-              UnaryExpr <31:9> unsigned int -
-                IntConstExpr <31:10> 2147483648: unsigned int
-        ExprStmt <34:3>
-          SimpleAssignmentExpr <34:5> char
-            IdExpr <34:3> c: char
-            CastExpr <34:7> char
-              IdExpr <34:7> i: int
-        ExprStmt <35:3>
-          SimpleAssignmentExpr <35:5> unsigned int
-            IdExpr <35:3> u: unsigned int
-            CastExpr <35:7> unsigned int
-              IdExpr <35:7> i: int
-        ExprStmt <36:3>
-          SimpleAssignmentExpr <36:5> unsigned int
-            IdExpr <36:3> u: unsigned int
-            FuncCallExpr <36:7> unsigned int
-              CastExpr <36:7> unsigned int (*)(char)
-                IdExpr <36:7> to_uint: unsigned int (char)
-              CastExpr <36:15> char
-                IdExpr <36:15> i: int
-        ExprStmt <37:3>
-          SimpleAssignmentExpr <37:5> char
-            IdExpr <37:3> c: char
-            FuncCallExpr <37:7> char
-              CastExpr <37:7> char (*)(int)
-                IdExpr <37:7> to_char: char (int)
-              CastExpr <37:15> int
-                IdExpr <37:15> u2: unsigned int
-        DeclStmt <40:3>
-          VarDecl <40:8> ec: char
-            CastExpr <40:13> char
-              IntConstExpr <40:19> 300: int
-        DeclStmt <41:3>
-          VarDecl <41:16> eu: unsigned int
-            CastExpr <41:21> unsigned int
-              UnaryExpr <41:35> int -
-                IntConstExpr <41:36> 1: int
-        DeclStmt <42:3>
-          VarDecl <42:7> ei: int
-            CastExpr <42:12> int
-              IdExpr <42:17> u: unsigned int
-        DeclStmt <43:3>
-          VarDecl <43:8> ep: char
-            CastExpr <43:13> char
-              CastExpr <43:13> int
-                UnaryExpr <43:18> char* &
-                  IdExpr <43:19> ec: char
-        DeclStmt <45:3>
-          VarDecl <45:7> sc: int
-            CastExpr <45:12> int
-              UnaryExpr <45:12> unsigned int sizeof
-                char
-        DeclStmt <46:3>
-          VarDecl <46:7> su: int
-            CastExpr <46:12> int
-              UnaryExpr <46:12> unsigned int sizeof
-                unsigned int
-        ReturnStmt <48:3>
-          IntConstExpr <48:10> 0: int
+          VarDecl <29:9> vp_null: void*
+            CastExpr <29:19> void*
+              IntConstExpr <29:26> 0: int
+        ReturnStmt <31:3>
+          BinaryExpr <31:67> int +
+            BinaryExpr <31:47> int +
+              BinaryExpr <31:38> int +
+                BinaryExpr <31:33> int +
+                  BinaryExpr <31:23> int +
+                    BinaryExpr <31:13> int +
+                      IdExpr <31:10> ei: int
+                      CastExpr <31:15> int
+                        IdExpr <31:20> ec: char
+                    CastExpr <31:25> int
+                      IdExpr <31:30> eu: unsigned int
+                  CastExpr <31:35> int
+                    IdExpr <31:35> ep: char
+                RecordMemExpr <31:40> ->tag: int
+                  IdExpr <31:40> h: struct Header*
+              BinaryExpr <31:57> int !=
+                IdExpr <31:50> vp_arr: void*
+                IdExpr <31:60> vp_fn: void*
+            BinaryExpr <31:78> int ==
+              IdExpr <31:70> vp_null: void*
+              CastExpr <31:81> void*
+                IntConstExpr <31:88> 0: int

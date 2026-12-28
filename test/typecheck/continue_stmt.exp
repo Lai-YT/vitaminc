@@ -3,27 +3,36 @@ TransUnit <invalid loc>
     FuncDecl <1:5> main: int () definition
       CompoundStmt <1:12>
         DeclStmt <2:3>
-          VarDecl <2:7> a: int
+          VarDecl <2:7> i: int
             IntConstExpr <2:11> 0: int
-        WhileStmt <3:3>
+        DeclStmt <3:3>
+          VarDecl <3:7> sum: int
+            IntConstExpr <3:13> 0: int
+        WhileStmt <4:3>
           // Do
-          CompoundStmt <3:6>
-            IfStmt <4:5>
-              IntConstExpr <4:9> 1: int
+          CompoundStmt <4:6>
+            ExprStmt <5:5>
+              SimpleAssignmentExpr <5:7> int
+                IdExpr <5:5> i: int
+                BinaryExpr <5:11> int +
+                  IdExpr <5:9> i: int
+                  IntConstExpr <5:13> 1: int
+            IfStmt <6:5>
+              BinaryExpr <6:11> int ==
+                IdExpr <6:9> i: int
+                IntConstExpr <6:14> 2: int
               // Then
-              CompoundStmt <4:12>
-                ExprStmt <5:7>
-                  SimpleAssignmentExpr <5:9> int
-                    IdExpr <5:7> a: int
-                    IntConstExpr <5:11> 5: int
-                ContinueStmt <6:7>
-            ExprStmt <8:5>
-              SimpleAssignmentExpr <8:7> int
-                IdExpr <8:5> a: int
-                IntConstExpr <8:9> 0: int
+              CompoundStmt <6:17>
+                ContinueStmt <7:7>
+            ExprStmt <9:5>
+              SimpleAssignmentExpr <9:9> int
+                IdExpr <9:5> sum: int
+                BinaryExpr <9:15> int +
+                  IdExpr <9:11> sum: int
+                  IdExpr <9:17> i: int
           // While
           BinaryExpr <10:14> int <
-            IdExpr <10:12> a: int
+            IdExpr <10:12> i: int
             IntConstExpr <10:16> 5: int
         ReturnStmt <12:3>
-          IntConstExpr <12:10> 0: int
+          IdExpr <12:10> sum: int

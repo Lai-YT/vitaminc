@@ -1,17 +1,54 @@
 TransUnit <invalid loc>
   ExternDecl <1:1>
-    FuncDecl <1:5> main: int () definition
-      CompoundStmt <1:12>
+    FuncDecl <1:5> classify: int (int) definition
+      Param <1:18> x: int
+      CompoundStmt <1:21>
         DeclStmt <2:3>
-          VarDecl <2:7> i: int
-            IntConstExpr <2:11> 2: int
+          VarDecl <2:7> result: int
+            IntConstExpr <2:16> 0: int
         IfStmt <3:3>
           BinaryExpr <3:9> int >
-            IdExpr <3:7> i: int
+            IdExpr <3:7> x: int
             IntConstExpr <3:11> 0: int
           // Then
-          CompoundStmt <3:14>
-            ReturnStmt <4:5>
-              IdExpr <4:12> i: int
-        ReturnStmt <7:3>
-          IntConstExpr <7:10> 0: int
+          ExprStmt <4:5>
+            SimpleAssignmentExpr <4:12> int
+              IdExpr <4:5> result: int
+              IntConstExpr <4:14> 1: int
+        IfStmt <6:3>
+          BinaryExpr <6:9> int <
+            IdExpr <6:7> x: int
+            IntConstExpr <6:11> 0: int
+          // Then
+          CompoundStmt <6:14>
+            ExprStmt <7:5>
+              SimpleAssignmentExpr <7:12> int
+                IdExpr <7:5> result: int
+                UnaryExpr <7:14> int -
+                  IntConstExpr <7:15> 1: int
+          // Else
+          CompoundStmt <8:10>
+            ExprStmt <9:5>
+              SimpleAssignmentExpr <9:12> int
+                IdExpr <9:5> result: int
+                BinaryExpr <9:21> int +
+                  IdExpr <9:14> result: int
+                  IntConstExpr <9:23> 1: int
+        IfStmt <12:3>
+          BinaryExpr <12:9> int ==
+            IdExpr <12:7> x: int
+            IntConstExpr <12:12> 0: int
+          // Then
+          ReturnStmt <13:5>
+            IntConstExpr <13:12> 0: int
+          // Else
+          ReturnStmt <15:5>
+            IdExpr <15:12> result: int
+  ExternDecl <18:1>
+    FuncDecl <18:5> main: int () definition
+      CompoundStmt <18:12>
+        ReturnStmt <19:3>
+          FuncCallExpr <19:10> int
+            CastExpr <19:10> int (*)(int)
+              IdExpr <19:10> classify: int (int)
+            IntConstExpr <19:19> 2: int

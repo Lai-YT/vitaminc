@@ -18,14 +18,8 @@ TransUnit <invalid loc>
         ExprStmt <6:3>
           SimpleAssignmentExpr <6:6> int
             UnaryExpr <6:3> int *
-              IdExpr <6:4> c: int*
+              IdExpr <6:4> b: int*
             IntConstExpr <6:8> 5: int
-        DeclStmt <8:3>
-          VarDecl <8:8> x: int*
-          VarDecl <8:11> y: int
-          VarDecl <8:16> z: int**
-            UnaryExpr <8:20> int** &
-              IdExpr <8:21> c: int*
-        ReturnStmt <10:3>
-          UnaryExpr <10:10> int *
-            IdExpr <10:11> c: int*
+        ReturnStmt <7:3>
+          UnaryExpr <7:10> int *
+            IdExpr <7:11> c: int*
