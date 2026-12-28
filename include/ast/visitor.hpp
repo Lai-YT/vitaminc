@@ -1,139 +1,161 @@
 #ifndef VITAMINC_INCLUDE_AST_VISITOR_HPP_
 #define VITAMINC_INCLUDE_AST_VISITOR_HPP_
 
+#include <cassert>
 #include <type_traits>
+#include <utility>
 
-// Forward declarations to fix the acyclic problem with name only dependency.
-// NOTE: update the list every time a new kind of node is introduced.
+#include "ast/ast.hpp"
 
-struct AstNode;
-struct StmtNode;
-struct ExprNode;
-struct DeclNode;
-struct DeclStmtNode;
-struct VarDeclNode;
-struct RecordDeclNode;
-struct FieldNode;
-struct EnumConstDeclNode;
-struct EnumDeclNode;
-struct FuncDeclNode;
-struct ParamNode;
-struct LoopInitNode;
-struct CompoundStmtNode;
-struct ExternDeclNode;
-struct TransUnitNode;
-struct IfStmtNode;
-struct WhileStmtNode;
-struct ForStmtNode;
-struct ReturnStmtNode;
-struct GotoStmtNode;
-struct BreakStmtNode;
-struct ContinueStmtNode;
-struct SwitchStmtNode;
-struct LabeledStmtNode;
-struct IdLabeledStmtNode;
-struct CaseStmtNode;
-struct DefaultStmtNode;
-struct ExprStmtNode;
-struct InitListExprNode;
-struct NullExprNode;
-struct IdExprNode;
-struct ConstExprNode;
-struct IntConstExprNode;
-struct StrLiteralExprNode;
-struct ArrSubExprNode;
-struct CondExprNode;
-struct FuncCallExprNode;
-struct PostfixArithExprNode;
-struct RecordMemExprNode;
-struct UnaryExprNode;
-struct CastExprNode;
-struct BinaryExprNode;
-struct AssignmentExprNode;
-struct SimpleAssignmentExprNode;
+#define DISPATCH_CASE(NAME) \
+  case AstNode::NodeKind::k##NAME: \
+    return DerivedPtr_()->Visit##NAME(static_cast<CondMut<NAME##Node>&>(node), \
+                                      std::forward<ParamTys>(args)...);
 
-/// @tparam is_modifying If `true`, `Visit()` takes a non-const reference of the
-/// visitable; otherwise, a const reference. Default to `false`.
-/// @note This is an abstract class.
-/// @note For concrete Visitors, define `Visit()` on the classes that you care
-/// about, others will do nothing by default.
-template <bool is_modifying = false>
-class Visitor {
+#define DEFAULT_VISIT(NAME, BASE) \
+  RetTy Visit##NAME(CondMut<NAME##Node>& node, ParamTys... args) { \
+    return DerivedPtr_()->Visit##BASE(node, std::forward<ParamTys>(args)...); \
+  }
+
+/// @brief CRTP-based AST visitor (analogous to Clang's `StmtVisitor`),
+/// dispatching on `AstNode::NodeKind` without virtual `Accept()` methods.
+///
+/// @tparam Derived The concrete visitor subclass.
+/// @tparam RetTy Return type of `Visit(...)`. Defaults to `void`.
+/// @tparam is_modifying If `true`, visit methods receive non-const references;
+/// otherwise, const references. Defaults to `false`.
+/// @tparam ParamTys Extra parameter types forwarded to every `Visit*` call.
+template <typename Derived, typename RetTy = void, bool is_modifying = false,
+          typename... ParamTys>
+class AstVisitor {
  public:
   /// @brief Conditionally mutable.
   template <typename Visitable>
   using CondMut = std::conditional_t<is_modifying, Visitable, const Visitable>;
 
-  // Notice that the `Visit()` function is also defined for abstract classes.
-  // This is to provide the fallback operation for all concrete classes derived
-  // from such abstract class.
+  RetTy Visit(CondMut<AstNode>& node, ParamTys... args) {
+    switch (node.kind) {
+      DISPATCH_CASE(DeclStmt)
+      DISPATCH_CASE(VarDecl)
+      DISPATCH_CASE(RecordDecl)
+      DISPATCH_CASE(Field)
+      DISPATCH_CASE(EnumConstDecl)
+      DISPATCH_CASE(EnumDecl)
+      DISPATCH_CASE(FuncDecl)
+      DISPATCH_CASE(Param)
+      DISPATCH_CASE(LoopInit)
+      DISPATCH_CASE(CompoundStmt)
+      DISPATCH_CASE(ExternDecl)
+      DISPATCH_CASE(TransUnit)
+      DISPATCH_CASE(IfStmt)
+      DISPATCH_CASE(WhileStmt)
+      DISPATCH_CASE(ForStmt)
+      DISPATCH_CASE(ReturnStmt)
+      DISPATCH_CASE(GotoStmt)
+      DISPATCH_CASE(BreakStmt)
+      DISPATCH_CASE(ContinueStmt)
+      DISPATCH_CASE(SwitchStmt)
+      DISPATCH_CASE(IdLabeledStmt)
+      DISPATCH_CASE(CaseStmt)
+      DISPATCH_CASE(DefaultStmt)
+      DISPATCH_CASE(ExprStmt)
+      DISPATCH_CASE(InitListExpr)
+      DISPATCH_CASE(NullExpr)
+      DISPATCH_CASE(IdExpr)
+      DISPATCH_CASE(IntConstExpr)
+      DISPATCH_CASE(StrLiteralExpr)
+      DISPATCH_CASE(ArrSubExpr)
+      DISPATCH_CASE(CondExpr)
+      DISPATCH_CASE(FuncCallExpr)
+      DISPATCH_CASE(PostfixArithExpr)
+      DISPATCH_CASE(RecordMemExpr)
+      DISPATCH_CASE(UnaryExpr)
+      DISPATCH_CASE(CastExpr)
+      DISPATCH_CASE(BinaryExpr)
+      DISPATCH_CASE(SimpleAssignmentExpr)
+    }
+    assert(false && "unreachable AstNode::NodeKind");
+    return RetTy();
+  }
 
-  virtual void Visit(CondMut<AstNode>&) {}
-  virtual void Visit(CondMut<StmtNode>&) {}
-  virtual void Visit(CondMut<ExprNode>&) {}
-  virtual void Visit(CondMut<DeclStmtNode>&) {}
-  virtual void Visit(CondMut<DeclNode>&) {}
-  virtual void Visit(CondMut<VarDeclNode>&) {}
-  virtual void Visit(CondMut<RecordDeclNode>&) {}
-  virtual void Visit(CondMut<FieldNode>&) {}
-  virtual void Visit(CondMut<EnumConstDeclNode>&) {}
-  virtual void Visit(CondMut<EnumDeclNode>&) {}
-  virtual void Visit(CondMut<FuncDeclNode>&) {}
-  virtual void Visit(CondMut<ParamNode>&) {}
-  virtual void Visit(CondMut<LoopInitNode>&) {}
-  virtual void Visit(CondMut<CompoundStmtNode>&) {}
-  virtual void Visit(CondMut<ExternDeclNode>&) {}
-  virtual void Visit(CondMut<TransUnitNode>&) {}
-  virtual void Visit(CondMut<IfStmtNode>&) {}
-  virtual void Visit(CondMut<WhileStmtNode>&) {}
-  virtual void Visit(CondMut<ForStmtNode>&) {}
-  virtual void Visit(CondMut<ReturnStmtNode>&) {}
-  virtual void Visit(CondMut<GotoStmtNode>&) {}
-  virtual void Visit(CondMut<BreakStmtNode>&) {}
-  virtual void Visit(CondMut<ContinueStmtNode>&) {}
-  virtual void Visit(CondMut<SwitchStmtNode>&) {}
-  virtual void Visit(CondMut<LabeledStmtNode>&) {}
-  virtual void Visit(CondMut<IdLabeledStmtNode>&) {}
-  virtual void Visit(CondMut<CaseStmtNode>&) {}
-  virtual void Visit(CondMut<DefaultStmtNode>&) {}
-  virtual void Visit(CondMut<ExprStmtNode>&) {}
-  virtual void Visit(CondMut<InitListExprNode>&) {}
-  virtual void Visit(CondMut<NullExprNode>&) {}
-  virtual void Visit(CondMut<IdExprNode>&) {}
-  virtual void Visit(CondMut<ConstExprNode>&) {}
-  virtual void Visit(CondMut<IntConstExprNode>&) {}
-  virtual void Visit(CondMut<StrLiteralExprNode>&) {}
-  virtual void Visit(CondMut<ArrSubExprNode>&) {}
-  virtual void Visit(CondMut<CondExprNode>&) {}
-  virtual void Visit(CondMut<FuncCallExprNode>&) {}
-  virtual void Visit(CondMut<PostfixArithExprNode>&) {}
-  virtual void Visit(CondMut<RecordMemExprNode>&) {}
-  virtual void Visit(CondMut<UnaryExprNode>&) {}
-  virtual void Visit(CondMut<CastExprNode>&) {}
-  virtual void Visit(CondMut<BinaryExprNode>&) {}
-  virtual void Visit(CondMut<AssignmentExprNode>&) {}
-  virtual void Visit(CondMut<SimpleAssignmentExprNode>&) {}
+  // Default handlers form a fallback hierarchy matching the AST class
+  // hierarchy: concrete nodes fall back to their base class handler, up to
+  // `VisitAstNode`.
 
-  /// @note To make the class abstract. But still we have to provide an
-  /// out-of-class definition for the destructor.
-  virtual ~Visitor() = 0;
-  Visitor() = default;
+  RetTy VisitAstNode(CondMut<AstNode>&, ParamTys...) {
+    return RetTy();
+  }
+
+  DEFAULT_VISIT(Stmt, AstNode)
+  DEFAULT_VISIT(Decl, AstNode)
+  DEFAULT_VISIT(Expr, AstNode)
+
+  DEFAULT_VISIT(DeclStmt, Stmt)
+  DEFAULT_VISIT(VarDecl, Decl)
+  DEFAULT_VISIT(RecordDecl, Decl)
+  DEFAULT_VISIT(Field, Decl)
+  DEFAULT_VISIT(EnumConstDecl, Decl)
+  DEFAULT_VISIT(EnumDecl, Decl)
+  DEFAULT_VISIT(FuncDecl, Decl)
+  DEFAULT_VISIT(Param, VarDecl)
+  DEFAULT_VISIT(LoopInit, AstNode)
+  DEFAULT_VISIT(CompoundStmt, Stmt)
+  DEFAULT_VISIT(ExternDecl, AstNode)
+  DEFAULT_VISIT(TransUnit, AstNode)
+  DEFAULT_VISIT(IfStmt, Stmt)
+  DEFAULT_VISIT(WhileStmt, Stmt)
+  DEFAULT_VISIT(ForStmt, Stmt)
+  DEFAULT_VISIT(ReturnStmt, Stmt)
+  DEFAULT_VISIT(GotoStmt, Stmt)
+  DEFAULT_VISIT(BreakStmt, Stmt)
+  DEFAULT_VISIT(ContinueStmt, Stmt)
+  DEFAULT_VISIT(SwitchStmt, Stmt)
+  DEFAULT_VISIT(LabeledStmt, Stmt)
+  DEFAULT_VISIT(IdLabeledStmt, LabeledStmt)
+  DEFAULT_VISIT(CaseStmt, LabeledStmt)
+  DEFAULT_VISIT(DefaultStmt, LabeledStmt)
+  DEFAULT_VISIT(ExprStmt, Stmt)
+  DEFAULT_VISIT(InitListExpr, Expr)
+  DEFAULT_VISIT(NullExpr, Expr)
+  DEFAULT_VISIT(IdExpr, Expr)
+  DEFAULT_VISIT(ConstExpr, Expr)
+  DEFAULT_VISIT(IntConstExpr, ConstExpr)
+  DEFAULT_VISIT(StrLiteralExpr, Expr)
+  DEFAULT_VISIT(ArrSubExpr, Expr)
+  DEFAULT_VISIT(CondExpr, Expr)
+  DEFAULT_VISIT(FuncCallExpr, Expr)
+  DEFAULT_VISIT(PostfixArithExpr, Expr)
+  DEFAULT_VISIT(RecordMemExpr, Expr)
+  DEFAULT_VISIT(UnaryExpr, Expr)
+  DEFAULT_VISIT(CastExpr, Expr)
+  DEFAULT_VISIT(BinaryExpr, Expr)
+  DEFAULT_VISIT(AssignmentExpr, Expr)
+  DEFAULT_VISIT(SimpleAssignmentExpr, AssignmentExpr)
+
+  ~AstVisitor() = default;
 
   // Delete copy/move operations to avoid slicing.
+  AstVisitor(const AstVisitor&) = delete;
+  AstVisitor& operator=(const AstVisitor&) = delete;
+  AstVisitor(AstVisitor&&) = delete;
+  AstVisitor& operator=(AstVisitor&&) = delete;
 
-  Visitor(const Visitor&) = delete;
-  Visitor& operator=(const Visitor&) = delete;
-  Visitor(Visitor&&) = delete;
-  Visitor& operator=(Visitor&&) = delete;
+ protected:
+  AstVisitor() = default;
+
+ private:
+  Derived* DerivedPtr_() noexcept {
+    return static_cast<Derived*>(this);
+  }
 };
 
-template <bool is_modifying>
-Visitor<is_modifying>::~Visitor() = default;
+#undef DEFAULT_VISIT
+#undef DISPATCH_CASE
 
-// One can use these type aliases in cases where the meaning of the template
-// parameter is not obvious.
+template <typename Derived, typename RetTy = void, typename... ParamTys>
+using ModifyingAstVisitor = AstVisitor<Derived, RetTy, true, ParamTys...>;
 
-using ModifyingVisitor = Visitor<true>;
-using NonModifyingVisitor = Visitor<false>;
+template <typename Derived, typename RetTy = void, typename... ParamTys>
+using NonModifyingAstVisitor = AstVisitor<Derived, RetTy, false, ParamTys...>;
 
 #endif  // VITAMINC_INCLUDE_AST_VISITOR_HPP_

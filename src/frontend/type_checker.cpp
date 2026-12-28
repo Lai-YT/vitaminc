@@ -103,7 +103,7 @@ NonNullUniquePtr<Type> TypeChecker::ResolveType_(const Type& type) {
     auto elem_type = ResolveType_(arr_type->element_type());
     if (const auto* expr_arr = arr_type->As<ExprBoundArrType>()) {
       const auto& len_expr = expr_arr->len_expr();
-      len_expr->Accept(*this);
+      Visit(*len_expr);
       // 6.7.5.2p1: If they are present, the expressions in brackets shall have
       // integer type. If the expression is a constant expression, it shall have
       // a value greater than zero.
@@ -145,9 +145,9 @@ NonNullUniquePtr<Type> TypeChecker::ResolveType_(const Type& type) {
   assert(false);
 }
 
-void TypeChecker::Visit(DeclStmtNode& decl_stmt) {
+void TypeChecker::VisitDeclStmt(DeclStmtNode& decl_stmt) {
   for (auto& decl : decl_stmt.decls) {
-    decl->Accept(*this);
+    Visit(*decl);
   }
 }
 
@@ -280,7 +280,7 @@ NonNullUniquePtr<Type> TypeChecker::UsualArithmeticConvert_(
 void TypeChecker::CheckInitializer_(const Type& object_type,
                                     NonNullUniquePtr<ExprNode>& init,
                                     bool is_static_storage) {
-  init->Accept(*this);
+  Visit(*init);
   if (auto* init_list = dynamic_cast<InitListExprNode*>(init.get())) {
     if (const auto* arr_type = object_type.As<ArrType>()) {
       if (arr_type->element_type().IsCharacter() &&
@@ -346,7 +346,7 @@ void TypeChecker::CheckInitializer_(const Type& object_type,
   ConvertIfNeeded_(object_type, init);
 }
 
-void TypeChecker::Visit(VarDeclNode& decl) {
+void TypeChecker::VisitVarDecl(VarDeclNode& decl) {
   decl.type = ResolveType_(*decl.type);
 
   const bool is_file_scope = env_.CurrentScopeKind() == ScopeKind::kFile;
@@ -489,7 +489,7 @@ void TypeChecker::Visit(VarDeclNode& decl) {
   }
 }
 
-void TypeChecker::Visit(RecordDeclNode& record_decl) {
+void TypeChecker::VisitRecordDecl(RecordDeclNode& record_decl) {
   if (auto* type = env_.ProbeType(record_decl.id);
       type && type->has_definition && record_decl.IsDefinition()) {
     ErrorAt_(record_decl.loc, "redefinition of '{}'", record_decl.id);
@@ -500,7 +500,7 @@ void TypeChecker::Visit(RecordDeclNode& record_decl) {
     auto fields = std::vector<NonNullUniquePtr<Field>>{};
     fields.reserve(record_decl.fields.size());
     for (auto& field : record_decl.fields) {
-      field->Accept(*this);
+      Visit(*field);
       fields.push_back(
           MakeNonNullUniquePtr<Field>(field->id, field->type->Clone()));
     }
@@ -526,25 +526,25 @@ void TypeChecker::Visit(RecordDeclNode& record_decl) {
   }
 }
 
-void TypeChecker::Visit(FieldNode& field) {
+void TypeChecker::VisitField(FieldNode& field) {
   field.type = ResolveType_(*field.type);
   if (field.type->IsIncomplete()) {
     ErrorTypeAt_(field.loc, "field has incomplete type '{}'", *field.type);
   }
 }
 
-void TypeChecker::Visit(EnumConstDeclNode& enum_const_decl) {
+void TypeChecker::VisitEnumConstDecl(EnumConstDeclNode& enum_const_decl) {
   if (env_.ProbeSymbol(enum_const_decl.id)) {
     ErrorAt_(enum_const_decl.loc, "redefinition of enumerator '{}'",
              enum_const_decl.id);
   }
   // Enum constants have type int, including when they are declared by an enum.
   if (enum_const_decl.val_expr) {
-    enum_const_decl.val_expr->Accept(*this);
+    Visit(*enum_const_decl.val_expr);
   }
 }
 
-void TypeChecker::Visit(EnumDeclNode& enum_decl) {
+void TypeChecker::VisitEnumDecl(EnumDeclNode& enum_decl) {
   // NOTE: There's no forward declaration for enum.
   if (env_.ProbeType(enum_decl.id)) {
     ErrorAt_(enum_decl.loc, "redefinition of '{}'", enum_decl.id);
@@ -559,7 +559,7 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
   // values in the same enumeration.)
   auto next_value = std::int64_t{0};
   for (auto& enum_const : enum_decl.enum_consts) {
-    enum_const->Accept(*this);
+    Visit(*enum_const);
     auto value = next_value;
     if (enum_const->val_expr) {
       // 6.7.2.2 The expression that defines the value of an enumeration
@@ -593,7 +593,7 @@ void TypeChecker::Visit(EnumDeclNode& enum_decl) {
   }
 }
 
-void TypeChecker::Visit(FuncDeclNode& func_decl) {
+void TypeChecker::VisitFuncDecl(FuncDeclNode& func_decl) {
   func_decl.type = ResolveType_(*func_decl.type);
 
   auto func_symbol_scope = ScopeKind::kFile;
@@ -656,7 +656,7 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
     env_.PushScope(ScopeKind::kParam);
   }
   for (auto& parameter : func_decl.parameters) {
-    parameter->Accept(*this);
+    Visit(*parameter);
   }
   // The type of some parameters may be decayed to pointer type.
   // The type of the function should be updated accordingly.
@@ -685,7 +685,7 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
     defined_labels_.clear();
     pending_gotos_.clear();
     current_func_return_type_ = &func_decl.type->As<FuncType>()->return_type();
-    func_decl.body->Accept(*this);
+    Visit(*func_decl.body);
     current_func_return_type_ = nullptr;
     for (const auto* goto_stmt : pending_gotos_) {
       if (!defined_labels_.count(goto_stmt->label)) {
@@ -700,7 +700,7 @@ void TypeChecker::Visit(FuncDeclNode& func_decl) {
   env_.PopScope();
 }
 
-void TypeChecker::Visit(ParamNode& parameter) {
+void TypeChecker::VisitParam(ParamNode& parameter) {
   if (env_.ProbeSymbol(parameter.id)) {
     ErrorAt_(parameter.loc, "redefinition of parameter '{}'", parameter.id);
   }
@@ -724,62 +724,61 @@ void TypeChecker::Visit(ParamNode& parameter) {
   }
 }
 
-void TypeChecker::Visit(LoopInitNode& loop_init) {
-  std::visit([this](auto&& clause) { clause->Accept(*this); },
-             loop_init.clause);
+void TypeChecker::VisitLoopInit(LoopInitNode& loop_init) {
+  std::visit([this](auto&& clause) { Visit(*clause); }, loop_init.clause);
 }
 
-void TypeChecker::Visit(CompoundStmtNode& compound_stmt) {
+void TypeChecker::VisitCompoundStmt(CompoundStmtNode& compound_stmt) {
   env_.PushScope(ScopeKind::kBlock);
   for (auto& stmt : compound_stmt.stmts) {
-    stmt->Accept(*this);
+    Visit(*stmt);
   }
   env_.PopScope();
 }
 
-void TypeChecker::Visit(ExternDeclNode& extern_decl) {
-  std::visit([this](auto&& extern_decl) { extern_decl->Accept(*this); },
+void TypeChecker::VisitExternDecl(ExternDeclNode& extern_decl) {
+  std::visit([this](auto&& extern_decl) { Visit(*extern_decl); },
              extern_decl.decl);
 }
 
-void TypeChecker::Visit(TransUnitNode& trans_unit) {
+void TypeChecker::VisitTransUnit(TransUnitNode& trans_unit) {
   env_.PushScope(ScopeKind::kFile);
   for (auto& extern_decl : trans_unit.extern_decls) {
-    extern_decl->Accept(*this);
+    Visit(*extern_decl);
   }
   env_.PopScope();
 }
 
-void TypeChecker::Visit(IfStmtNode& if_stmt) {
-  if_stmt.predicate->Accept(*this);
+void TypeChecker::VisitIfStmt(IfStmtNode& if_stmt) {
+  Visit(*if_stmt.predicate);
   ConsumeAsRvalue_(if_stmt.predicate);
-  if_stmt.then->Accept(*this);
+  Visit(*if_stmt.then);
   if (if_stmt.or_else) {
-    if_stmt.or_else->Accept(*this);
+    Visit(*if_stmt.or_else);
   }
 }
 
-void TypeChecker::Visit(WhileStmtNode& while_stmt) {
-  while_stmt.predicate->Accept(*this);
+void TypeChecker::VisitWhileStmt(WhileStmtNode& while_stmt) {
+  Visit(*while_stmt.predicate);
   ConsumeAsRvalue_(while_stmt.predicate);
   body_types_.push_back(BodyType::kLoop);
-  while_stmt.loop_body->Accept(*this);
+  Visit(*while_stmt.loop_body);
   body_types_.pop_back();
 }
 
-void TypeChecker::Visit(ForStmtNode& for_stmt) {
+void TypeChecker::VisitForStmt(ForStmtNode& for_stmt) {
   env_.PushScope(ScopeKind::kBlock);
-  for_stmt.loop_init->Accept(*this);
-  for_stmt.predicate->Accept(*this);
+  Visit(*for_stmt.loop_init);
+  Visit(*for_stmt.predicate);
   ConsumeAsRvalue_(for_stmt.predicate);
-  for_stmt.step->Accept(*this);
+  Visit(*for_stmt.step);
   body_types_.push_back(BodyType::kLoop);
-  for_stmt.loop_body->Accept(*this);
+  Visit(*for_stmt.loop_body);
   body_types_.pop_back();
   env_.PopScope();
 }
 
-void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
+void TypeChecker::VisitReturnStmt(ReturnStmtNode& ret_stmt) {
   assert(current_func_return_type_);
   // 6.8.6.4 A return statement with an expression shall not appear in a
   // function whose return type is void. A return statement without an
@@ -791,7 +790,7 @@ void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
     return;
   }
 
-  ret_stmt.expr->Accept(*this);
+  Visit(*ret_stmt.expr);
 
   auto expr = AsNonNullUniquePtr(std::move(ret_stmt.expr));
   ConsumeAsRvalue_(expr);
@@ -813,7 +812,7 @@ void TypeChecker::Visit(ReturnStmtNode& ret_stmt) {
   ret_stmt.expr = std::move(expr);
 }
 
-void TypeChecker::Visit(GotoStmtNode& goto_stmt) {
+void TypeChecker::VisitGotoStmt(GotoStmtNode& goto_stmt) {
   // Backward gotos are already resolved; forward gotos are verified at the end
   // of the enclosing function body. Labels are not added to the environment.
   if (!defined_labels_.count(goto_stmt.label)) {
@@ -821,21 +820,21 @@ void TypeChecker::Visit(GotoStmtNode& goto_stmt) {
   }
 }
 
-void TypeChecker::Visit(BreakStmtNode& break_stmt) {
+void TypeChecker::VisitBreakStmt(BreakStmtNode& break_stmt) {
   if (!IsInBodyOf_(BodyType::kLoop) && !IsInBodyOf_(BodyType::kSwitch)) {
     ErrorAt_(break_stmt.loc,
              "'break' statement not in loop or switch statement");
   }
 }
 
-void TypeChecker::Visit(ContinueStmtNode& continue_stmt) {
+void TypeChecker::VisitContinueStmt(ContinueStmtNode& continue_stmt) {
   if (!IsInBodyOf_(BodyType::kLoop)) {
     ErrorAt_(continue_stmt.loc, "'continue' statement not in loop statement");
   }
 }
 
-void TypeChecker::Visit(SwitchStmtNode& switch_stmt) {
-  switch_stmt.ctrl->Accept(*this);
+void TypeChecker::VisitSwitchStmt(SwitchStmtNode& switch_stmt) {
+  Visit(*switch_stmt.ctrl);
   ConsumeAsRvalue_(switch_stmt.ctrl);
   if (!switch_stmt.ctrl->type->IsInteger()) {
     ErrorTypeAt_(switch_stmt.ctrl->loc,
@@ -848,27 +847,27 @@ void TypeChecker::Visit(SwitchStmtNode& switch_stmt) {
   switch_control_type_.push_back(switch_stmt.ctrl->type.get());
   switch_already_has_default_.push_back(false);
   switch_case_values_.emplace_back();
-  switch_stmt.stmt->Accept(*this);
+  Visit(*switch_stmt.stmt);
   switch_case_values_.pop_back();
   switch_already_has_default_.pop_back();
   switch_control_type_.pop_back();
   body_types_.pop_back();
 }
 
-void TypeChecker::Visit(IdLabeledStmtNode& id_labeled_stmt) {
+void TypeChecker::VisitIdLabeledStmt(IdLabeledStmtNode& id_labeled_stmt) {
   if (defined_labels_.count(id_labeled_stmt.label)) {
     ErrorAt_(id_labeled_stmt.loc, "redefinition of label '{}'",
              id_labeled_stmt.label);
   }
   defined_labels_.insert(id_labeled_stmt.label);
-  id_labeled_stmt.stmt->Accept(*this);
+  Visit(*id_labeled_stmt.stmt);
 }
 
-void TypeChecker::Visit(CaseStmtNode& case_stmt) {
+void TypeChecker::VisitCaseStmt(CaseStmtNode& case_stmt) {
   if (!IsInBodyOf_(BodyType::kSwitch)) {
     ErrorAt_(case_stmt.loc, "'case' statement not in switch statement");
   }
-  case_stmt.expr->Accept(*this);
+  Visit(*case_stmt.expr);
   if (!case_stmt.expr->type->IsInteger()) {
     ErrorTypeAt_(case_stmt.expr->loc,
                  "integer constant expression must have integer type, not '{}'",
@@ -885,10 +884,10 @@ void TypeChecker::Visit(CaseStmtNode& case_stmt) {
   if (!switch_case_values_.back().insert(value).second) {
     ErrorAt_(case_stmt.expr->loc, "duplicate case value '{}'", value);
   }
-  case_stmt.stmt->Accept(*this);
+  Visit(*case_stmt.stmt);
 }
 
-void TypeChecker::Visit(DefaultStmtNode& default_stmt) {
+void TypeChecker::VisitDefaultStmt(DefaultStmtNode& default_stmt) {
   if (!IsInBodyOf_(BodyType::kSwitch)) {
     ErrorAt_(default_stmt.loc, "'default' label not within a switch statement");
   }
@@ -897,25 +896,25 @@ void TypeChecker::Visit(DefaultStmtNode& default_stmt) {
     ErrorAt_(default_stmt.loc, "multiple 'default' labels in one switch");
   }
   switch_already_has_default_.back() = true;
-  default_stmt.stmt->Accept(*this);
+  Visit(*default_stmt.stmt);
 }
 
-void TypeChecker::Visit(ExprStmtNode& expr_stmt) {
-  expr_stmt.expr->Accept(*this);
+void TypeChecker::VisitExprStmt(ExprStmtNode& expr_stmt) {
+  Visit(*expr_stmt.expr);
   ConsumeAsRvalue_(expr_stmt.expr);
 }
 
-void TypeChecker::Visit(InitListExprNode& init_expr) {
+void TypeChecker::VisitInitListExpr(InitListExprNode& init_expr) {
   for (auto& inits : init_expr.inits) {
-    inits->Accept(*this);
+    Visit(*inits);
   }
 }
 
-void TypeChecker::Visit(NullExprNode&) {
+void TypeChecker::VisitNullExpr(NullExprNode&) {
   /* do nothing */
 }
 
-void TypeChecker::Visit(IdExprNode& id_expr) {
+void TypeChecker::VisitIdExpr(IdExprNode& id_expr) {
   auto* symbol = env_.LookUpSymbol(id_expr.id);
   if (!symbol) {
     ErrorAt_(id_expr.loc, "'{}' undeclared", id_expr.id);
@@ -930,7 +929,7 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
     id_expr.int_const_val = symbol->enum_const_value;
     id_expr.const_expr = MakeNonNullUniquePtr<IntConstExprNode>(
         id_expr.loc, *symbol->enum_const_value);
-    id_expr.const_expr->Accept(*this);
+    Visit(*id_expr.const_expr);
     id_expr.value_category = ValueCategory::kRvalue;
   } else if (id_expr.type->IsObject() ||
              (id_expr.type->IsIncomplete() && !id_expr.type->Is<VoidType>())) {
@@ -938,7 +937,7 @@ void TypeChecker::Visit(IdExprNode& id_expr) {
   }
 }
 
-void TypeChecker::Visit(IntConstExprNode& int_expr) {
+void TypeChecker::VisitIntConstExpr(IntConstExprNode& int_expr) {
   if (IsInRange<std::int32_t>(int_expr.val)) {
     int_expr.type = MakeNonNullUniquePtr<Int32Type>();
   } else if (IsInRange<std::uint32_t>(int_expr.val)) {
@@ -949,7 +948,7 @@ void TypeChecker::Visit(IntConstExprNode& int_expr) {
   int_expr.int_const_val = int_expr.val;
 }
 
-void TypeChecker::Visit(StrLiteralExprNode& str_expr) {
+void TypeChecker::VisitStrLiteralExpr(StrLiteralExprNode& str_expr) {
   // 6.4.5 For character string literals, the array elements have type char, and
   // are initialized with the individual bytes of the multibyte character
   // sequence; ...
@@ -959,10 +958,10 @@ void TypeChecker::Visit(StrLiteralExprNode& str_expr) {
   str_expr.value_category = ValueCategory::kLvalue;
 }
 
-void TypeChecker::Visit(ArrSubExprNode& arr_sub_expr) {
-  arr_sub_expr.arr->Accept(*this);
+void TypeChecker::VisitArrSubExpr(ArrSubExprNode& arr_sub_expr) {
+  Visit(*arr_sub_expr.arr);
   ConsumeAsRvalue_(arr_sub_expr.arr);
-  arr_sub_expr.index->Accept(*this);
+  Visit(*arr_sub_expr.index);
   ConsumeAsRvalue_(arr_sub_expr.index);
 
   // NOTE: Out-of-bounds access is not an error.
@@ -978,10 +977,10 @@ void TypeChecker::Visit(ArrSubExprNode& arr_sub_expr) {
   }
 }
 
-void TypeChecker::Visit(CondExprNode& cond_expr) {
-  cond_expr.predicate->Accept(*this);
-  cond_expr.then->Accept(*this);
-  cond_expr.or_else->Accept(*this);
+void TypeChecker::VisitCondExpr(CondExprNode& cond_expr) {
+  Visit(*cond_expr.predicate);
+  Visit(*cond_expr.then);
+  Visit(*cond_expr.or_else);
 
   auto& pred = cond_expr.predicate;
   auto& then = cond_expr.then;
@@ -1054,8 +1053,8 @@ void TypeChecker::Visit(CondExprNode& cond_expr) {
   }
 }
 
-void TypeChecker::Visit(FuncCallExprNode& call_expr) {
-  call_expr.func_expr->Accept(*this);
+void TypeChecker::VisitFuncCallExpr(FuncCallExprNode& call_expr) {
+  Visit(*call_expr.func_expr);
   ConsumeAsRvalue_(call_expr.func_expr);
 
   // The function expression should be a function pointer as a function would
@@ -1094,7 +1093,7 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
 
   for (auto i = std::size_t{0}; i < args.size(); ++i) {
     auto& arg = args.at(i);
-    arg->Accept(*this);
+    Visit(*arg);
     ConsumeAsRvalue_(arg);
 
     if (i < param_types.size()) {
@@ -1122,9 +1121,9 @@ void TypeChecker::Visit(FuncCallExprNode& call_expr) {
   }
 }
 
-void TypeChecker::Visit(PostfixArithExprNode& postfix_expr) {
+void TypeChecker::VisitPostfixArithExpr(PostfixArithExprNode& postfix_expr) {
   auto& operand = postfix_expr.operand;
-  operand->Accept(*this);
+  Visit(*operand);
 
   // 6.5.2.4p1 The operand of the postfix increment or decrement operator shall
   // have qualified or unqualified real or pointer type and shall be a
@@ -1135,8 +1134,8 @@ void TypeChecker::Visit(PostfixArithExprNode& postfix_expr) {
   postfix_expr.type = operand->type->Clone();
 }
 
-void TypeChecker::Visit(RecordMemExprNode& mem_expr) {
-  mem_expr.expr->Accept(*this);
+void TypeChecker::VisitRecordMemExpr(RecordMemExprNode& mem_expr) {
+  Visit(*mem_expr.expr);
 
   const RecordType* record_type = nullptr;
   if (mem_expr.op == PostfixOperator::kArrow) {
@@ -1174,10 +1173,10 @@ void TypeChecker::Visit(RecordMemExprNode& mem_expr) {
   mem_expr.type = record_type->MemberType(mem_expr.id).Clone();
 }
 
-void TypeChecker::Visit(UnaryExprNode& unary_expr) {
+void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
   auto* operand = std::get_if<NonNullUniquePtr<ExprNode>>(&unary_expr.operand);
   if (operand) {
-    (*operand)->Accept(*this);
+    Visit(**operand);
     // 6.3.2.1p2-4: &, sizeof, ++, and -- do not perform lvalue-to-rvalue
     // conversion or array/function decay on their operand.
     if (unary_expr.op != UnaryOperator::kAddr &&
@@ -1335,8 +1334,8 @@ void TypeChecker::Visit(UnaryExprNode& unary_expr) {
   }
 }
 
-void TypeChecker::Visit(CastExprNode& cast_expr) {
-  cast_expr.expr->Accept(*this);
+void TypeChecker::VisitCastExpr(CastExprNode& cast_expr) {
+  Visit(*cast_expr.expr);
   ConsumeAsRvalue_(cast_expr.expr);
 
   cast_expr.type = ResolveType_(*cast_expr.type);
@@ -1353,9 +1352,9 @@ void TypeChecker::Visit(CastExprNode& cast_expr) {
   cast_expr.int_const_val = FoldCastConst_(*cast_expr.type, *cast_expr.expr);
 }
 
-void TypeChecker::Visit(BinaryExprNode& bin_expr) {
-  bin_expr.lhs->Accept(*this);
-  bin_expr.rhs->Accept(*this);
+void TypeChecker::VisitBinaryExpr(BinaryExprNode& bin_expr) {
+  Visit(*bin_expr.lhs);
+  Visit(*bin_expr.rhs);
   ConsumeAsRvalue_(bin_expr.lhs);
   ConsumeAsRvalue_(bin_expr.rhs);
 
@@ -1627,9 +1626,10 @@ void TypeChecker::Visit(BinaryExprNode& bin_expr) {
   bin_expr.int_const_val = FoldCastConst_(*bin_expr.type, bin_expr);
 }
 
-void TypeChecker::Visit(SimpleAssignmentExprNode& assign_expr) {
-  assign_expr.lhs->Accept(*this);
-  assign_expr.rhs->Accept(*this);
+void TypeChecker::VisitSimpleAssignmentExpr(
+    SimpleAssignmentExprNode& assign_expr) {
+  Visit(*assign_expr.lhs);
+  Visit(*assign_expr.rhs);
   ConsumeAsRvalue_(assign_expr.rhs);
 
   // 6.5.16p2 An assignment operator shall have a modifiable lvalue as its left

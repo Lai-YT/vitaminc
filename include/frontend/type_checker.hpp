@@ -15,53 +15,54 @@
 #include "frontend/error.hpp"
 #include "frontend/location.hpp"
 #include "support/scope.hpp"
+#include "support/symbol.hpp"
 #include "support/type.hpp"
 #include "support/unique_ptr.hpp"
 
 /// @brief A modifying pass; resolves the type of expressions.
-class TypeChecker : public ModifyingVisitor {
+class TypeChecker : public ModifyingAstVisitor<TypeChecker> {
  public:
   TypeChecker(std::string filename, std::string content)
       : filename_{std::move(filename)}, content_{std::move(content)} {}
 
-  void Visit(DeclStmtNode&) override;
-  void Visit(LoopInitNode&) override;
-  void Visit(VarDeclNode&) override;
-  void Visit(RecordDeclNode&) override;
-  void Visit(FieldNode&) override;
-  void Visit(EnumConstDeclNode&) override;
-  void Visit(EnumDeclNode&) override;
-  void Visit(FuncDeclNode&) override;
-  void Visit(ParamNode&) override;
-  void Visit(CompoundStmtNode&) override;
-  void Visit(ExternDeclNode&) override;
-  void Visit(TransUnitNode&) override;
-  void Visit(IfStmtNode&) override;
-  void Visit(WhileStmtNode&) override;
-  void Visit(ForStmtNode&) override;
-  void Visit(ReturnStmtNode&) override;
-  void Visit(GotoStmtNode&) override;
-  void Visit(BreakStmtNode&) override;
-  void Visit(ContinueStmtNode&) override;
-  void Visit(SwitchStmtNode&) override;
-  void Visit(IdLabeledStmtNode&) override;
-  void Visit(CaseStmtNode&) override;
-  void Visit(DefaultStmtNode&) override;
-  void Visit(ExprStmtNode&) override;
-  void Visit(InitListExprNode&) override;
-  void Visit(NullExprNode&) override;
-  void Visit(IdExprNode&) override;
-  void Visit(IntConstExprNode&) override;
-  void Visit(StrLiteralExprNode&) override;
-  void Visit(ArrSubExprNode&) override;
-  void Visit(CondExprNode&) override;
-  void Visit(FuncCallExprNode&) override;
-  void Visit(PostfixArithExprNode&) override;
-  void Visit(RecordMemExprNode&) override;
-  void Visit(UnaryExprNode&) override;
-  void Visit(CastExprNode&) override;
-  void Visit(BinaryExprNode&) override;
-  void Visit(SimpleAssignmentExprNode&) override;
+  void VisitDeclStmt(DeclStmtNode&);
+  void VisitLoopInit(LoopInitNode&);
+  void VisitVarDecl(VarDeclNode&);
+  void VisitRecordDecl(RecordDeclNode&);
+  void VisitField(FieldNode&);
+  void VisitEnumConstDecl(EnumConstDeclNode&);
+  void VisitEnumDecl(EnumDeclNode&);
+  void VisitFuncDecl(FuncDeclNode&);
+  void VisitParam(ParamNode&);
+  void VisitCompoundStmt(CompoundStmtNode&);
+  void VisitExternDecl(ExternDeclNode&);
+  void VisitTransUnit(TransUnitNode&);
+  void VisitIfStmt(IfStmtNode&);
+  void VisitWhileStmt(WhileStmtNode&);
+  void VisitForStmt(ForStmtNode&);
+  void VisitReturnStmt(ReturnStmtNode&);
+  void VisitGotoStmt(GotoStmtNode&);
+  void VisitBreakStmt(BreakStmtNode&);
+  void VisitContinueStmt(ContinueStmtNode&);
+  void VisitSwitchStmt(SwitchStmtNode&);
+  void VisitIdLabeledStmt(IdLabeledStmtNode&);
+  void VisitCaseStmt(CaseStmtNode&);
+  void VisitDefaultStmt(DefaultStmtNode&);
+  void VisitExprStmt(ExprStmtNode&);
+  void VisitInitListExpr(InitListExprNode&);
+  void VisitNullExpr(NullExprNode&);
+  void VisitIdExpr(IdExprNode&);
+  void VisitIntConstExpr(IntConstExprNode&);
+  void VisitStrLiteralExpr(StrLiteralExprNode&);
+  void VisitArrSubExpr(ArrSubExprNode&);
+  void VisitCondExpr(CondExprNode&);
+  void VisitFuncCallExpr(FuncCallExprNode&);
+  void VisitPostfixArithExpr(PostfixArithExprNode&);
+  void VisitRecordMemExpr(RecordMemExprNode&);
+  void VisitUnaryExpr(UnaryExprNode&);
+  void VisitCastExpr(CastExprNode&);
+  void VisitBinaryExpr(BinaryExprNode&);
+  void VisitSimpleAssignmentExpr(SimpleAssignmentExprNode&);
 
  private:
   std::string filename_;

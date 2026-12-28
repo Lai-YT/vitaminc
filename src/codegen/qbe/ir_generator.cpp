@@ -319,9 +319,9 @@ QbeIrGenerator::QbeIrGenerator(std::ostream& output)
 
 QbeIrGenerator::~QbeIrGenerator() = default;
 
-void QbeIrGenerator::Visit(const DeclStmtNode& decl_stmt) {
+void QbeIrGenerator::VisitDeclStmt(const DeclStmtNode& decl_stmt) {
   for (const auto& decl : decl_stmt.decls) {
-    decl->Accept(*this);
+    Visit(*decl);
   }
 }
 
@@ -532,7 +532,7 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
     Memcpy_(dest_addr, init);
   } else {
     // Scalar initialization.
-    init.Accept(*this);
+    Visit(init);
     const Sigil init = ctx_->TakePrevExprSigil();
 
     WriteInstr_("{} {}, {}", GetStoreOp(type), init, dest_addr);
@@ -560,7 +560,7 @@ void QbeIrGenerator::EmitStaticVarData_(const VarDeclNode& decl) {
   Write_(" }}\n");
 }
 
-void QbeIrGenerator::Visit(const VarDeclNode& decl) {
+void QbeIrGenerator::VisitVarDecl(const VarDeclNode& decl) {
   if (decl.storage_duration == StorageDuration::kStatic) {
     if (!decl.IsDefinition()) {
       return;
@@ -590,21 +590,21 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
   ctx_->SetSigilOfDecl(decl, std::move(base_addr));
 }
 
-void QbeIrGenerator::Visit(const RecordDeclNode& record_decl) {
+void QbeIrGenerator::VisitRecordDecl(const RecordDeclNode& record_decl) {
   /* Do nothing because this node only declares a type. */
 }
 
-void QbeIrGenerator::Visit(const FieldNode& field) {
+void QbeIrGenerator::VisitField(const FieldNode& field) {
   /* Do nothing because this node only declares a member type in a record. */
 }
 
 void QbeIrGenerator::Memcpy_(const Sigil& dst_addr, const ExprNode& expr) {
-  expr.Accept(*this);
+  Visit(expr);
   auto src_addr = ctx_->TakePrevExprSigil();
   Memcpy_(dst_addr, src_addr, expr.type->size());
 }
 
-void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
+void QbeIrGenerator::VisitFuncDecl(const FuncDeclNode& func_decl) {
   if (!func_decl.IsDefinition()) {
     // Function declaration is not required in QBE IR.
     return;
@@ -629,7 +629,7 @@ void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
     Write_("function {} ${}(", GetRegType(ret_type), func_decl.id);
   }
   for (const auto& param : func_decl.parameters) {
-    param->Accept(*this);
+    Visit(*param);
     if (param != func_decl.parameters.back()) {
       Write_(", ");
     }
@@ -643,7 +643,7 @@ void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
     ctx_->SetReturnTarget(ret_label, ctx_->InvalidVoidSigil());
     AllocMemForParams_(func_decl.parameters);
     WriteLabel_(body_label);
-    func_decl.body->Accept(*this);
+    Visit(*func_decl.body);
     WriteLabel_(ret_label);
     WriteInstr_("ret");
   } else {
@@ -654,7 +654,7 @@ void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
     ctx_->SetReturnTarget(ret_label, ret_val_addr);
     AllocMemForParams_(func_decl.parameters);
     WriteLabel_(body_label);
-    func_decl.body->Accept(*this);
+    Visit(*func_decl.body);
     WriteLabel_(ret_label);
     const auto ret = ctx_->CreateNextFuncScopeTempSigil();
     WriteInstr_("{} ={} {} {}", ret, GetRegType(ret_type), GetLoadOp(ret_type),
@@ -664,7 +664,7 @@ void QbeIrGenerator::Visit(const FuncDeclNode& func_decl) {
   Write_("}}\n");
 }
 
-void QbeIrGenerator::Visit(const ParamNode& parameter) {
+void QbeIrGenerator::VisitParam(const ParamNode& parameter) {
   auto id = ctx_->CreateNextFuncScopeTempSigil();
   Write_("{} {}", GetParamArgType_(*parameter.type), id);
   ctx_->SetSigilOfDecl(parameter, std::move(id));
@@ -690,34 +690,33 @@ void QbeIrGenerator::AllocMemForParams_(
   }
 }
 
-void QbeIrGenerator::Visit(const LoopInitNode& loop_init) {
-  std::visit([this](auto&& clause) { clause->Accept(*this); },
-             loop_init.clause);
+void QbeIrGenerator::VisitLoopInit(const LoopInitNode& loop_init) {
+  std::visit([this](auto&& clause) { Visit(*clause); }, loop_init.clause);
 }
 
-void QbeIrGenerator::Visit(const CompoundStmtNode& compound_stmt) {
+void QbeIrGenerator::VisitCompoundStmt(const CompoundStmtNode& compound_stmt) {
   // Note: CompoundStmtNode cannot output the correct label to its own block
   // because it doesn't know whether it is a if statement body or a function.
   // Thus, by moving label creation to an upper level, each block can have its
   // correct starting label.
   for (const auto& stmt : compound_stmt.stmts) {
-    stmt->Accept(*this);
+    Visit(*stmt);
   }
 }
 
-void QbeIrGenerator::Visit(const ExternDeclNode& extern_decl) {
-  std::visit([this](auto&& extern_decl) { extern_decl->Accept(*this); },
+void QbeIrGenerator::VisitExternDecl(const ExternDeclNode& extern_decl) {
+  std::visit([this](auto&& extern_decl) { Visit(*extern_decl); },
              extern_decl.decl);
 }
 
-void QbeIrGenerator::Visit(const TransUnitNode& trans_unit) {
+void QbeIrGenerator::VisitTransUnit(const TransUnitNode& trans_unit) {
   // Buffer the translation unit body so aggregate `type` definitions can be
   // emitted at the top of the QBE IR file before any function references them.
   std::ostringstream body_buf;
   cur_output_ = &body_buf;
 
   for (const auto& extern_decl : trans_unit.extern_decls) {
-    extern_decl->Accept(*this);
+    Visit(*extern_decl);
   }
 
   cur_output_ = &output_;
@@ -740,8 +739,8 @@ void QbeIrGenerator::Visit(const TransUnitNode& trans_unit) {
   output_ << body_buf.str();
 }
 
-void QbeIrGenerator::Visit(const IfStmtNode& if_stmt) {
-  if_stmt.predicate->Accept(*this);
+void QbeIrGenerator::VisitIfStmt(const IfStmtNode& if_stmt) {
+  Visit(*if_stmt.predicate);
   auto predicate = ctx_->TakePrevExprSigil();
   int label_num = ctx_->NextLabelNum();
   auto then_label = Sigil::CreateBlockLabel("if_then", label_num);
@@ -761,17 +760,17 @@ void QbeIrGenerator::Visit(const IfStmtNode& if_stmt) {
   }
 
   WriteLabel_(then_label);
-  if_stmt.then->Accept(*this);
+  Visit(*if_stmt.then);
   if (if_stmt.or_else) {
     // Skip the "else" part after executing "then".
     WriteInstr_("jmp {}\n", end_label);
     WriteLabel_(else_label);
-    if_stmt.or_else->Accept(*this);
+    Visit(*if_stmt.or_else);
   }
   WriteLabel_(end_label);
 }
 
-void QbeIrGenerator::Visit(const WhileStmtNode& while_stmt) {
+void QbeIrGenerator::VisitWhileStmt(const WhileStmtNode& while_stmt) {
   int label_num = ctx_->NextLabelNum();
   const auto label_prefix =
       std::string{while_stmt.is_do_while ? "do_" : "while_"};
@@ -786,26 +785,26 @@ void QbeIrGenerator::Visit(const WhileStmtNode& while_stmt) {
   // For a do-while statement, it only needs one conditional jump.
   if (!while_stmt.is_do_while) {
     WriteLabel_(pred_label);
-    while_stmt.predicate->Accept(*this);
+    Visit(*while_stmt.predicate);
     auto predicate = ctx_->TakePrevExprSigil();
     WriteInstr_("jnz {}, {}, {}", predicate, body_label, end_label);
   }
   WriteLabel_(body_label);
   ctx_->PushJumpTargetContext(pred_label, end_label);
-  while_stmt.loop_body->Accept(*this);
+  Visit(*while_stmt.loop_body);
   ctx_->PopJumpTargetContext();
   if (!while_stmt.is_do_while) {
     WriteInstr_("jmp {}", pred_label);
   } else {
     WriteLabel_(pred_label);
-    while_stmt.predicate->Accept(*this);
+    Visit(*while_stmt.predicate);
     auto predicate = ctx_->TakePrevExprSigil();
     WriteInstr_("jnz {}, {}, {}", predicate, body_label, end_label);
   }
   WriteLabel_(end_label);
 }
 
-void QbeIrGenerator::Visit(const ForStmtNode& for_stmt) {
+void QbeIrGenerator::VisitForStmt(const ForStmtNode& for_stmt) {
   int label_num = ctx_->NextLabelNum();
 
   // A for loop consists of three clauses: loop initialization, predicate, and a
@@ -821,26 +820,26 @@ void QbeIrGenerator::Visit(const ForStmtNode& for_stmt) {
   // iteration. A step is an operation that is performed after each iteration.
   // Skip predicate generation if it is a null expression.
   WriteComment_("loop init");
-  for_stmt.loop_init->Accept(*this);
+  Visit(*for_stmt.loop_init);
   WriteLabel_(pred_label);
-  for_stmt.predicate->Accept(*this);
+  Visit(*for_stmt.predicate);
   if (!dynamic_cast<NullExprNode*>((for_stmt.predicate).get())) {
     auto predicate = ctx_->TakePrevExprSigil();
     WriteInstr_("jnz {}, {}, {}", predicate, body_label, end_label);
   }
   WriteLabel_(body_label);
   ctx_->PushJumpTargetContext(step_label, end_label);
-  for_stmt.loop_body->Accept(*this);
+  Visit(*for_stmt.loop_body);
   ctx_->PopJumpTargetContext();
   WriteLabel_(step_label);
-  for_stmt.step->Accept(*this);
+  Visit(*for_stmt.step);
   WriteInstr_("jmp {}", pred_label);
   WriteLabel_(end_label);
 }
 
-void QbeIrGenerator::Visit(const ReturnStmtNode& ret_stmt) {
+void QbeIrGenerator::VisitReturnStmt(const ReturnStmtNode& ret_stmt) {
   if (ret_stmt.expr) {
-    ret_stmt.expr->Accept(*this);
+    Visit(*ret_stmt.expr);
     auto ret = ctx_->TakePrevExprSigil();
     WriteInstr_("{} {}, {}", GetStoreOp(*ret_stmt.expr->type), ret,
                 ctx_->CurrentReturnValueAddr());
@@ -849,15 +848,15 @@ void QbeIrGenerator::Visit(const ReturnStmtNode& ret_stmt) {
   WriteLabel_(Sigil::CreateBlockLabel("after_return", ctx_->NextLabelNum()));
 }
 
-void QbeIrGenerator::Visit(const GotoStmtNode& goto_stmt) {
+void QbeIrGenerator::VisitGotoStmt(const GotoStmtNode& goto_stmt) {
   WriteInstr_("jmp {}", Sigil::CreateBlockLabel(goto_stmt.label));
 }
 
-void QbeIrGenerator::Visit(const BreakStmtNode& break_stmt) {
+void QbeIrGenerator::VisitBreakStmt(const BreakStmtNode& break_stmt) {
   WriteInstr_("jmp {}", ctx_->CurrentBreakTarget());
 }
 
-void QbeIrGenerator::Visit(const ContinueStmtNode& continue_stmt) {
+void QbeIrGenerator::VisitContinueStmt(const ContinueStmtNode& continue_stmt) {
   WriteInstr_("jmp {}", ctx_->CurrentContinueTarget());
 }
 
@@ -878,7 +877,7 @@ Sigil GetNextCondLabel(QbeContext& ctx, bool is_last_cond,
 
 }  // namespace
 
-void QbeIrGenerator::Visit(const SwitchStmtNode& switch_stmt) {
+void QbeIrGenerator::VisitSwitchStmt(const SwitchStmtNode& switch_stmt) {
   // The structure of a switch statement, including the labeled statements
   // inside, is represented in the following pseudo IR:
   //
@@ -930,7 +929,7 @@ void QbeIrGenerator::Visit(const SwitchStmtNode& switch_stmt) {
   // (2) Evaluation of case expressions is done in the condition part.
 
   WriteComment_("switch");
-  switch_stmt.ctrl->Accept(*this);
+  Visit(*switch_stmt.ctrl);
   const auto ctrl = ctx_->TakePrevExprSigil();
   auto cond_label =
       Sigil::CreateBlockLabel("switch_cond", ctx_->NextLabelNum());
@@ -951,7 +950,7 @@ void QbeIrGenerator::GenerateCases_(const SwitchStmtNode& switch_stmt) {
       // appropriate entry label to set here.
       ctx_->CurrentSwitchBlock().exit_label,
       ctx_->CurrentSwitchBlock().exit_label);
-  switch_stmt.stmt->Accept(*this);
+  Visit(*switch_stmt.stmt);
   ctx_->PopJumpTargetContext();
   WriteLabel_(Sigil::CreateBlockLabel("switch_bottom", ctx_->NextLabelNum()));
   WriteInstr_("jmp {}", ctx_->CurrentSwitchBlock().exit_label);
@@ -975,12 +974,13 @@ void QbeIrGenerator::GenerateConditions_(const SwitchStmtNode& switch_stmt,
   }
 }
 
-void QbeIrGenerator::Visit(const IdLabeledStmtNode& id_labeled_stmt) {
+void QbeIrGenerator::VisitIdLabeledStmt(
+    const IdLabeledStmtNode& id_labeled_stmt) {
   WriteLabel_(Sigil::CreateBlockLabel(id_labeled_stmt.label));
-  id_labeled_stmt.stmt->Accept(*this);
+  Visit(*id_labeled_stmt.stmt);
 }
 
-void QbeIrGenerator::Visit(const CaseStmtNode& case_stmt) {
+void QbeIrGenerator::VisitCaseStmt(const CaseStmtNode& case_stmt) {
   // The evaluation of the case expression is done in the condition part.
   auto case_label =
       Sigil::CreateBlockLabel("switch_case", ctx_->NextLabelNum());
@@ -988,35 +988,35 @@ void QbeIrGenerator::Visit(const CaseStmtNode& case_stmt) {
   assert(case_stmt.expr->int_const_val);
   ctx_->CurrentSwitchBlock().cases.push_back(
       CaseBlock{*case_stmt.expr->int_const_val, case_label});
-  case_stmt.stmt->Accept(*this);
+  Visit(*case_stmt.stmt);
 }
 
-void QbeIrGenerator::Visit(const DefaultStmtNode& default_stmt) {
+void QbeIrGenerator::VisitDefaultStmt(const DefaultStmtNode& default_stmt) {
   auto default_label =
       Sigil::CreateBlockLabel("switch_default", ctx_->NextLabelNum());
   WriteLabel_(default_label);
   ctx_->CurrentSwitchBlock().default_label = default_label;
-  default_stmt.stmt->Accept(*this);
+  Visit(*default_stmt.stmt);
 }
 
-void QbeIrGenerator::Visit(const ExprStmtNode& expr_stmt) {
-  expr_stmt.expr->Accept(*this);
+void QbeIrGenerator::VisitExprStmt(const ExprStmtNode& expr_stmt) {
+  Visit(*expr_stmt.expr);
 }
 
-void QbeIrGenerator::Visit(const InitListExprNode& init_expr) {
+void QbeIrGenerator::VisitInitListExpr(const InitListExprNode& init_expr) {
   // The initializer list itself has no value. Only its individual initializers
   // are relevant, so they should be visited directly.
   assert(false);
 }
 
-void QbeIrGenerator::Visit(const NullExprNode& null_expr) {
+void QbeIrGenerator::VisitNullExpr(const NullExprNode& null_expr) {
   /* do nothing */
 }
 
-void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
+void QbeIrGenerator::VisitIdExpr(const IdExprNode& id_expr) {
   // The id expression acts as a constant expression.
   if (id_expr.const_expr) {
-    id_expr.const_expr->Accept(*this);
+    Visit(*id_expr.const_expr);
     return;
   }
 
@@ -1051,20 +1051,20 @@ void QbeIrGenerator::Visit(const IdExprNode& id_expr) {
   }
 }
 
-void QbeIrGenerator::Visit(const IntConstExprNode& int_expr) {
+void QbeIrGenerator::VisitIntConstExpr(const IntConstExprNode& int_expr) {
   auto int_const_val = Sigil::CreateIntegerConstant(int_expr.val);
   ctx_->RecordPrevExprSigil(std::move(int_const_val));
 }
 
-void QbeIrGenerator::Visit(const StrLiteralExprNode& str_expr) {
+void QbeIrGenerator::VisitStrLiteralExpr(const StrLiteralExprNode& str_expr) {
   auto ptr = RegisterStrLiteral_(str_expr.val + '\0');
   ctx_->RecordPrevExprSigil(std::move(ptr));
 }
 
-void QbeIrGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
-  arr_sub_expr.arr->Accept(*this);
+void QbeIrGenerator::VisitArrSubExpr(const ArrSubExprNode& arr_sub_expr) {
+  Visit(*arr_sub_expr.arr);
   const auto base_addr = ctx_->TakePrevExprSigil();
-  arr_sub_expr.index->Accept(*this);
+  Visit(*arr_sub_expr.index);
   const auto index = ctx_->TakePrevExprSigil();
 
   // Arrays would have decayed to pointers.
@@ -1094,8 +1094,8 @@ void QbeIrGenerator::Visit(const ArrSubExprNode& arr_sub_expr) {
   ctx_->RecordPrevExprSigil(std::move(res));
 }
 
-void QbeIrGenerator::Visit(const CondExprNode& cond_expr) {
-  cond_expr.predicate->Accept(*this);
+void QbeIrGenerator::VisitCondExpr(const CondExprNode& cond_expr) {
+  Visit(*cond_expr.predicate);
   const auto predicate = ctx_->TakePrevExprSigil();
   // The second operand is evaluated only if the first compares unequal to
   // 0; the third operand is evaluated only if the first compares equal to
@@ -1113,14 +1113,14 @@ void QbeIrGenerator::Visit(const CondExprNode& cond_expr) {
   auto res =
       is_void ? ctx_->InvalidVoidSigil() : ctx_->CreateNextFuncScopeTempSigil();
   WriteLabel_(then_label);
-  cond_expr.then->Accept(*this);
+  Visit(*cond_expr.then);
   if (!is_void) {
     const auto then = ctx_->TakePrevExprSigil();
     WriteInstr_("{} ={} copy {}", res, GetRegType(*cond_expr.type), then);
   }
   WriteInstr_("jmp {}", end_label);
   WriteLabel_(else_label);
-  cond_expr.or_else->Accept(*this);
+  Visit(*cond_expr.or_else);
   if (!is_void) {
     const auto or_else = ctx_->TakePrevExprSigil();
     WriteInstr_("{} ={} copy {}", res, GetRegType(*cond_expr.type), or_else);
@@ -1131,14 +1131,14 @@ void QbeIrGenerator::Visit(const CondExprNode& cond_expr) {
   }
 }
 
-void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
-  call_expr.func_expr->Accept(*this);
+void QbeIrGenerator::VisitFuncCallExpr(const FuncCallExprNode& call_expr) {
+  Visit(*call_expr.func_expr);
   const auto func = ctx_->TakePrevExprSigil();
 
   // Evaluate the arguments.
   std::vector<Sigil> arg_nums{};
   for (const auto& arg : call_expr.args) {
-    arg->Accept(*this);
+    Visit(*arg);
     arg_nums.push_back(ctx_->TakePrevExprSigil());
   }
 
@@ -1169,7 +1169,8 @@ void QbeIrGenerator::Visit(const FuncCallExprNode& call_expr) {
   }
 }
 
-void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
+void QbeIrGenerator::VisitPostfixArithExpr(
+    const PostfixArithExprNode& postfix_expr) {
   // The result of the postfix ++ operator is the value of the operand. As a
   // side effect, the value of the operand object is incremented (that is, the
   // value 1 of the appropriate type is added to it).
@@ -1177,7 +1178,7 @@ void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   // that the value of the operand is decremented (that is, the value 1 of the
   // appropriate type is subtracted from it).
   const auto& operand = postfix_expr.operand;
-  operand->Accept(*this);
+  Visit(*operand);
   const auto addr = ctx_->TakePrevExprSigil();
   const auto expr = ctx_->CreateNextFuncScopeTempSigil();
   WriteInstr_("{} ={} {} {}", expr, GetRegType(*operand->type),
@@ -1204,8 +1205,8 @@ void QbeIrGenerator::Visit(const PostfixArithExprNode& postfix_expr) {
   WriteInstr_("{} {}, {}", GetStoreOp(*operand->type), res, addr);
 }
 
-void QbeIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
-  mem_expr.expr->Accept(*this);
+void QbeIrGenerator::VisitRecordMemExpr(const RecordMemExprNode& mem_expr) {
+  Visit(*mem_expr.expr);
   auto base_addr = ctx_->TakePrevExprSigil();
 
   const RecordType* record_type = nullptr;
@@ -1233,10 +1234,10 @@ void QbeIrGenerator::Visit(const RecordMemExprNode& mem_expr) {
   ctx_->RecordPrevExprSigil(std::move(res));
 }
 
-void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
+void QbeIrGenerator::VisitUnaryExpr(const UnaryExprNode& unary_expr) {
   if (const auto* operand =
           std::get_if<NonNullUniquePtr<ExprNode>>(&unary_expr.operand)) {
-    (*operand)->Accept(*this);
+    Visit(**operand);
   }
 
   switch (unary_expr.op) {
@@ -1341,8 +1342,8 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
   }
 }
 
-void QbeIrGenerator::Visit(const CastExprNode& cast_expr) {
-  cast_expr.expr->Accept(*this);
+void QbeIrGenerator::VisitCastExpr(const CastExprNode& cast_expr) {
+  Visit(*cast_expr.expr);
 
   const auto& src = cast_expr.expr->type->Decay();
   const auto& dst = cast_expr.type->Decay();
@@ -1400,12 +1401,12 @@ void QbeIrGenerator::Visit(const CastExprNode& cast_expr) {
   assert(false);
 }
 
-void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
+void QbeIrGenerator::VisitBinaryExpr(const BinaryExprNode& bin_expr) {
   auto lhs_op_rhs = [&]() {
     auto res = ctx_->CreateNextFuncScopeTempSigil();
-    bin_expr.lhs->Accept(*this);
+    Visit(*bin_expr.lhs);
     const auto lhs = ctx_->TakePrevExprSigil();
-    bin_expr.rhs->Accept(*this);
+    Visit(*bin_expr.rhs);
     const auto rhs = ctx_->TakePrevExprSigil();
     const bool is_unsigned =
         bin_expr.lhs->type->IsUnsigned() || bin_expr.type->IsUnsigned();
@@ -1418,11 +1419,11 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
       // For the comma operator, the value of its left operand is not used and
       // can be eliminated if it has no side effects or if its definition is
       // immediately dead. However, we leave these optimizations to QBE.
-      bin_expr.lhs->Accept(*this);
+      Visit(*bin_expr.lhs);
       if (!bin_expr.lhs->type->Is<VoidType>()) {
         (void)ctx_->TakePrevExprSigil();
       }
-      bin_expr.rhs->Accept(*this);
+      Visit(*bin_expr.rhs);
       if (!bin_expr.rhs->type->Is<VoidType>()) {
         auto rhs = ctx_->TakePrevExprSigil();
         ctx_->RecordPrevExprSigil(std::move(rhs));
@@ -1447,7 +1448,7 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
       // (&& operator) If the first operand compares equal to 0, the second
       // operand is not evaluated. (|| operator)  If the first operand compares
       // unequal to 0, the second operand is not evaluated.
-      bin_expr.lhs->Accept(*this);
+      Visit(*bin_expr.lhs);
       const auto lhs = ctx_->TakePrevExprSigil();
       WriteInstr_("{} =w {} {}, 0", lhs_res,
                   bin_expr.op == BinaryOperator::kLand
@@ -1457,7 +1458,7 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
       WriteInstr_("jnz {}, {}, {}", lhs_res, rhs_label, short_circuit_label);
       WriteLabel_(rhs_label);
       auto res = ctx_->CreateNextFuncScopeTempSigil();
-      bin_expr.rhs->Accept(*this);
+      Visit(*bin_expr.rhs);
       const auto rhs = ctx_->TakePrevExprSigil();
       WriteInstr_("{} =w {} {}, 0", res,
                   GetBinaryOperator(BinaryOperator::kNeq), rhs);
@@ -1477,9 +1478,9 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
         if (rhs->type->Is<PtrType>()) {
           std::swap(lhs, rhs);
         }
-        lhs->Accept(*this);
+        Visit(*lhs);
         const auto ptr = ctx_->TakePrevExprSigil();
-        rhs->Accept(*this);
+        Visit(*rhs);
         const auto index = ctx_->TakePrevExprSigil();
         const auto ext_index = ctx_->CreateNextFuncScopeTempSigil();
         WriteInstr_("{} =l extsw {}", ext_index, index);
@@ -1503,9 +1504,9 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
       if (const auto* lhs_ptr_type = lhs->type->As<PtrType>()) {
         // Handle (ptr - int).
         if (rhs->type->IsInteger()) {
-          lhs->Accept(*this);
+          Visit(*lhs);
           const auto ptr = ctx_->TakePrevExprSigil();
-          rhs->Accept(*this);
+          Visit(*rhs);
           const auto index = ctx_->TakePrevExprSigil();
           const auto ext_index = ctx_->CreateNextFuncScopeTempSigil();
           WriteInstr_("{} =l extsw {}", ext_index, index);
@@ -1522,9 +1523,9 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
         // Handle (ptr - ptr).
         if (rhs->type->Is<PtrType>()) {
           // [addr(lhs) - addr(rhs)] / base_size
-          lhs->Accept(*this);
+          Visit(*lhs);
           const auto lhs_addr = ctx_->TakePrevExprSigil();
-          rhs->Accept(*this);
+          Visit(*rhs);
           const auto rhs_addr = ctx_->TakePrevExprSigil();
           const auto addr_diff = ctx_->CreateNextFuncScopeTempSigil();
           WriteInstr_("{} =l {} {}, {}", addr_diff,
@@ -1546,15 +1547,16 @@ void QbeIrGenerator::Visit(const BinaryExprNode& bin_expr) {
   }
 }
 
-void QbeIrGenerator::Visit(const SimpleAssignmentExprNode& assign_expr) {
-  assign_expr.lhs->Accept(*this);
+void QbeIrGenerator::VisitSimpleAssignmentExpr(
+    const SimpleAssignmentExprNode& assign_expr) {
+  Visit(*assign_expr.lhs);
   auto lhs_addr = ctx_->TakePrevExprSigil();
   if (assign_expr.type->Is<RecordType>()) {
     // C structs are trivially copyable through memcpy.
     Memcpy_(lhs_addr, *assign_expr.rhs);
     ctx_->RecordPrevExprSigil(std::move(lhs_addr));
   } else {
-    assign_expr.rhs->Accept(*this);
+    Visit(*assign_expr.rhs);
     auto rhs = ctx_->TakePrevExprSigil();
     WriteInstr_("{} {}, {}", GetStoreOp(*assign_expr.lhs->type), rhs, lhs_addr);
     ctx_->RecordPrevExprSigil(std::move(rhs));

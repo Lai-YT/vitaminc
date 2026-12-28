@@ -9,7 +9,6 @@
 #include <utility>
 #include <vector>
 
-#include "ast/ast.hpp"
 #include "ast/ast_dumper.hpp"
 #include "codegen/llvm/ir_generator.hpp"
 #include "codegen/qbe/ir_generator.hpp"
@@ -58,12 +57,12 @@ int DumpAstCommand::Execute() {
 
   TypeChecker type_checker{std::string{lexer.filename()},
                            std::string{lexer.content()}};
-  trans_unit->Accept(type_checker);
+  type_checker.Visit(*trans_unit);
 
   const auto max_level = 80u;
   AstDumper ast_dumper{
       Indenter{' ', Indenter::SizePerLevel{2}, Indenter::MaxLevel{max_level}}};
-  trans_unit->Accept(ast_dumper);
+  ast_dumper.Visit(*trans_unit);
 
   return 0;
 }
@@ -87,7 +86,7 @@ int CompileCommand::Execute() {
 
   TypeChecker type_checker{std::string{lexer.filename()},
                            std::string{lexer.content()}};
-  trans_unit->Accept(type_checker);
+  type_checker.Visit(*trans_unit);
 
   auto output_ir = std::ofstream{output_};
   if (!output_ir) {
@@ -98,13 +97,13 @@ int CompileCommand::Execute() {
   switch (target_) {
     case Target::kQbe: {
       QbeIrGenerator code_generator{output_ir};
-      trans_unit->Accept(code_generator);
+      code_generator.Visit(*trans_unit);
       break;
     }
 
     case Target::kLlvm: {
       LlvmIrGenerator code_generator{output_ir, input_.stem().string()};
-      trans_unit->Accept(code_generator);
+      code_generator.Visit(*trans_unit);
       code_generator.PrintIR();
       break;
     }

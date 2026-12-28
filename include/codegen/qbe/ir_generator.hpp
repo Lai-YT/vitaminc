@@ -23,48 +23,48 @@ class QbeContext;
 // The destructor is defined out-of-class using `= default` because
 // `QbeContext` is an incomplete type in this header; it is not a custom
 // destructor.
-class QbeIrGenerator : public NonModifyingVisitor {
+class QbeIrGenerator : public NonModifyingAstVisitor<QbeIrGenerator> {
   // NOLINTEND(cppcoreguidelines-special-member-functions)
  public:
-  void Visit(const DeclStmtNode&) override;
-  void Visit(const LoopInitNode&) override;
-  void Visit(const VarDeclNode&) override;
-  void Visit(const RecordDeclNode&) override;
-  void Visit(const FieldNode&) override;
-  void Visit(const FuncDeclNode&) override;
-  void Visit(const ParamNode&) override;
-  void Visit(const CompoundStmtNode&) override;
-  void Visit(const ExternDeclNode&) override;
-  void Visit(const TransUnitNode&) override;
-  void Visit(const IfStmtNode&) override;
-  void Visit(const WhileStmtNode&) override;
-  void Visit(const ForStmtNode&) override;
-  void Visit(const ReturnStmtNode&) override;
-  void Visit(const GotoStmtNode&) override;
-  void Visit(const BreakStmtNode&) override;
-  void Visit(const ContinueStmtNode&) override;
-  void Visit(const SwitchStmtNode&) override;
-  void Visit(const IdLabeledStmtNode&) override;
-  void Visit(const CaseStmtNode&) override;
-  void Visit(const DefaultStmtNode&) override;
-  void Visit(const ExprStmtNode&) override;
-  void Visit(const InitListExprNode&) override;
-  void Visit(const NullExprNode&) override;
-  void Visit(const IdExprNode&) override;
-  void Visit(const IntConstExprNode&) override;
-  void Visit(const StrLiteralExprNode&) override;
-  void Visit(const ArrSubExprNode&) override;
-  void Visit(const CondExprNode&) override;
-  void Visit(const FuncCallExprNode&) override;
-  void Visit(const PostfixArithExprNode&) override;
-  void Visit(const RecordMemExprNode&) override;
-  void Visit(const UnaryExprNode&) override;
-  void Visit(const CastExprNode&) override;
-  void Visit(const BinaryExprNode&) override;
-  void Visit(const SimpleAssignmentExprNode&) override;
+  void VisitDeclStmt(const DeclStmtNode&);
+  void VisitLoopInit(const LoopInitNode&);
+  void VisitVarDecl(const VarDeclNode&);
+  void VisitRecordDecl(const RecordDeclNode&);
+  void VisitField(const FieldNode&);
+  void VisitFuncDecl(const FuncDeclNode&);
+  void VisitParam(const ParamNode&);
+  void VisitCompoundStmt(const CompoundStmtNode&);
+  void VisitExternDecl(const ExternDeclNode&);
+  void VisitTransUnit(const TransUnitNode&);
+  void VisitIfStmt(const IfStmtNode&);
+  void VisitWhileStmt(const WhileStmtNode&);
+  void VisitForStmt(const ForStmtNode&);
+  void VisitReturnStmt(const ReturnStmtNode&);
+  void VisitGotoStmt(const GotoStmtNode&);
+  void VisitBreakStmt(const BreakStmtNode&);
+  void VisitContinueStmt(const ContinueStmtNode&);
+  void VisitSwitchStmt(const SwitchStmtNode&);
+  void VisitIdLabeledStmt(const IdLabeledStmtNode&);
+  void VisitCaseStmt(const CaseStmtNode&);
+  void VisitDefaultStmt(const DefaultStmtNode&);
+  void VisitExprStmt(const ExprStmtNode&);
+  void VisitInitListExpr(const InitListExprNode&);
+  void VisitNullExpr(const NullExprNode&);
+  void VisitIdExpr(const IdExprNode&);
+  void VisitIntConstExpr(const IntConstExprNode&);
+  void VisitStrLiteralExpr(const StrLiteralExprNode&);
+  void VisitArrSubExpr(const ArrSubExprNode&);
+  void VisitCondExpr(const CondExprNode&);
+  void VisitFuncCallExpr(const FuncCallExprNode&);
+  void VisitPostfixArithExpr(const PostfixArithExprNode&);
+  void VisitRecordMemExpr(const RecordMemExprNode&);
+  void VisitUnaryExpr(const UnaryExprNode&);
+  void VisitCastExpr(const CastExprNode&);
+  void VisitBinaryExpr(const BinaryExprNode&);
+  void VisitSimpleAssignmentExpr(const SimpleAssignmentExprNode&);
 
   QbeIrGenerator(std::ostream& output);
-  ~QbeIrGenerator() override;
+  ~QbeIrGenerator();
 
  private:
   std::ostream& output_;
