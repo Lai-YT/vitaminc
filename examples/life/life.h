@@ -10,8 +10,7 @@ enum { WIDTH = 60, HEIGHT = 20, MAX_GENERATIONS = 40 };
 enum CellState { DEAD, ALIVE };
 
 struct Grid {
-  // TODO: support integer constant expression in array declaration
-  enum CellState cells[20][60];
+  enum CellState cells[HEIGHT][WIDTH];
 };
 
 /* Simulation engine. */

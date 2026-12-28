@@ -1,6 +1,6 @@
 #include "life.h"
 
-void set_cell(struct Grid* grid, int x, int y) {
+static void set_cell(struct Grid* grid, int x, int y) {
   if (x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT) {
     grid->cells[y][x] = ALIVE;
   }

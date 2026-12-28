@@ -29,7 +29,7 @@ The compiler primarily targets C99, with the goal of ensuring that programs acce
 
 - **Preprocessing:** Preprocessor directives such as `#include` and `#define`; source files must be preprocessed separately.[^preprocess]
 - **Types:** Floating-point types and operations, type qualifiers (`const`, `volatile`), and function specifiers (`inline`).
-- **Declarations:** `typedef`, tentative definitions, and in-place structure and union type declarations within other structures or unions. Previously declared structure and union types can be used as members.
+- **Declarations:** `typedef`, tentative definitions, VLAs, and in-place structure and union type declarations within other structures or unions. Previously declared structure and union types can be used as members.
 - **Constants:** Integer and string literal suffixes. Character constants are limited to standard characters and simple escape sequences, with `\0` as the only supported numeric escape.
 - **Initializers:** Designated initializers.[^designator]
 - **Memory layout:** Structure and union members are laid out without padding (effectively packed).
