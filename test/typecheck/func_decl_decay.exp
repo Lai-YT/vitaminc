@@ -2,8 +2,8 @@ TransUnit <invalid loc>
   ExternDecl <1:1>
     DeclStmt <1:1>
       FuncDecl <1:5> foo: int (int*, int (*)(int, int))
-        Param <1:13> arr: int*
-        Param <1:25> func: int (*)(int, int)
+        Param <1:9> : int*
+        Param <1:17> : int (*)(int, int)
   ExternDecl <3:1>
     FuncDecl <3:5> add: int (int, int) definition
       Param <3:13> a: int

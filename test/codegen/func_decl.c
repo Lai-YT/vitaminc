@@ -1,6 +1,6 @@
 int printf(char*, ...);
 
-int foo(int arr[3], int func(int, int));
+int foo(int[3], int(int, int));
 
 int add(int, int);
 

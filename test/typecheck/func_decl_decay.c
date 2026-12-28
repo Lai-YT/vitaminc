@@ -1,4 +1,4 @@
-int foo(int arr[2], int func(int, int));
+int foo(int[2], int(int, int));
 
 int add(int a, int b) {
   return a + b;
