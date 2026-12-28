@@ -45,10 +45,8 @@ NonNullUniquePtr<Type> ResolveType(NonNullUniquePtr<Type> resolved_type,
       return MakeNonNullUniquePtr<ExprBoundArrType>(std::move(resolved_type),
                                                     expr_arr->len_expr());
     }
-    if (const auto* const_arr = arr_type->As<ConstBoundArrType>()) {
-      return MakeNonNullUniquePtr<ConstBoundArrType>(std::move(resolved_type),
-                                                     const_arr->len());
-    }
+    assert(!arr_type->As<ConstBoundArrType>() &&
+           "unexpected constant-bound array before type checking");
     return MakeNonNullUniquePtr<UnboundedArrType>(std::move(resolved_type));
   }
   if (const auto* func_type = unknown_type->As<FuncType>()) {
