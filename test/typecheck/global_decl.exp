@@ -1,35 +1,39 @@
 TransUnit <invalid loc>
   ExternDecl <1:1>
     DeclStmt <1:1>
-      VarDecl <1:5> c: int
+      VarDecl <1:5> a: int
   ExternDecl <2:1>
     DeclStmt <2:1>
-      VarDecl <2:5> a: int[3]
-        InitListExpr <2:12> int[3]
-          IntConstExpr <2:13> 1: int
-          IntConstExpr <2:16> 2: int
-          IntConstExpr <2:19> 3: int
-  ExternDecl <4:1>
-    DeclStmt <4:1>
-      RecordDecl <4:8> struct animal definition
-        Field <5:7> lion: int
-        Field <6:7> tiger: int
-  ExternDecl <9:1>
-    FuncDecl <9:5> main: int () definition
-      CompoundStmt <9:12>
-        ExprStmt <10:3>
-          IdExpr <10:3> c: int
+      VarDecl <2:5> b: int
+      VarDecl <2:8> c: int
+  ExternDecl <3:1>
+    DeclStmt <3:1>
+      VarDecl <3:5> arr: int[3]
+        InitListExpr <3:14> int[3]
+          IntConstExpr <3:15> 1: int
+          IntConstExpr <3:18> 2: int
+          IntConstExpr <3:21> 3: int
+  ExternDecl <5:1>
+    DeclStmt <5:1>
+      RecordDecl <5:8> struct animal definition
+        Field <6:7> lion: int
+        Field <7:7> tiger: int
+  ExternDecl <10:1>
+    FuncDecl <10:5> main: int () definition
+      CompoundStmt <10:12>
         ExprStmt <11:3>
-          SimpleAssignmentExpr <11:8> int
-            ArrSubExpr <11:3> int
-              CastExpr <11:3> int*
-                IdExpr <11:3> a: int[3]
-              IntConstExpr <11:5> 0: int
-            IntConstExpr <11:10> 2: int
-        DeclStmt <12:3>
-          VarDecl <12:17> cat: struct animal
-            InitListExpr <12:23> struct animal
-              IntConstExpr <12:24> 1: int
-              IntConstExpr <12:27> 1: int
-        ReturnStmt <13:3>
-          IntConstExpr <13:10> 0: int
+          IdExpr <11:3> c: int
+        ExprStmt <12:3>
+          SimpleAssignmentExpr <12:10> int
+            ArrSubExpr <12:3> int
+              CastExpr <12:3> int*
+                IdExpr <12:3> arr: int[3]
+              IntConstExpr <12:7> 0: int
+            IntConstExpr <12:12> 2: int
+        DeclStmt <13:3>
+          VarDecl <13:17> cat: struct animal
+            InitListExpr <13:23> struct animal
+              IntConstExpr <13:24> 1: int
+              IntConstExpr <13:27> 1: int
+        ReturnStmt <14:3>
+          IntConstExpr <14:10> 0: int
