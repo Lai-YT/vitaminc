@@ -168,6 +168,7 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
 
   if (const auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
     const auto& inits = init_list->inits;
+    assert(!inits.empty() && "unexpected empty initializer list");
 
     if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
@@ -201,7 +202,7 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
         // but a local array remains uninitialized if no values are provided.
         if (is_global) {
           elems.push_back(zero);
-        } else if (!inits.empty()) {
+        } else {
           auto* elem_addr =
               builder_.CreateConstInBoundsGEP2_32(llvm_type, addr, 0, i);
           builder_.CreateStore(zero, elem_addr);
@@ -227,11 +228,8 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
         auto* field_type = builder_helper_.GetOrCreateLLVMType(*field->type);
 
         if (is_global) {
-          auto* init_val = llvm::Constant::getNullValue(field_type);
-          if (!inits.empty()) {
-            init_val =
-                GenerateInitializers_(*field->type, *inits.front(), nullptr);
-          }
+          auto* init_val =
+              GenerateInitializers_(*field->type, *inits.front(), nullptr);
 
           // LLVM requires a global initializer to have exactly the same type
           // as the global variable. Since the union's canonical LLVM type may
@@ -252,11 +250,9 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
           return llvm::ConstantStruct::get(union_type, {init_val, padding});
         }
 
-        if (!inits.empty()) {
-          auto* field_addr = builder_.CreateStructGEP(
-              llvm_type, addr, record_type->MemberIndex(field->id));
-          GenerateInitializers_(*field->type, *inits.front(), field_addr);
-        }
+        auto* field_addr = builder_.CreateStructGEP(
+            llvm_type, addr, record_type->MemberIndex(field->id));
+        GenerateInitializers_(*field->type, *inits.front(), field_addr);
 
         return nullptr;
       }
@@ -306,11 +302,9 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
     return GenerateInitializers_(type, *inits.front(), addr);
   }
 
-  if (is_global) {
-    if (const auto* cast_expr = dynamic_cast<const CastExprNode*>(&init);
-        cast_expr && cast_expr->expr->type->Is<ArrType, FuncType>()) {
-      return GenerateInitializers_(type, *cast_expr->expr, addr);
-    }
+  if (const auto* cast_expr = dynamic_cast<const CastExprNode*>(&init);
+      cast_expr && cast_expr->expr->type->Is<ArrType, FuncType>()) {
+    return GenerateInitializers_(type, *cast_expr->expr, addr);
   }
 
   if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
@@ -1026,8 +1020,6 @@ void LlvmIrGenerator::Visit(const UnaryExprNode& unary_expr) {
           operand_type.size());
       val_recorder.Record(size);
     } break;
-    default:
-      break;
   }
 }
 
@@ -1043,7 +1035,8 @@ void LlvmIrGenerator::Visit(const CastExprNode& cast_expr) {
   auto* src = val->getType();
   auto* dst = builder_helper_.GetOrCreateLLVMType(*cast_expr.type);
 
-  // Is a cast to the same type or a decay cast.
+  // Is a cast to the same type;
+  // including pointer-to-pointer casts and decay casts.
   if (src == dst) {
     val_recorder.Record(val);
     return;
@@ -1068,10 +1061,6 @@ void LlvmIrGenerator::Visit(const CastExprNode& cast_expr) {
   }
   if (src->isIntegerTy() && dst->isPointerTy()) {
     val_recorder.Record(builder_.CreateIntToPtr(val, dst));
-    return;
-  }
-  if (src->isPointerTy() && dst->isPointerTy()) {
-    val_recorder.Record(val);
     return;
   }
   assert(false);

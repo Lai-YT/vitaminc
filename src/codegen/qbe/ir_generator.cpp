@@ -347,6 +347,7 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
                                                  std::size_t& offset) {
   if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
     const auto& inits = init_list->inits;
+    assert(!inits.empty() && "unexpected empty initializer list");
 
     if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
@@ -374,13 +375,8 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
 
       if (record_type->Is<UnionType>()) {
         // A union initializes only its first member.
-        const auto& field = fields.front();
-
-        if (!inits.empty()) {
-          GenerateStaticInitializers_(*field->type, *inits.front(), offset);
-        } else {
-          WriteStaticZero_(field->type->size(), offset);
-        }
+        GenerateStaticInitializers_(*fields.front()->type, *inits.front(),
+                                    offset);
 
         // Fill the remaining union storage.
         WriteStaticZero_(record_type->size() - offset, offset);
@@ -453,19 +449,13 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
 
   if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
     const auto& inits = init_list->inits;
+    assert(!inits.empty() && "unexpected empty initializer list");
 
     if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
           dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
         return GenerateAutoInitializers_(type, *inits.front(), base_addr,
                                          offset);
-      }
-
-      // 6.7.9 Initialization
-      // 10. If an object that has automatic storage duration is not initialized
-      // explicitly, its value is indeterminate.
-      if (inits.empty()) {
-        return;
       }
 
       for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
@@ -487,20 +477,12 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
 
     if (const auto* record_type = type.As<RecordType>()) {
       const auto& fields = record_type->fields();
-
-      if (inits.empty()) {
-        return;
-      }
+      assert(!fields.empty());
 
       if (record_type->Is<UnionType>()) {
         // A union initializes only its first member.
-        assert(!fields.empty());
-
-        if (!inits.empty()) {
-          GenerateAutoInitializers_(*fields.front()->type, *inits.front(),
-                                    base_addr,
-                                    offset + record_type->OffsetOf(0));
-        }
+        GenerateAutoInitializers_(*fields.front()->type, *inits.front(),
+                                  base_addr, offset + record_type->OffsetOf(0));
 
         return;
       }
@@ -598,6 +580,9 @@ void QbeIrGenerator::Visit(const VarDeclNode& decl) {
   WriteInstr_("{} =l alloc{} {}", base_addr, GetAlignment(*decl.type),
               decl.type->size());
 
+  // 6.7.9 Initialization
+  // 10. If an object that has automatic storage duration is not initialized
+  // explicitly, its value is indeterminate.
   if (decl.init) {
     GenerateAutoInitializers_(*decl.type, *decl.init, base_addr, 0);
   }
@@ -1353,8 +1338,6 @@ void QbeIrGenerator::Visit(const UnaryExprNode& unary_expr) {
       ctx_->RecordPrevExprSigil(Sigil::CreateIntegerConstant(
           static_cast<std::int64_t>(operand_type.size())));
     } break;
-    default:
-      break;
   }
 }
 
