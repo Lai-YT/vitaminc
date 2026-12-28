@@ -1,6 +1,6 @@
 int printf(char*, ...);
 
-unsigned int g_u = 100 + 200;
+unsigned g_u = 100 + 200;
 
 unsigned int udiv(unsigned int a, unsigned int b) {
   return a / b;
@@ -10,7 +10,7 @@ int main() {
   printf("%d\n", sizeof(unsigned int));
   printf("%d\n", g_u);
 
-  unsigned int a = -1;
+  int unsigned a = -1;
   unsigned int b = 2;
   int neg = -1;
   int pos = 1;

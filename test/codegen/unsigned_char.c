@@ -10,7 +10,7 @@ int main() {
   printf("%ld\n", sizeof(unsigned char));
   printf("%d\n", g_u);
 
-  unsigned char a = -1;
+  char unsigned a = -1;
   unsigned char b = 2;
   char neg = -1;
   char pos = 1;
