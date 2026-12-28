@@ -654,7 +654,7 @@ void LlvmIrGenerator::Visit(const SwitchStmtNode& switch_stmt) {
   auto* ctrl = val_recorder.ValOfPrevExpr();
   auto* end_bb = llvm::BasicBlock::Create(context_, "switch_end",
                                           builder_helper_.CurrFunc());
-  auto* sw = builder_.CreateSwitch(ctrl, nullptr);
+  auto* sw = builder_.CreateSwitch(ctrl, end_bb);
   labels_of_jumpable_blocks.push_back({.entry = end_bb, .exit = end_bb});
   switch_stmt.stmt->Accept(*this);
   // Update cases and default label.
