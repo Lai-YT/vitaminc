@@ -43,7 +43,7 @@ TransUnit <invalid loc>
               IntConstExpr <15:29> 3: int
         ReturnStmt <16:3>
           FuncCallExpr <16:10> int
-            CastExpr <16:10> int (*)(int, int)
+            CastExpr <16:10> int (*)(int, int, ...)
               IdExpr <16:10> variadic: int (int, int, ...)
             IdExpr <16:19> total: int
             IntConstExpr <16:26> 4: int

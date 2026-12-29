@@ -227,6 +227,9 @@ std::string PtrType::ToString() const {
         str += ", ";
       }
     }
+    if (base_func->IsVariadic()) {
+      str += ", ...";
+    }
     str += ")";
     return str;
   }
