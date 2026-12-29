@@ -107,16 +107,6 @@ class LlvmIrGenerator : public NonModifyingAstVisitor<LlvmIrGenerator> {
   /// @note Blocks that allow jumping within or out of them should add their
   /// labels to this list.
   std::vector<LabelInfo> jumpable_block_labels_{};
-
-  /// @brief Generates initializers recursively.
-  /// @param addr If is `nullptr`, the initializer is for a global variable.
-  /// Otherwise the initializer is for a local variable and stores are emitted
-  /// to the corresponding addresses.
-  ///
-  /// @return The constant initializer for a global variable or `nullptr` for a
-  /// local variable.
-  llvm::Constant* VITAMINC_NULLABLE GenerateInitializers_(
-      const Type& type, ExprNode& init, llvm::Value* VITAMINC_NULLABLE addr);
 };
 
 #endif  // VITAMINC_INCLUDE_CODEGEN_LLVM_IR_GENERATOR_HPP_

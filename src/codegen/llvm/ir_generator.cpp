@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "ast/ast.hpp"
+#include "ast/visitor.hpp"
 #include "codegen/llvm/ir_builder_helper.hpp"
 #include "support/operator.hpp"
 #include "support/type.hpp"
@@ -157,23 +158,35 @@ void LlvmIrGenerator::VisitDeclStmt(const DeclStmtNode& decl_stmt) {
   }
 }
 
-llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
-                                                       ExprNode& init,
-                                                       llvm::Value* addr) {
-  const bool is_global = !addr;
-  auto* llvm_type = ctx_->builder_helper.GetOrCreateLLVMType(type);
+class LlvmInitializerGenerator
+    : public NonModifyingAstVisitor<
+          LlvmInitializerGenerator, llvm::Constant * VITAMINC_NULLABLE,
+          const Type&, llvm::Value * VITAMINC_NULLABLE> {
+ public:
+  LlvmInitializerGenerator(LlvmCodeGenContext& ctx,
+                           LlvmExprCodeGenerator& expr_gen)
+      : ctx_{ctx}, expr_gen_{expr_gen} {}
 
-  if (const auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
-    const auto& inits = init_list->inits;
+  llvm::Constant* VITAMINC_NULLABLE VisitAstNode(const AstNode&, const Type&,
+                                                 llvm::Value*) {
+    assert(false && "LlvmInitializerGenerator only visits ExprNode");
+    return nullptr;
+  }
+
+  llvm::Constant* VITAMINC_NULLABLE VisitInitListExpr(
+      const InitListExprNode& init_list, const Type& type, llvm::Value* addr) {
+    const bool is_global = !addr;
+    auto* llvm_type = ctx_.builder_helper.GetOrCreateLLVMType(type);
+    const auto& inits = init_list.inits;
     assert(!inits.empty() && "unexpected empty initializer list");
 
     if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
-          dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
-        return GenerateInitializers_(type, *inits.front(), addr);
+          inits.front()->kind == AstNode::NodeKind::kStrLiteralExpr) {
+        return Visit(*inits.front(), type, addr);
       }
       auto* elem_type =
-          ctx_->builder_helper.GetOrCreateLLVMType(arr_type->element_type());
+          ctx_.builder_helper.GetOrCreateLLVMType(arr_type->element_type());
 
       // For global initialization.
       auto elems = std::vector<llvm::Constant*>{};
@@ -183,10 +196,9 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
         llvm::Value* elem_addr = nullptr;
         if (!is_global) {
           elem_addr =
-              ctx_->builder.CreateConstInBoundsGEP2_32(llvm_type, addr, 0, i);
+              ctx_.builder.CreateConstInBoundsGEP2_32(llvm_type, addr, 0, i);
         }
-        auto* elem = GenerateInitializers_(arr_type->element_type(),
-                                           *inits.at(i), elem_addr);
+        auto* elem = Visit(*inits.at(i), arr_type->element_type(), elem_addr);
         if (is_global) {
           assert(elem);
           elems.push_back(elem);
@@ -201,8 +213,8 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
           elems.push_back(zero);
         } else {
           auto* elem_addr =
-              ctx_->builder.CreateConstInBoundsGEP2_32(llvm_type, addr, 0, i);
-          ctx_->builder.CreateStore(zero, elem_addr);
+              ctx_.builder.CreateConstInBoundsGEP2_32(llvm_type, addr, 0, i);
+          ctx_.builder.CreateStore(zero, elem_addr);
         }
       }
 
@@ -223,11 +235,10 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
         // A union initializes only its first member.
         const auto& field = fields.front();
         auto* field_type =
-            ctx_->builder_helper.GetOrCreateLLVMType(*field->type);
+            ctx_.builder_helper.GetOrCreateLLVMType(*field->type);
 
         if (is_global) {
-          auto* init_val =
-              GenerateInitializers_(*field->type, *inits.front(), nullptr);
+          auto* init_val = Visit(*inits.front(), *field->type, nullptr);
 
           // LLVM requires a global initializer to have exactly the same type
           // as the global variable. Since the union's canonical LLVM type may
@@ -239,20 +250,18 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
           // selected union member.
           const auto padding_size = record_type->size() - field->type->size();
           auto* padding_type =
-              llvm::ArrayType::get(ctx_->builder.getInt8Ty(), padding_size);
+              llvm::ArrayType::get(ctx_.builder.getInt8Ty(), padding_size);
           auto* padding = llvm::UndefValue::get(padding_type);
 
           auto* union_type = llvm::StructType::get(
-              ctx_->llvm_ctx, {field_type, padding_type}, /*isPacked=*/true);
+              ctx_.llvm_ctx, {field_type, padding_type}, /*isPacked=*/true);
 
           return llvm::ConstantStruct::get(union_type, {init_val, padding});
         }
 
-        auto* field_addr = ctx_->builder.CreateStructGEP(
+        auto* field_addr = ctx_.builder.CreateStructGEP(
             llvm_type, addr, record_type->MemberIndex(field->id));
-        GenerateInitializers_(*field->type, *inits.front(), field_addr);
-
-        return nullptr;
+        return Visit(*inits.front(), *field->type, field_addr);
       }
 
       // Is struct.
@@ -263,13 +272,12 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
           const auto& field = record_type->fields().at(i);
           if (i < inits.size()) {
             const auto& init = inits.at(i);
-            auto* init_val =
-                GenerateInitializers_(*field->type, *init, nullptr);
+            auto* init_val = Visit(*init, *field->type, nullptr);
             init_vals.push_back(init_val);
             init_val_types.push_back(init_val->getType());
           } else {
             auto* field_type =
-                ctx_->builder_helper.GetOrCreateLLVMType(*field->type);
+                ctx_.builder_helper.GetOrCreateLLVMType(*field->type);
             auto* init_val = llvm::Constant::getNullValue(field_type);
             init_vals.push_back(init_val);
             init_val_types.push_back(init_val->getType());
@@ -278,7 +286,7 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
         // Derive the struct type from the initializer types to accommodate
         // unions whose initializer types use temporary storage types.
         return llvm::ConstantStruct::get(
-            llvm::StructType::get(ctx_->llvm_ctx, init_val_types,
+            llvm::StructType::get(ctx_.llvm_ctx, init_val_types,
                                   /*isPacked=*/true),
             init_vals);
       }
@@ -288,84 +296,100 @@ llvm::Constant* LlvmIrGenerator::GenerateInitializers_(const Type& type,
         const auto& init = inits.at(i);
         const auto& field = fields.at(i);
 
-        auto* field_addr = ctx_->builder.CreateStructGEP(
+        auto* field_addr = ctx_.builder.CreateStructGEP(
             llvm_type, addr, record_type->MemberIndex(field->id));
 
-        GenerateInitializers_(*field->type, *init, field_addr);
+        Visit(*init, *field->type, field_addr);
       }
       return nullptr;
     }
 
     // Support brace-enclosed initialization of a scalar, e.g. int x = {1}.
     assert(inits.size() == 1);
-    return GenerateInitializers_(type, *inits.front(), addr);
+    return Visit(*inits.front(), type, addr);
   }
 
-  if (const auto* cast_expr = dynamic_cast<const CastExprNode*>(&init);
-      cast_expr && cast_expr->expr->type->Is<ArrType, FuncType>()) {
-    return GenerateInitializers_(type, *cast_expr->expr, addr);
+  llvm::Constant* VITAMINC_NULLABLE VisitCastExpr(const CastExprNode& cast_expr,
+                                                  const Type& type,
+                                                  llvm::Value* addr) {
+    if (cast_expr.expr->type->Is<ArrType, FuncType>()) {
+      return Visit(*cast_expr.expr, type, addr);
+    }
+    return VisitExpr(cast_expr, type, addr);
   }
 
-  if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
+  llvm::Constant* VITAMINC_NULLABLE VisitStrLiteralExpr(
+      const StrLiteralExprNode& str_lit, const Type& type, llvm::Value* addr) {
+    const bool is_global = !addr;
     if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       if (is_global) {
-        std::string bytes = str_lit->val;
+        std::string bytes = str_lit.val;
         bytes.push_back('\0');
         if (bytes.size() > arr_type->len()) {
           bytes.resize(arr_type->len());
         } else if (bytes.size() < arr_type->len()) {
           bytes.append(arr_type->len() - bytes.size(), '\0');
         }
-        return llvm::ConstantDataArray::getString(ctx_->llvm_ctx, bytes,
+        return llvm::ConstantDataArray::getString(ctx_.llvm_ctx, bytes,
                                                   /*AddNull=*/false);
       }
 
-      const auto copy_len = std::min(arr_type->len(), str_lit->val.size() + 1);
-      auto* global_str = ctx_->builder.CreateGlobalString(str_lit->val + '\0');
-      ctx_->builder.CreateMemCpy(addr, llvm::MaybeAlign{1}, global_str,
-                                 llvm::MaybeAlign{1}, copy_len);
+      const auto copy_len = std::min(arr_type->len(), str_lit.val.size() + 1);
+      auto* global_str = ctx_.builder.CreateGlobalString(str_lit.val + '\0');
+      ctx_.builder.CreateMemCpy(addr, llvm::MaybeAlign{1}, global_str,
+                                llvm::MaybeAlign{1}, copy_len);
       if (arr_type->len() > copy_len) {
-        auto* rest_ptr = ctx_->builder.CreateConstInBoundsGEP1_64(
-            ctx_->builder.getInt8Ty(), addr, copy_len);
-        ctx_->builder.CreateMemSet(rest_ptr, ctx_->builder.getInt8(0),
-                                   arr_type->len() - copy_len,
-                                   llvm::MaybeAlign{1});
+        auto* rest_ptr = ctx_.builder.CreateConstInBoundsGEP1_64(
+            ctx_.builder.getInt8Ty(), addr, copy_len);
+        ctx_.builder.CreateMemSet(rest_ptr, ctx_.builder.getInt8(0),
+                                  arr_type->len() - copy_len,
+                                  llvm::MaybeAlign{1});
       }
       return nullptr;
     }
 
     // Char pointer.
-    auto* val = expr_gen_.Visit(*str_lit);
+    auto* val = expr_gen_.Visit(str_lit);
     if (is_global) {
       return llvm::dyn_cast<llvm::Constant>(val);
     }
-    ctx_->builder.CreateStore(val, addr);
+    ctx_.builder.CreateStore(val, addr);
     return nullptr;
   }
 
-  if (type.Is<RecordType>()) {
-    assert(!is_global);
-    // Is initialized as a copy of another record.
-    // C structs are trivially copyable through memcpy.
-    auto* init_val = expr_gen_.Visit(init);
-    // TODO: alignment
-    ctx_->builder.CreateMemCpy(addr, llvm::MaybeAlign{}, init_val,
-                               llvm::MaybeAlign{}, type.size());
-  } else {
+  llvm::Constant* VITAMINC_NULLABLE VisitExpr(const ExprNode& init,
+                                              const Type& type,
+                                              llvm::Value* addr) {
+    const bool is_global = !addr;
+    if (type.Is<RecordType>()) {
+      assert(!is_global);
+      // Is initialized as a copy of another record.
+      // C structs are trivially copyable through memcpy.
+      auto* init_val = expr_gen_.Visit(init);
+      // TODO: alignment
+      ctx_.builder.CreateMemCpy(addr, llvm::MaybeAlign{}, init_val,
+                                llvm::MaybeAlign{}, type.size());
+      return nullptr;
+    }
+
     // Scalar initialization.
     if (is_global) {
       assert(init.int_const_val);
       if (type.IsCharacter()) {
-        return ctx_->builder.getInt8(*init.int_const_val);
+        return ctx_.builder.getInt8(*init.int_const_val);
       }
       assert(type.IsInteger());
-      return ctx_->builder.getInt32(*init.int_const_val);
+      return ctx_.builder.getInt32(*init.int_const_val);
     }
     auto* val = expr_gen_.Visit(init);
-    ctx_->builder.CreateStore(val, addr);
+    ctx_.builder.CreateStore(val, addr);
+    return nullptr;
   }
-  return nullptr;
-}
+
+ private:
+  LlvmCodeGenContext& ctx_;
+  LlvmExprCodeGenerator& expr_gen_;
+};
 
 void LlvmIrGenerator::VisitVarDecl(const VarDeclNode& decl) {
   auto* type = ctx_->builder_helper.GetOrCreateLLVMType(*decl.type);
@@ -380,9 +404,9 @@ void LlvmIrGenerator::VisitVarDecl(const VarDeclNode& decl) {
             : decl.id;
 
     if (decl.IsDefinition()) {
-      auto* init = decl.init
-                       ? GenerateInitializers_(*decl.type, *decl.init, nullptr)
-                       : llvm::Constant::getNullValue(type);
+      auto* init = decl.init ? LlvmInitializerGenerator{*ctx_, expr_gen_}.Visit(
+                                   *decl.init, *decl.type, nullptr)
+                             : llvm::Constant::getNullValue(type);
 
       auto* global = llvm::dyn_cast<llvm::GlobalVariable>(
           ctx_->module.getOrInsertGlobal(ir_name, init->getType()));
@@ -410,7 +434,8 @@ void LlvmIrGenerator::VisitVarDecl(const VarDeclNode& decl) {
     auto* addr = ctx_->builder.CreateAlloca(type);
 
     if (decl.init) {
-      GenerateInitializers_(*decl.type, *decl.init, addr);
+      LlvmInitializerGenerator{*ctx_, expr_gen_}.Visit(*decl.init, *decl.type,
+                                                       addr);
     }
 
     ctx_->decl_to_val[&decl] = addr;

@@ -108,11 +108,7 @@ class TypeChecker : public ModifyingAstVisitor<TypeChecker> {
   /// incomplete.
   NonNullUniquePtr<Type> ResolveType_(const Type&);
 
-  /// @brief Checks whether `init` can be used to initialize `object` and wraps
-  /// necessary casts around `init`.
-  void CheckInitializer_(const Type& object_type,
-                         NonNullUniquePtr<ExprNode>& init,
-                         bool is_static_storage = false);
+  class InitializerChecker;
 
   /// @brief Wraps `expr` in a `CastExprNode` if its type differs from
   /// `target_type`.

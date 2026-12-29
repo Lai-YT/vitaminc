@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "ast/ast.hpp"
+#include "ast/visitor.hpp"
 #include "codegen/qbe/sigil.hpp"
 #include "support/operator.hpp"
 #include "support/type.hpp"
@@ -326,37 +327,48 @@ void QbeIrGenerator::VisitDeclStmt(const DeclStmtNode& decl_stmt) {
   }
 }
 
-void QbeIrGenerator::WriteStaticZero_(std::size_t size, std::size_t& offset) {
+namespace {
+void WriteStaticZero(QbeCodeGenContext& ctx, std::size_t size,
+                     std::size_t& offset) {
   if (size == 0) {
     return;
   }
 
-  ctx_->Write("z {}", size);
-  ctx_->Write(", ");
+  ctx.Write("z {}", size);
+  ctx.Write(", ");
   offset += size;
 }
+}  // namespace
 
-void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
-                                                 ExprNode& init,
-                                                 std::size_t& offset) {
-  if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
-    const auto& inits = init_list->inits;
+class QbeStaticInitializerGenerator
+    : public NonModifyingAstVisitor<QbeStaticInitializerGenerator, void,
+                                    const Type&, std::size_t&> {
+ public:
+  explicit QbeStaticInitializerGenerator(QbeCodeGenContext& ctx) : ctx_{ctx} {}
+
+  void VisitAstNode(const AstNode&, const Type&, std::size_t&) {
+    assert(false && "QbeStaticInitializerGenerator only visits ExprNode");
+  }
+
+  void VisitInitListExpr(const InitListExprNode& init_list, const Type& type,
+                         std::size_t& offset) {
+    const auto& inits = init_list.inits;
     assert(!inits.empty() && "unexpected empty initializer list");
 
     if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
-          dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
-        return GenerateStaticInitializers_(type, *inits.front(), offset);
+          inits.front()->kind == AstNode::NodeKind::kStrLiteralExpr) {
+        Visit(*inits.front(), type, offset);
+        return;
       }
 
       const auto elem_size = arr_type->element_type().size();
 
       for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
         if (i < inits.size()) {
-          GenerateStaticInitializers_(arr_type->element_type(), *inits.at(i),
-                                      offset);
+          Visit(*inits.at(i), arr_type->element_type(), offset);
         } else {
-          WriteStaticZero_(elem_size, offset);
+          WriteStaticZero(ctx_, elem_size, offset);
         }
       }
 
@@ -369,11 +381,10 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
 
       if (record_type->Is<UnionType>()) {
         // A union initializes only its first member.
-        GenerateStaticInitializers_(*fields.front()->type, *inits.front(),
-                                    offset);
+        Visit(*inits.front(), *fields.front()->type, offset);
 
         // Fill the remaining union storage.
-        WriteStaticZero_(record_type->size() - offset, offset);
+        WriteStaticZero(ctx_, record_type->size() - offset, offset);
         return;
       }
 
@@ -381,9 +392,9 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
       for (auto i = std::size_t{0}; i < record_type->SlotCount(); ++i) {
         const auto& field = fields.at(i);
         if (i < inits.size()) {
-          GenerateStaticInitializers_(*field->type, *inits.at(i), offset);
+          Visit(*inits.at(i), *field->type, offset);
         } else {
-          WriteStaticZero_(field->type->size(), offset);
+          WriteStaticZero(ctx_, field->type->size(), offset);
         }
       }
 
@@ -392,77 +403,83 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
 
     // Support brace-enclosed scalar initialization, e.g. int x = {1}.
     assert(inits.size() == 1);
-    GenerateStaticInitializers_(type, *inits.front(), offset);
-    return;
+    Visit(*inits.front(), type, offset);
   }
 
-  if (const auto* cast_expr = dynamic_cast<const CastExprNode*>(&init);
-      cast_expr && cast_expr->expr->type->Is<ArrType, FuncType>()) {
-    GenerateStaticInitializers_(type, *cast_expr->expr, offset);
-    return;
+  void VisitCastExpr(const CastExprNode& cast_expr, const Type& type,
+                     std::size_t& offset) {
+    if (cast_expr.expr->type->Is<ArrType, FuncType>()) {
+      Visit(*cast_expr.expr, type, offset);
+      return;
+    }
+    VisitExpr(cast_expr, type, offset);
   }
 
-  if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
+  void VisitStrLiteralExpr(const StrLiteralExprNode& str_lit, const Type& type,
+                           std::size_t& offset) {
     if (const auto* arr_type = type.As<ConstBoundArrType>()) {
-      std::string bytes = str_lit->val;
+      std::string bytes = str_lit.val;
       bytes.push_back('\0');
       const auto write_len = std::min(arr_type->len(), bytes.size());
-      ctx_->Write("b \"{}\", ",
-                  EscapeString(std::string_view{bytes}.substr(0, write_len)));
+      ctx_.Write("b \"{}\", ",
+                 EscapeString(std::string_view{bytes}.substr(0, write_len)));
       offset += write_len;
       if (arr_type->len() > write_len) {
-        WriteStaticZero_(arr_type->len() - write_len, offset);
+        WriteStaticZero(ctx_, arr_type->len() - write_len, offset);
       }
       return;
     }
 
-    const auto ptr = ctx_->RegisterStrLiteral(str_lit->val + '\0');
-    ctx_->Write("l {}, ", ptr);
+    const auto ptr = ctx_.RegisterStrLiteral(str_lit.val + '\0');
+    ctx_.Write("l {}, ", ptr);
     offset += type.size();
-    return;
   }
 
-  // Scalar initialization.
-  ctx_->Write("{}", FormatQBEConstant(init));
-  ctx_->Write(", ");
-  offset += type.size();
-}
+  void VisitExpr(const ExprNode& init, const Type& type, std::size_t& offset) {
+    // Scalar initialization.
+    ctx_.Write("{}", FormatQBEConstant(init));
+    ctx_.Write(", ");
+    offset += type.size();
+  }
 
-void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
-                                               const Sigil& base_addr,
-                                               std::size_t offset) {
-  auto get_addr = [&](std::size_t offset) {
-    if (offset == 0) {
-      return base_addr;
-    }
+ private:
+  QbeCodeGenContext& ctx_;
+};
 
-    const auto addr = ctx_->CreateNextFuncScopeTempSigil();
-    ctx_->WriteInstr("{} =l add {}, {}", addr, base_addr, offset);
-    return addr;
-  };
+class QbeAutoInitializerGenerator
+    : public NonModifyingAstVisitor<QbeAutoInitializerGenerator, void,
+                                    const Type&, const Sigil&, std::size_t> {
+ public:
+  QbeAutoInitializerGenerator(QbeCodeGenContext& ctx,
+                              QbeExprCodeGenerator& expr_gen)
+      : ctx_{ctx}, expr_gen_{expr_gen} {}
 
-  if (auto* init_list = dynamic_cast<InitListExprNode*>(&init)) {
-    const auto& inits = init_list->inits;
+  void VisitAstNode(const AstNode&, const Type&, const Sigil&, std::size_t) {
+    assert(false && "QbeAutoInitializerGenerator only visits ExprNode");
+  }
+
+  void VisitInitListExpr(const InitListExprNode& init_list, const Type& type,
+                         const Sigil& base_addr, std::size_t offset) {
+    const auto& inits = init_list.inits;
     assert(!inits.empty() && "unexpected empty initializer list");
 
     if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       if (arr_type->element_type().IsCharacter() && inits.size() == 1 &&
-          dynamic_cast<StrLiteralExprNode*>(inits.front().get())) {
-        return GenerateAutoInitializers_(type, *inits.front(), base_addr,
-                                         offset);
+          inits.front()->kind == AstNode::NodeKind::kStrLiteralExpr) {
+        Visit(*inits.front(), type, base_addr, offset);
+        return;
       }
 
       for (auto i = std::size_t{0}; i < arr_type->len(); ++i) {
         const auto elem_offset = offset + i * arr_type->element_type().size();
 
         if (i < inits.size()) {
-          GenerateAutoInitializers_(arr_type->element_type(), *inits.at(i),
-                                    base_addr, elem_offset);
+          Visit(*inits.at(i), arr_type->element_type(), base_addr, elem_offset);
         } else {
           // Zero-initialize omitted elements.
-          const auto elem_addr = get_addr(elem_offset);
-          ctx_->WriteInstr("{} 0, {}", GetStoreOp(arr_type->element_type()),
-                           elem_addr);
+          const auto elem_addr = GetAddr_(base_addr, elem_offset);
+          ctx_.WriteInstr("{} 0, {}", GetStoreOp(arr_type->element_type()),
+                          elem_addr);
         }
       }
 
@@ -475,9 +492,8 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
 
       if (record_type->Is<UnionType>()) {
         // A union initializes only its first member.
-        GenerateAutoInitializers_(*fields.front()->type, *inits.front(),
-                                  base_addr, offset + record_type->OffsetOf(0));
-
+        Visit(*inits.front(), *fields.front()->type, base_addr,
+              offset + record_type->OffsetOf(0));
         return;
       }
 
@@ -487,12 +503,11 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
         const auto field_offset = offset + record_type->OffsetOf(i);
 
         if (i < inits.size()) {
-          GenerateAutoInitializers_(*field->type, *inits.at(i), base_addr,
-                                    field_offset);
+          Visit(*inits.at(i), *field->type, base_addr, field_offset);
         } else {
           // Zero-initialize omitted fields.
-          const auto field_addr = get_addr(field_offset);
-          ctx_->WriteInstr("{} 0, {}", GetStoreOp(*field->type), field_addr);
+          const auto field_addr = GetAddr_(base_addr, field_offset);
+          ctx_.WriteInstr("{} 0, {}", GetStoreOp(*field->type), field_addr);
         }
       }
 
@@ -501,35 +516,54 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
 
     // Support brace-enclosed scalar initialization.
     assert(inits.size() == 1);
-    GenerateAutoInitializers_(type, *inits.front(), base_addr, offset);
-    return;
+    Visit(*inits.front(), type, base_addr, offset);
   }
 
-  const auto dest_addr = get_addr(offset);
-
-  if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
+  void VisitStrLiteralExpr(const StrLiteralExprNode& str_lit, const Type& type,
+                           const Sigil& base_addr, std::size_t offset) {
     if (const auto* arr_type = type.As<ConstBoundArrType>()) {
-      const auto copy_len = std::min(arr_type->len(), str_lit->val.size() + 1);
-      const auto str_ptr = ctx_->RegisterStrLiteral(str_lit->val + '\0');
-      ctx_->Memcpy(dest_addr, str_ptr, copy_len);
+      const auto dest_addr = GetAddr_(base_addr, offset);
+      const auto copy_len = std::min(arr_type->len(), str_lit.val.size() + 1);
+      const auto str_ptr = ctx_.RegisterStrLiteral(str_lit.val + '\0');
+      ctx_.Memcpy(dest_addr, str_ptr, copy_len);
       for (auto i = copy_len; i < arr_type->len(); ++i) {
-        const auto elem_addr = get_addr(offset + i);
-        ctx_->WriteInstr("storeb 0, {}", elem_addr);
+        const auto elem_addr = GetAddr_(base_addr, offset + i);
+        ctx_.WriteInstr("storeb 0, {}", elem_addr);
       }
       return;
     }
+    VisitExpr(str_lit, type, base_addr, offset);
   }
 
-  // Initialization by copying another record.
-  if (type.Is<RecordType>()) {
-    // C structs are trivially copyable through memcpy.
-    ctx_->Memcpy(dest_addr, expr_gen_.Visit(init).value(), init.type->size());
-  } else {
-    // Scalar initialization.
-    ctx_->WriteInstr("{} {}, {}", GetStoreOp(type),
-                     expr_gen_.Visit(init).value(), dest_addr);
+  void VisitExpr(const ExprNode& init, const Type& type, const Sigil& base_addr,
+                 std::size_t offset) {
+    const auto dest_addr = GetAddr_(base_addr, offset);
+
+    // Initialization by copying another record.
+    if (type.Is<RecordType>()) {
+      // C structs are trivially copyable through memcpy.
+      ctx_.Memcpy(dest_addr, expr_gen_.Visit(init).value(), init.type->size());
+    } else {
+      // Scalar initialization.
+      ctx_.WriteInstr("{} {}, {}", GetStoreOp(type),
+                      expr_gen_.Visit(init).value(), dest_addr);
+    }
   }
-}
+
+ private:
+  Sigil GetAddr_(const Sigil& base_addr, std::size_t offset) {
+    if (offset == 0) {
+      return base_addr;
+    }
+
+    const auto addr = ctx_.CreateNextFuncScopeTempSigil();
+    ctx_.WriteInstr("{} =l add {}, {}", addr, base_addr, offset);
+    return addr;
+  }
+
+  QbeCodeGenContext& ctx_;
+  QbeExprCodeGenerator& expr_gen_;
+};
 
 void QbeIrGenerator::EmitStaticVarData_(const VarDeclNode& decl) {
   if (decl.linkage == Linkage::kExternal) {
@@ -542,9 +576,9 @@ void QbeIrGenerator::EmitStaticVarData_(const VarDeclNode& decl) {
   const auto type_size = decl.type->size();
   if (decl.init) {
     std::size_t offset = 0;
-    GenerateStaticInitializers_(*decl.type, *decl.init, offset);
+    QbeStaticInitializerGenerator{*ctx_}.Visit(*decl.init, *decl.type, offset);
     assert(offset <= type_size);
-    WriteStaticZero_(type_size - offset, offset);
+    WriteStaticZero(*ctx_, type_size - offset, offset);
   } else {
     ctx_->Write("z {}", type_size);
   }
@@ -575,7 +609,8 @@ void QbeIrGenerator::VisitVarDecl(const VarDeclNode& decl) {
   // 10. If an object that has automatic storage duration is not initialized
   // explicitly, its value is indeterminate.
   if (decl.init) {
-    GenerateAutoInitializers_(*decl.type, *decl.init, base_addr, 0);
+    QbeAutoInitializerGenerator{*ctx_, expr_gen_}.Visit(*decl.init, *decl.type,
+                                                        base_addr, 0);
   }
 
   ctx_->SetSigilOfDecl(decl, std::move(base_addr));

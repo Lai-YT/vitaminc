@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "ast/ast.hpp"
+#include "ast/visitor.hpp"
 #include "frontend/location.hpp"
 #include "support/operator.hpp"
 #include "support/scope.hpp"
@@ -277,74 +278,108 @@ NonNullUniquePtr<Type> TypeChecker::UsualArithmeticConvert_(
   return MakeNonNullUniquePtr<Int32Type>();
 }
 
-void TypeChecker::CheckInitializer_(const Type& object_type,
-                                    NonNullUniquePtr<ExprNode>& init,
-                                    bool is_static_storage) {
-  Visit(*init);
-  if (auto* init_list = dynamic_cast<InitListExprNode*>(init.get())) {
+class TypeChecker::InitializerChecker
+    : public ModifyingAstVisitor<TypeChecker::InitializerChecker, void,
+                                 const Type&, NonNullUniquePtr<ExprNode>&,
+                                 bool> {
+ public:
+  explicit InitializerChecker(TypeChecker& type_checker)
+      : type_checker_{type_checker} {}
+
+  /// @brief Checks whether `init` can be used to initialize an `object_type`
+  /// object and wraps necessary casts around `init`.
+  void Check(const Type& object_type, NonNullUniquePtr<ExprNode>& init,
+             bool is_static_storage) {
+    type_checker_.Visit(*init);
+    Visit(*init, object_type, init, is_static_storage);
+  }
+
+ private:
+  friend class AstVisitor<TypeChecker::InitializerChecker, void, true,
+                          const Type&, NonNullUniquePtr<ExprNode>&, bool>;
+
+  void VisitInitListExpr(InitListExprNode& init_list, const Type& object_type,
+                         NonNullUniquePtr<ExprNode>& init,
+                         bool is_static_storage) {
     if (const auto* arr_type = object_type.As<ArrType>()) {
       if (arr_type->element_type().IsCharacter() &&
-          init_list->inits.size() == 1 &&
-          dynamic_cast<StrLiteralExprNode*>(init_list->inits.front().get())) {
-        CheckInitializer_(object_type, init_list->inits.front(),
-                          is_static_storage);
+          init_list.inits.size() == 1 &&
+          init_list.inits.front()->kind == AstNode::NodeKind::kStrLiteralExpr) {
+        Check(object_type, init_list.inits.front(), is_static_storage);
       } else {
-        for (auto& elem : init_list->inits) {
-          CheckInitializer_(arr_type->element_type(), elem, is_static_storage);
+        for (auto& elem : init_list.inits) {
+          Check(arr_type->element_type(), elem, is_static_storage);
         }
       }
       init->type = object_type.Clone();
       return;
-    } else if (const auto* record_type = object_type.As<RecordType>()) {
-      // Excess positional initializers has no corresponding member type to
+    }
+
+    if (const auto* record_type = object_type.As<RecordType>()) {
+      // Excess positional initializers have no corresponding member type to
       // check with.
       for (auto i = std::size_t{0},
-                e = std::min(init_list->inits.size(), record_type->SlotCount());
+                e = std::min(init_list.inits.size(), record_type->SlotCount());
            i < e; ++i) {
-        CheckInitializer_(*record_type->fields().at(i)->type,
-                          init_list->inits.at(i), is_static_storage);
+        Check(*record_type->fields().at(i)->type, init_list.inits.at(i),
+              is_static_storage);
       }
       init->type = object_type.Clone();
       return;
-    } else {
-      if (init_list->inits.size() != 1) {
-        ErrorAt_(init_list->inits.at(1)->loc,
-                 "excess elements in scalar initializer");
-      }
-      CheckInitializer_(object_type, init_list->inits.front(),
-                        is_static_storage);
-      init->type = object_type.Clone();
-      return;
     }
-  }
-  if (const auto* arr_type = object_type.As<ArrType>()) {
-    if (arr_type->element_type().IsCharacter() &&
-        dynamic_cast<StrLiteralExprNode*>(init.get())) {
-      return;
+
+    if (init_list.inits.size() != 1) {
+      type_checker_.ErrorAt_(init_list.inits.at(1)->loc,
+                             "excess elements in scalar initializer");
     }
-    ErrorAt_(init->loc, "array initializer must be an initializer list");
+    Check(object_type, init_list.inits.front(), is_static_storage);
+    init->type = object_type.Clone();
   }
 
-  // Check whether is a string literal before it decays (becomes a cast).
-  const bool is_str_literal =
-      dynamic_cast<const StrLiteralExprNode*>(init.get()) != nullptr;
-  ConsumeAsRvalue_(init);
+  void VisitStrLiteralExpr(StrLiteralExprNode& str_lit, const Type& object_type,
+                           NonNullUniquePtr<ExprNode>& init,
+                           bool is_static_storage) {
+    if (const auto* arr_type = object_type.As<ArrType>();
+        arr_type && arr_type->element_type().IsCharacter()) {
+      return;
+    }
+    CheckScalar_(object_type, init, /*is_str_literal=*/true, is_static_storage);
+  }
 
-  // The initializer expression's type must be convertible to the object's
-  // type.
-  if (!IsCompatibleAssignment(object_type, *init)) {
-    ErrorTypeAt_(
-        init->loc,
-        "initializing '{}' with an expression of incompatible type '{}'",
-        object_type, *init->type);
+  void VisitExpr(ExprNode&, const Type& object_type,
+                 NonNullUniquePtr<ExprNode>& init, bool is_static_storage) {
+    CheckScalar_(object_type, init, /*is_str_literal=*/false,
+                 is_static_storage);
   }
-  // 6.7.8 All the expressions in an initializer for an object that has static
-  // storage duration shall be constant expressions or string literals.
-  if (is_static_storage && !init->int_const_val && !is_str_literal) {
-    ErrorAt_(init->loc, "initializer element is not a compile-time constant");
+
+  void CheckScalar_(const Type& object_type, NonNullUniquePtr<ExprNode>& init,
+                    bool is_str_literal, bool is_static_storage) {
+    if (object_type.Is<ArrType>()) {
+      type_checker_.ErrorAt_(init->loc,
+                             "array initializer must be an initializer list");
+    }
+
+    type_checker_.ConsumeAsRvalue_(init);
+
+    // The initializer expression's type must be convertible to the object's
+    // type.
+    if (!IsCompatibleAssignment(object_type, *init)) {
+      type_checker_.ErrorTypeAt_(
+          init->loc,
+          "initializing '{}' with an expression of incompatible type '{}'",
+          object_type, *init->type);
+    }
+    // 6.7.8 All the expressions in an initializer for an object that has static
+    // storage duration shall be constant expressions or string literals.
+    if (is_static_storage && !init->int_const_val && !is_str_literal) {
+      type_checker_.ErrorAt_(
+          init->loc, "initializer element is not a compile-time constant");
+    }
+    type_checker_.ConvertIfNeeded_(object_type, init);
   }
-  ConvertIfNeeded_(object_type, init);
-}
+
+  TypeChecker& type_checker_;
+};
 
 void TypeChecker::VisitVarDecl(VarDeclNode& decl) {
   decl.type = ResolveType_(*decl.type);
@@ -436,8 +471,8 @@ void TypeChecker::VisitVarDecl(VarDeclNode& decl) {
 
   if (decl.init) {
     auto init = AsNonNullUniquePtr(std::move(decl.init));
-    CheckInitializer_(*decl.type, init,
-                      decl.storage_duration == StorageDuration::kStatic);
+    InitializerChecker{*this}.Check(
+        *decl.type, init, decl.storage_duration == StorageDuration::kStatic);
     decl.init = std::move(init);
   }
 

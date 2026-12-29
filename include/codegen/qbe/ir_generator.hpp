@@ -134,26 +134,8 @@ class QbeIrGenerator : public NonModifyingAstVisitor<QbeIrGenerator> {
   void GenerateConditions_(const SwitchStmtNode&, const Sigil& first_cond_label,
                            const Sigil& ctrl);
 
-  /// @brief Generates initializers recursively for a automatic-duration
-  /// variable.
-  /// @param base_addr Base address of the variable.
-  /// @param offset Offset of the current subobject from the base address.
-  void GenerateAutoInitializers_(const Type& type, ExprNode& init,
-                                 const Sigil& base_addr, std::size_t offset);
-  /// @brief Generates initializers recursively for a static-duration variable.
-  /// @param offset Offset of the next position in the global data, updated
-  /// during generation.
-  void GenerateStaticInitializers_(const Type& type, ExprNode& init,
-                                   std::size_t& offset);
-
   /// @brief Emits the QBE `data` definition for a static-duration variable.
   void EmitStaticVarData_(const VarDeclNode&);
-
-  /// @brief Emits zero-initialized storage for a static-duration variable.
-  /// @param size Size of the storage to zero-initialize.
-  /// @param offset Offset of the next position in the static data, updated
-  /// during emission.
-  void WriteStaticZero_(std::size_t size, std::size_t& offset);
 };
 
 #endif  // VITAMINC_INCLUDE_CODEGEN_QBE_IR_GENERATOR_HPP_
