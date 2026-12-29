@@ -20,44 +20,50 @@
 #include "support/type.hpp"
 #include "support/unique_ptr.hpp"
 
-class LlvmIrGenerator : public NonModifyingAstVisitor<LlvmIrGenerator> {
+class LlvmIrGenerator
+    : public NonModifyingAstVisitor<LlvmIrGenerator,
+                                    /*RetTy=*/llvm::Value * VITAMINC_NULLABLE> {
  public:
-  void VisitDeclStmt(const DeclStmtNode&);
-  void VisitLoopInit(const LoopInitNode&);
-  void VisitVarDecl(const VarDeclNode&);
-  void VisitRecordDecl(const RecordDeclNode&);
-  void VisitField(const FieldNode&);
-  void VisitFuncDecl(const FuncDeclNode&);
-  void VisitParam(const ParamNode&);
-  void VisitCompoundStmt(const CompoundStmtNode&);
-  void VisitTransUnit(const TransUnitNode&);
-  void VisitExternDecl(const ExternDeclNode&);
-  void VisitIfStmt(const IfStmtNode&);
-  void VisitWhileStmt(const WhileStmtNode&);
-  void VisitForStmt(const ForStmtNode&);
-  void VisitReturnStmt(const ReturnStmtNode&);
-  void VisitGotoStmt(const GotoStmtNode&);
-  void VisitBreakStmt(const BreakStmtNode&);
-  void VisitContinueStmt(const ContinueStmtNode&);
-  void VisitSwitchStmt(const SwitchStmtNode&);
-  void VisitIdLabeledStmt(const IdLabeledStmtNode&);
-  void VisitCaseStmt(const CaseStmtNode&);
-  void VisitDefaultStmt(const DefaultStmtNode&);
-  void VisitExprStmt(const ExprStmtNode&);
-  void VisitInitListExpr(const InitListExprNode&);
-  void VisitNullExpr(const NullExprNode&);
-  void VisitIdExpr(const IdExprNode&);
-  void VisitIntConstExpr(const IntConstExprNode&);
-  void VisitStrLiteralExpr(const StrLiteralExprNode&);
-  void VisitArrSubExpr(const ArrSubExprNode&);
-  void VisitCondExpr(const CondExprNode&);
-  void VisitFuncCallExpr(const FuncCallExprNode&);
-  void VisitRecordMemExpr(const RecordMemExprNode&);
-  void VisitPostfixArithExpr(const PostfixArithExprNode&);
-  void VisitUnaryExpr(const UnaryExprNode&);
-  void VisitCastExpr(const CastExprNode&);
-  void VisitBinaryExpr(const BinaryExprNode&);
-  void VisitSimpleAssignmentExpr(const SimpleAssignmentExprNode&);
+  /// @note Nodes other than `*ExprNode`s have no values and are expected to
+  /// return `nullptr`.
+  using RetTy = llvm::Value* VITAMINC_NULLABLE;
+
+  RetTy VisitDeclStmt(const DeclStmtNode&);
+  RetTy VisitLoopInit(const LoopInitNode&);
+  RetTy VisitVarDecl(const VarDeclNode&);
+  RetTy VisitRecordDecl(const RecordDeclNode&);
+  RetTy VisitField(const FieldNode&);
+  RetTy VisitFuncDecl(const FuncDeclNode&);
+  RetTy VisitParam(const ParamNode&);
+  RetTy VisitCompoundStmt(const CompoundStmtNode&);
+  RetTy VisitTransUnit(const TransUnitNode&);
+  RetTy VisitExternDecl(const ExternDeclNode&);
+  RetTy VisitIfStmt(const IfStmtNode&);
+  RetTy VisitWhileStmt(const WhileStmtNode&);
+  RetTy VisitForStmt(const ForStmtNode&);
+  RetTy VisitReturnStmt(const ReturnStmtNode&);
+  RetTy VisitGotoStmt(const GotoStmtNode&);
+  RetTy VisitBreakStmt(const BreakStmtNode&);
+  RetTy VisitContinueStmt(const ContinueStmtNode&);
+  RetTy VisitSwitchStmt(const SwitchStmtNode&);
+  RetTy VisitIdLabeledStmt(const IdLabeledStmtNode&);
+  RetTy VisitCaseStmt(const CaseStmtNode&);
+  RetTy VisitDefaultStmt(const DefaultStmtNode&);
+  RetTy VisitExprStmt(const ExprStmtNode&);
+  RetTy VisitInitListExpr(const InitListExprNode&);
+  RetTy VisitNullExpr(const NullExprNode&);
+  RetTy VisitIdExpr(const IdExprNode&);
+  RetTy VisitIntConstExpr(const IntConstExprNode&);
+  RetTy VisitStrLiteralExpr(const StrLiteralExprNode&);
+  RetTy VisitArrSubExpr(const ArrSubExprNode&);
+  RetTy VisitCondExpr(const CondExprNode&);
+  RetTy VisitFuncCallExpr(const FuncCallExprNode&);
+  RetTy VisitRecordMemExpr(const RecordMemExprNode&);
+  RetTy VisitPostfixArithExpr(const PostfixArithExprNode&);
+  RetTy VisitUnaryExpr(const UnaryExprNode&);
+  RetTy VisitCastExpr(const CastExprNode&);
+  RetTy VisitBinaryExpr(const BinaryExprNode&);
+  RetTy VisitSimpleAssignmentExpr(const SimpleAssignmentExprNode&);
 
   LlvmIrGenerator(std::ostream& output, const std::string& filename);
 
