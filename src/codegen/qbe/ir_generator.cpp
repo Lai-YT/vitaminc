@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -158,31 +159,12 @@ std::string FormatQBEConstant(const ExprNode& init) {
   assert(false);
 }
 
-/// @brief Associates a case value expression with its entry label.
-struct CaseBlock {
-  std::int64_t value;
-  Sigil label;
-};
-
-/// @brief A switch block consists of multiple cases, an optional default
-/// label, and an exit label.
-struct SwitchBlock {
-  std::vector<CaseBlock> cases{};
-  std::optional<Sigil> default_label;
-  Sigil exit_label;
-
-  explicit SwitchBlock(Sigil exit_label,
-                       std::optional<Sigil> default_label = std::nullopt)
-      : default_label{std::move(default_label)},
-        exit_label{std::move(exit_label)} {}
-};
-
 }  // namespace
 
-class QbeContext {
+class QbeCodeGenContext {
  public:
-  /// @brief Returns the next local number and increment it by 1. The first
-  /// number will be 1.
+  explicit QbeCodeGenContext(std::ostream& output) : output_{output} {}
+
   int NextLocalNum() {
     return next_local_num_++;
   }
@@ -210,98 +192,138 @@ class QbeContext {
     return Sigil::CreateFuncScopeTemp(NextLocalNum());
   }
 
-  void PushJumpTargetContext(Sigil continue_target, Sigil break_target) {
-    jump_target_ctxs_.push_back(
-        {std::move(continue_target), std::move(break_target)});
+  const std::string& GetStaticVarName(const VarDeclNode& decl) const {
+    return (decl.linkage == Linkage::kNone) ? static_var_names_.at(&decl)
+                                            : decl.id;
   }
 
-  const Sigil& CurrentContinueTarget() const {
-    assert(!jump_target_ctxs_.empty());
-    return jump_target_ctxs_.back().continue_target;
+  void RegisterBlockScopeStaticVar(const VarDeclNode& decl) {
+    static_var_names_.emplace(
+        &decl, fmt::format("{}.{}", decl.id, static_var_counter_++));
   }
 
-  const Sigil& CurrentBreakTarget() const {
-    assert(!jump_target_ctxs_.empty());
-    return jump_target_ctxs_.back().break_target;
+  Sigil RegisterStrLiteral(std::string val) {
+    const int id = static_cast<int>(str_literals_.size());
+    str_literals_.push_back(std::move(val));
+    return Sigil::CreateGlobalPointer("str", id);
   }
 
-  void PopJumpTargetContext() {
-    assert(!jump_target_ctxs_.empty());
-    jump_target_ctxs_.pop_back();
+  /// @brief Returns the aggregate type corresponding to the given record type,
+  /// creating it if it does not exist.
+  Sigil GetOrCreateAggregateType(const RecordType& type) {
+    // Aggregate types are represented as byte sequences.
+    if (!agg_types_.count(type.size())) {
+      (void)agg_types_.emplace(
+          type.size(),
+          Sigil::CreateAggregateType("agg", static_cast<int>(type.size())));
+    }
+    return agg_types_.at(type.size());
   }
 
-  void SetReturnTarget(Sigil target, Sigil value_addr) {
-    return_target_ = std::move(target);
-    return_value_addr_ = std::move(value_addr);
+  /// @brief Returns the QBE parameter/argument type string for `type`.
+  std::string GetParamArgType(const Type& type) {
+    if (const auto* record_type = type.As<RecordType>()) {
+      return GetOrCreateAggregateType(*record_type).Repr();
+    }
+    return GetRegType(type);
   }
 
-  const Sigil& CurrentReturnTarget() const {
-    assert(return_target_);
-    return *return_target_;
+  /// @brief Buffers subsequent writes so top-level definitions can be emitted
+  /// before function bodies.
+  void BeginBodyBuffer() {
+    body_buf_.str("");
+    body_buf_.clear();
+    cur_output_ = &body_buf_;
   }
 
-  Sigil CurrentReturnValueAddr() const {
-    assert(return_value_addr_);
-    return *return_value_addr_;
+  void EmitAggTypesAndStrLiterals() {
+    cur_output_ = &output_;
+
+    for (const auto& [size, sigil] : agg_types_) {
+      Write("type {} = align 1 {{ b {} }}\n", sigil, size);
+    }
+
+    for (auto i = std::size_t{0}; i < str_literals_.size(); ++i) {
+      Write("data {} = align 1 {{ b \"{}\", }}\n",
+            Sigil::CreateGlobalPointer("str", static_cast<int>(i)),
+            EscapeString(str_literals_.at(i)));
+    }
   }
 
-  void PushSwitchBlock(SwitchBlock switch_block) {
-    switch_blocks_.push_back(std::move(switch_block));
+  void FlushBodyBuffer() {
+    output_ << body_buf_.str();
   }
 
-  /// @note The returned reference is valid only until the switch block stack is
-  /// modified.
-  SwitchBlock& CurrentSwitchBlock() {
-    assert(!switch_blocks_.empty());
-    return switch_blocks_.back();
+  /// @brief Writes the definition of a label with newline.
+  void WriteLabel(const Sigil& label) {
+    Write("{}\n", label);
   }
 
-  void PopSwitchBlock() {
-    assert(!switch_blocks_.empty());
-    switch_blocks_.pop_back();
+  /// @param len In bytes.
+  void Memcpy(const Sigil& dst_addr, const Sigil& src_addr, std::size_t len) {
+    WriteInstr("blit {}, {}, {}", src_addr, dst_addr, len);
+  }
+
+  template <typename... T>
+  void WriteInstr(fmt::format_string<T...> format, T&&... args) {
+    Write("\t");
+    Write(format, std::forward<T>(args)...);
+    Write("\n");
+  }
+
+  /// @brief Writes the `# ` comment with newline.
+  template <typename... T>
+  void WriteComment(fmt::format_string<T...> format, T&&... args) {
+    Write("# ");
+    Write(format, std::forward<T>(args)...);
+    Write("\n");
+  }
+
+  /// @brief Writes the formatted string to `output`; can be used to write
+  /// multiple instructions and labels at once. The format is fully specified by
+  /// the user.
+  /// @note This is a convenience function to avoid having to pass `output`
+  /// everywhere.
+  template <typename... T>
+  void Write(fmt::format_string<T...> format,
+             T&&... args) {  // NOLINT(cppcoreguidelines-missing-std-forward):
+                             // `make_format_args` takes lvalue references.
+    VWrite_(format, fmt::make_format_args(args...));
   }
 
  private:
-  /// @brief temporary index under a scope
+  void VWrite_(fmt::string_view format, fmt::format_args args) {
+    fmt::vprint(*cur_output_, format, args);
+  }
+
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-const-or-ref-data-members)
+  std::ostream& output_;
+  /// @note To allow output to buffers.
+  std::ostream* VITAMINC_NONNULL cur_output_ = &output_;
+  std::ostringstream body_buf_;
+  std::unordered_map<std::size_t, Sigil> agg_types_;
+  std::vector<std::string> str_literals_;
+  /// @brief Unique IR names for block-scope static variables
+  /// (`Linkage::kNone`).
+  std::unordered_map<const VarDeclNode * VITAMINC_NONNULL, std::string>
+      static_var_names_;
+  std::size_t static_var_counter_ = 0;
+
+  /// @brief Temporary index under a scope.
   int next_local_num_ = 1;
   int next_label_num_ = 1;
-
   std::map<const DeclNode*, Sigil> decl_to_sigil_{};
-
-  struct JumpTargetContext {
-    Sigil continue_target;
-    Sigil break_target;
-  };
-
-  /// @note Blocks that allows jumping within or out of it should add its labels
-  /// to this list.
-  std::vector<JumpTargetContext> jump_target_ctxs_{};
-  std::optional<Sigil> return_target_;
-  std::optional<Sigil> return_value_addr_;
-
-  /// @brief The shared states passed around during the generation of a switch.
-  /// @note To allow nested switch statements, the information is stacked.
-  std::vector<SwitchBlock> switch_blocks_{};
 };
 
 QbeIrGenerator::QbeIrGenerator(std::ostream& output)
-    : output_{output}, ctx_{MakeNonNullUniquePtr<QbeContext>()} {}
+    : ctx_{MakeNonNullUniquePtr<QbeCodeGenContext>(output)}, expr_gen_{*ctx_} {}
 
 QbeIrGenerator::~QbeIrGenerator() = default;
 
-std::optional<Sigil> QbeIrGenerator::VisitDeclStmt(
-    const DeclStmtNode& decl_stmt) {
+void QbeIrGenerator::VisitDeclStmt(const DeclStmtNode& decl_stmt) {
   for (const auto& decl : decl_stmt.decls) {
-    (void)Visit(*decl);
+    Visit(*decl);
   }
-  return std::nullopt;
-}
-
-Sigil QbeIrGenerator::RegisterStrLiteral_(std::string val) {
-  // An incrementing unique id.
-  const int id = static_cast<int>(str_literals_.size());
-  str_literals_.push_back(std::move(val));
-  return Sigil::CreateGlobalPointer("str", id);
 }
 
 void QbeIrGenerator::WriteStaticZero_(std::size_t size, std::size_t& offset) {
@@ -309,8 +331,8 @@ void QbeIrGenerator::WriteStaticZero_(std::size_t size, std::size_t& offset) {
     return;
   }
 
-  Write_("z {}", size);
-  Write_(", ");
+  ctx_->Write("z {}", size);
+  ctx_->Write(", ");
   offset += size;
 }
 
@@ -385,8 +407,8 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
       std::string bytes = str_lit->val;
       bytes.push_back('\0');
       const auto write_len = std::min(arr_type->len(), bytes.size());
-      Write_("b \"{}\", ",
-             EscapeString(std::string_view{bytes}.substr(0, write_len)));
+      ctx_->Write("b \"{}\", ",
+                  EscapeString(std::string_view{bytes}.substr(0, write_len)));
       offset += write_len;
       if (arr_type->len() > write_len) {
         WriteStaticZero_(arr_type->len() - write_len, offset);
@@ -394,15 +416,15 @@ void QbeIrGenerator::GenerateStaticInitializers_(const Type& type,
       return;
     }
 
-    const auto ptr = RegisterStrLiteral_(str_lit->val + '\0');
-    Write_("l {}, ", ptr);
+    const auto ptr = ctx_->RegisterStrLiteral(str_lit->val + '\0');
+    ctx_->Write("l {}, ", ptr);
     offset += type.size();
     return;
   }
 
   // Scalar initialization.
-  Write_("{}", FormatQBEConstant(init));
-  Write_(", ");
+  ctx_->Write("{}", FormatQBEConstant(init));
+  ctx_->Write(", ");
   offset += type.size();
 }
 
@@ -415,7 +437,7 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
     }
 
     const auto addr = ctx_->CreateNextFuncScopeTempSigil();
-    WriteInstr_("{} =l add {}, {}", addr, base_addr, offset);
+    ctx_->WriteInstr("{} =l add {}, {}", addr, base_addr, offset);
     return addr;
   };
 
@@ -439,8 +461,8 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
         } else {
           // Zero-initialize omitted elements.
           const auto elem_addr = get_addr(elem_offset);
-          WriteInstr_("{} 0, {}", GetStoreOp(arr_type->element_type()),
-                      elem_addr);
+          ctx_->WriteInstr("{} 0, {}", GetStoreOp(arr_type->element_type()),
+                           elem_addr);
         }
       }
 
@@ -470,7 +492,7 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
         } else {
           // Zero-initialize omitted fields.
           const auto field_addr = get_addr(field_offset);
-          WriteInstr_("{} 0, {}", GetStoreOp(*field->type), field_addr);
+          ctx_->WriteInstr("{} 0, {}", GetStoreOp(*field->type), field_addr);
         }
       }
 
@@ -488,11 +510,11 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
   if (const auto* str_lit = dynamic_cast<const StrLiteralExprNode*>(&init)) {
     if (const auto* arr_type = type.As<ConstBoundArrType>()) {
       const auto copy_len = std::min(arr_type->len(), str_lit->val.size() + 1);
-      const auto str_ptr = RegisterStrLiteral_(str_lit->val + '\0');
-      Memcpy_(dest_addr, str_ptr, copy_len);
+      const auto str_ptr = ctx_->RegisterStrLiteral(str_lit->val + '\0');
+      ctx_->Memcpy(dest_addr, str_ptr, copy_len);
       for (auto i = copy_len; i < arr_type->len(); ++i) {
         const auto elem_addr = get_addr(offset + i);
-        WriteInstr_("storeb 0, {}", elem_addr);
+        ctx_->WriteInstr("storeb 0, {}", elem_addr);
       }
       return;
     }
@@ -501,20 +523,21 @@ void QbeIrGenerator::GenerateAutoInitializers_(const Type& type, ExprNode& init,
   // Initialization by copying another record.
   if (type.Is<RecordType>()) {
     // C structs are trivially copyable through memcpy.
-    Memcpy_(dest_addr, init);
+    ctx_->Memcpy(dest_addr, expr_gen_.Visit(init).value(), init.type->size());
   } else {
     // Scalar initialization.
-    WriteInstr_("{} {}, {}", GetStoreOp(type), Visit(init).value(), dest_addr);
+    ctx_->WriteInstr("{} {}, {}", GetStoreOp(type),
+                     expr_gen_.Visit(init).value(), dest_addr);
   }
 }
 
 void QbeIrGenerator::EmitStaticVarData_(const VarDeclNode& decl) {
   if (decl.linkage == Linkage::kExternal) {
-    Write_("export ");
+    ctx_->Write("export ");
   }
-  Write_("data {} = align {} {{ ",
-         Sigil::CreateGlobalPointer(GetStaticVarName_(decl)),
-         GetAlignment(*decl.type));
+  ctx_->Write("data {} = align {} {{ ",
+              Sigil::CreateGlobalPointer(ctx_->GetStaticVarName(decl)),
+              GetAlignment(*decl.type));
 
   const auto type_size = decl.type->size();
   if (decl.init) {
@@ -523,31 +546,30 @@ void QbeIrGenerator::EmitStaticVarData_(const VarDeclNode& decl) {
     assert(offset <= type_size);
     WriteStaticZero_(type_size - offset, offset);
   } else {
-    Write_("z {}", type_size);
+    ctx_->Write("z {}", type_size);
   }
 
-  Write_(" }}\n");
+  ctx_->Write(" }}\n");
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitVarDecl(const VarDeclNode& decl) {
+void QbeIrGenerator::VisitVarDecl(const VarDeclNode& decl) {
   if (decl.storage_duration == StorageDuration::kStatic) {
     if (!decl.IsDefinition()) {
-      return std::nullopt;
+      return;
     }
     if (decl.linkage == Linkage::kNone) {
       // Block-scope static variables cannot be emitted inside a function body.
-      static_var_names_.emplace(
-          &decl, fmt::format("{}.{}", decl.id, static_var_counter_++));
+      ctx_->RegisterBlockScopeStaticVar(decl);
       deferred_static_vars_.push_back(&decl);
     } else {
       EmitStaticVarData_(decl);
     }
-    return std::nullopt;
+    return;
   }
 
   auto base_addr = ctx_->CreateNextFuncScopeTempSigil();
-  WriteInstr_("{} =l alloc{} {}", base_addr, GetAlignment(*decl.type),
-              decl.type->size());
+  ctx_->WriteInstr("{} =l alloc{} {}", base_addr, GetAlignment(*decl.type),
+                   decl.type->size());
 
   // 6.7.9 Initialization
   // 10. If an object that has automatic storage duration is not initialized
@@ -557,31 +579,20 @@ std::optional<Sigil> QbeIrGenerator::VisitVarDecl(const VarDeclNode& decl) {
   }
 
   ctx_->SetSigilOfDecl(decl, std::move(base_addr));
-
-  return std::nullopt;
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitRecordDecl(
-    const RecordDeclNode& record_decl) {
+void QbeIrGenerator::VisitRecordDecl(const RecordDeclNode& record_decl) {
   /* Do nothing because this node only declares a type. */
-  return std::nullopt;
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitField(const FieldNode& field) {
+void QbeIrGenerator::VisitField(const FieldNode& field) {
   /* Do nothing because this node only declares a member type in a record. */
-  return std::nullopt;
 }
 
-void QbeIrGenerator::Memcpy_(const Sigil& dst_addr, const ExprNode& expr) {
-  auto src_addr = Visit(expr).value();
-  Memcpy_(dst_addr, src_addr, expr.type->size());
-}
-
-std::optional<Sigil> QbeIrGenerator::VisitFuncDecl(
-    const FuncDeclNode& func_decl) {
+void QbeIrGenerator::VisitFuncDecl(const FuncDeclNode& func_decl) {
   if (!func_decl.IsDefinition()) {
     // Function declaration is not required in QBE IR.
-    return std::nullopt;
+    return;
   }
 
   int label_num = ctx_->NextLabelNum();
@@ -595,57 +606,55 @@ std::optional<Sigil> QbeIrGenerator::VisitFuncDecl(
 
   const auto& ret_type = func_decl.type->As<FuncType>()->return_type();
   if (func_decl.linkage == Linkage::kExternal) {
-    Write_("export\n");
+    ctx_->Write("export\n");
   }
   if (ret_type.Is<VoidType>()) {
-    Write_("function ${}(", func_decl.id);
+    ctx_->Write("function ${}(", func_decl.id);
   } else {
-    Write_("function {} ${}(", GetRegType(ret_type), func_decl.id);
+    ctx_->Write("function {} ${}(", GetRegType(ret_type), func_decl.id);
   }
   for (const auto& param : func_decl.parameters) {
-    (void)Visit(*param);
+    Visit(*param);
     if (param != func_decl.parameters.back()) {
-      Write_(", ");
+      ctx_->Write(", ");
     }
   }
   if (func_decl.type->As<FuncType>()->IsVariadic()) {
-    Write_(", ...");
+    ctx_->Write(", ...");
   }
-  Write_(") {{\n");
-  WriteLabel_(start_label);
+  ctx_->Write(") {{\n");
+  ctx_->WriteLabel(start_label);
   if (ret_type.Is<VoidType>()) {
-    ctx_->SetReturnTarget(ret_label, ctx_->InvalidVoidSigil());
+    return_target_ = ret_label;
+    return_value_addr_ = ctx_->InvalidVoidSigil();
     AllocMemForParams_(func_decl.parameters);
-    WriteLabel_(body_label);
+    ctx_->WriteLabel(body_label);
     Visit(*func_decl.body);
-    WriteLabel_(ret_label);
-    WriteInstr_("ret");
+    ctx_->WriteLabel(ret_label);
+    ctx_->WriteInstr("ret");
   } else {
     // Allocate a return-value slot for return statement(s) to place value in.
     const auto ret_val_addr = ctx_->CreateNextFuncScopeTempSigil();
     const int alloc_size = ret_type.Is<PtrType>() ? 8 : 4;
-    WriteInstr_("{} =l alloc{} {}", ret_val_addr, alloc_size, alloc_size);
-    ctx_->SetReturnTarget(ret_label, ret_val_addr);
+    ctx_->WriteInstr("{} =l alloc{} {}", ret_val_addr, alloc_size, alloc_size);
+    return_target_ = ret_label;
+    return_value_addr_ = ret_val_addr;
     AllocMemForParams_(func_decl.parameters);
-    WriteLabel_(body_label);
+    ctx_->WriteLabel(body_label);
     Visit(*func_decl.body);
-    WriteLabel_(ret_label);
+    ctx_->WriteLabel(ret_label);
     const auto ret = ctx_->CreateNextFuncScopeTempSigil();
-    WriteInstr_("{} ={} {} {}", ret, GetRegType(ret_type), GetLoadOp(ret_type),
-                ret_val_addr);
-    WriteInstr_("ret {}", ret);
+    ctx_->WriteInstr("{} ={} {} {}", ret, GetRegType(ret_type),
+                     GetLoadOp(ret_type), ret_val_addr);
+    ctx_->WriteInstr("ret {}", ret);
   }
-  Write_("}}\n");
-
-  return std::nullopt;
+  ctx_->Write("}}\n");
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitParam(const ParamNode& parameter) {
+void QbeIrGenerator::VisitParam(const ParamNode& parameter) {
   auto id = ctx_->CreateNextFuncScopeTempSigil();
-  Write_("{} {}", GetParamArgType_(*parameter.type), id);
+  ctx_->Write("{} {}", ctx_->GetParamArgType(*parameter.type), id);
   ctx_->SetSigilOfDecl(parameter, std::move(id));
-
-  return std::nullopt;
 }
 
 void QbeIrGenerator::AllocMemForParams_(
@@ -653,81 +662,60 @@ void QbeIrGenerator::AllocMemForParams_(
   for (const auto& param : parameters) {
     const auto id = ctx_->GetSigilOfDecl(*param);
     auto reg = ctx_->CreateNextFuncScopeTempSigil();
-    WriteInstr_("{} =l alloc{} {}", reg, GetAlignment(*param->type),
-                param->type->size());
+    ctx_->WriteInstr("{} =l alloc{} {}", reg, GetAlignment(*param->type),
+                     param->type->size());
 
     // NOTE: Struct/union parameters are passed by the address on the caller's
     // stack. The callee is expected to copy them to its own stack.
     if (param->type->Is<RecordType>()) {
-      Memcpy_(reg, id, param->type->size());
+      ctx_->Memcpy(reg, id, param->type->size());
     } else {
-      WriteInstr_("{} {}, {}", GetStoreOp(*param->type), id, reg);
+      ctx_->WriteInstr("{} {}, {}", GetStoreOp(*param->type), id, reg);
     }
     // Update to store the new number.
     ctx_->SetSigilOfDecl(*param, std::move(reg));
   }
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitLoopInit(
-    const LoopInitNode& loop_init) {
-  std::visit([this](auto&& clause) { (void)Visit(*clause); }, loop_init.clause);
-  return std::nullopt;
+void QbeIrGenerator::VisitLoopInit(const LoopInitNode& loop_init) {
+  std::visit([this](auto&& clause) { Visit(*clause); }, loop_init.clause);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitCompoundStmt(
-    const CompoundStmtNode& compound_stmt) {
+void QbeIrGenerator::VisitCompoundStmt(const CompoundStmtNode& compound_stmt) {
   // Note: CompoundStmtNode cannot output the correct label to its own block
   // because it doesn't know whether it is a if statement body or a function.
   // Thus, by moving label creation to an upper level, each block can have its
   // correct starting label.
   for (const auto& stmt : compound_stmt.stmts) {
-    (void)Visit(*stmt);
+    Visit(*stmt);
   }
-  return std::nullopt;
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitExternDecl(
-    const ExternDeclNode& extern_decl) {
-  std::visit([this](auto&& extern_decl) { (void)Visit(*extern_decl); },
+void QbeIrGenerator::VisitExternDecl(const ExternDeclNode& extern_decl) {
+  std::visit([this](auto&& extern_decl) { Visit(*extern_decl); },
              extern_decl.decl);
-  return std::nullopt;
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitTransUnit(
-    const TransUnitNode& trans_unit) {
+void QbeIrGenerator::VisitTransUnit(const TransUnitNode& trans_unit) {
   // Buffer the translation unit body so aggregate `type` definitions can be
   // emitted at the top of the QBE IR file before any function references them.
-  std::ostringstream body_buf;
-  cur_output_ = &body_buf;
+  ctx_->BeginBodyBuffer();
 
   for (const auto& extern_decl : trans_unit.extern_decls) {
-    (void)Visit(*extern_decl);
+    Visit(*extern_decl);
   }
 
-  cur_output_ = &output_;
-
-  for (const auto& [size, sigil] : agg_types_) {
-    Write_("type {} = align 1 {{ b {} }}\n", sigil, size);
-  }
-
-  for (auto i = std::size_t{0}; i < str_literals_.size(); ++i) {
-    // The size at the time being registered is used as the id.
-    Write_("data {} = align 1 {{ b \"{}\", }}\n",
-           Sigil::CreateGlobalPointer("str", static_cast<int>(i)),
-           EscapeString(str_literals_.at(i)));
-  }
+  ctx_->EmitAggTypesAndStrLiterals();
 
   for (const auto* var_decl : deferred_static_vars_) {
     EmitStaticVarData_(*var_decl);
   }
 
-  output_ << body_buf.str();
-
-  return std::nullopt;
+  ctx_->FlushBodyBuffer();
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitIfStmt(const IfStmtNode& if_stmt) {
-  auto predicate = Visit(*if_stmt.predicate).value();
+void QbeIrGenerator::VisitIfStmt(const IfStmtNode& if_stmt) {
+  auto predicate = expr_gen_.Visit(*if_stmt.predicate).value();
   int label_num = ctx_->NextLabelNum();
   auto then_label = Sigil::CreateBlockLabel("if_then", label_num);
   auto else_label = Sigil::CreateBlockLabel("if_else", label_num);
@@ -737,29 +725,26 @@ std::optional<Sigil> QbeIrGenerator::VisitIfStmt(const IfStmtNode& if_stmt) {
   // If no "else" exists, falls through to "end".
   // If "else" exists, a second jump is needed after executing "then" to skip
   // it, as the generated code for "else" follows immediately after "then".
-  WriteComment_("if");
-  Write_("{}jnz {}, {}, ", kIndentStr, predicate, then_label);
+  ctx_->WriteComment("if");
+  ctx_->Write("\tjnz {}, {}, ", predicate, then_label);
   if (if_stmt.or_else) {
-    Write_("{}\n", else_label);
+    ctx_->Write("{}\n", else_label);
   } else {
-    Write_("{}\n", end_label);
+    ctx_->Write("{}\n", end_label);
   }
 
-  WriteLabel_(then_label);
-  (void)Visit(*if_stmt.then);
+  ctx_->WriteLabel(then_label);
+  Visit(*if_stmt.then);
   if (if_stmt.or_else) {
     // Skip the "else" part after executing "then".
-    WriteInstr_("jmp {}\n", end_label);
-    WriteLabel_(else_label);
-    (void)Visit(*if_stmt.or_else);
+    ctx_->WriteInstr("jmp {}\n", end_label);
+    ctx_->WriteLabel(else_label);
+    Visit(*if_stmt.or_else);
   }
-  WriteLabel_(end_label);
-
-  return std::nullopt;
+  ctx_->WriteLabel(end_label);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitWhileStmt(
-    const WhileStmtNode& while_stmt) {
+void QbeIrGenerator::VisitWhileStmt(const WhileStmtNode& while_stmt) {
   int label_num = ctx_->NextLabelNum();
   const auto label_prefix =
       std::string{while_stmt.is_do_while ? "do_" : "while_"};
@@ -773,27 +758,25 @@ std::optional<Sigil> QbeIrGenerator::VisitWhileStmt(
   // unconditional jump at the end of the body to jump back to the predicate.
   // For a do-while statement, it only needs one conditional jump.
   if (!while_stmt.is_do_while) {
-    WriteLabel_(pred_label);
-    auto predicate = Visit(*while_stmt.predicate).value();
-    WriteInstr_("jnz {}, {}, {}", predicate, body_label, end_label);
+    ctx_->WriteLabel(pred_label);
+    auto predicate = expr_gen_.Visit(*while_stmt.predicate).value();
+    ctx_->WriteInstr("jnz {}, {}, {}", predicate, body_label, end_label);
   }
-  WriteLabel_(body_label);
-  ctx_->PushJumpTargetContext(pred_label, end_label);
-  (void)Visit(*while_stmt.loop_body);
-  ctx_->PopJumpTargetContext();
+  ctx_->WriteLabel(body_label);
+  jump_target_ctxs_.push_back({pred_label, end_label});
+  Visit(*while_stmt.loop_body);
+  jump_target_ctxs_.pop_back();
   if (!while_stmt.is_do_while) {
-    WriteInstr_("jmp {}", pred_label);
+    ctx_->WriteInstr("jmp {}", pred_label);
   } else {
-    WriteLabel_(pred_label);
-    auto predicate = Visit(*while_stmt.predicate).value();
-    WriteInstr_("jnz {}, {}, {}", predicate, body_label, end_label);
+    ctx_->WriteLabel(pred_label);
+    auto predicate = expr_gen_.Visit(*while_stmt.predicate).value();
+    ctx_->WriteInstr("jnz {}, {}, {}", predicate, body_label, end_label);
   }
-  WriteLabel_(end_label);
-
-  return std::nullopt;
+  ctx_->WriteLabel(end_label);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitForStmt(const ForStmtNode& for_stmt) {
+void QbeIrGenerator::VisitForStmt(const ForStmtNode& for_stmt) {
   int label_num = ctx_->NextLabelNum();
 
   // A for loop consists of three clauses: loop initialization, predicate, and a
@@ -808,75 +791,66 @@ std::optional<Sigil> QbeIrGenerator::VisitForStmt(const ForStmtNode& for_stmt) {
   // whereas a for statement's predicate specifies evaluation made before each
   // iteration. A step is an operation that is performed after each iteration.
   // Skip predicate generation if it is a null expression.
-  WriteComment_("loop init");
+  ctx_->WriteComment("loop init");
   Visit(*for_stmt.loop_init);
-  WriteLabel_(pred_label);
-  auto predicate = Visit(*for_stmt.predicate);
+  ctx_->WriteLabel(pred_label);
+  auto predicate = expr_gen_.Visit(*for_stmt.predicate);
   if (!dynamic_cast<NullExprNode*>((for_stmt.predicate).get())) {
-    WriteInstr_("jnz {}, {}, {}", predicate.value(), body_label, end_label);
+    ctx_->WriteInstr("jnz {}, {}, {}", predicate.value(), body_label,
+                     end_label);
   }
-  WriteLabel_(body_label);
-  ctx_->PushJumpTargetContext(step_label, end_label);
-  (void)Visit(*for_stmt.loop_body);
-  ctx_->PopJumpTargetContext();
-  WriteLabel_(step_label);
-  (void)Visit(*for_stmt.step);
-  WriteInstr_("jmp {}", pred_label);
-  WriteLabel_(end_label);
-
-  return std::nullopt;
+  ctx_->WriteLabel(body_label);
+  jump_target_ctxs_.push_back({step_label, end_label});
+  Visit(*for_stmt.loop_body);
+  jump_target_ctxs_.pop_back();
+  ctx_->WriteLabel(step_label);
+  expr_gen_.Visit(*for_stmt.step);
+  ctx_->WriteInstr("jmp {}", pred_label);
+  ctx_->WriteLabel(end_label);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitReturnStmt(
-    const ReturnStmtNode& ret_stmt) {
+void QbeIrGenerator::VisitReturnStmt(const ReturnStmtNode& ret_stmt) {
   if (ret_stmt.expr) {
-    auto ret = Visit(*ret_stmt.expr).value();
-    WriteInstr_("{} {}, {}", GetStoreOp(*ret_stmt.expr->type), ret,
-                ctx_->CurrentReturnValueAddr());
+    auto ret = expr_gen_.Visit(*ret_stmt.expr).value();
+    ctx_->WriteInstr("{} {}, {}", GetStoreOp(*ret_stmt.expr->type), ret,
+                     (*return_value_addr_));
   }
-  WriteInstr_("jmp {}", ctx_->CurrentReturnTarget());
-  WriteLabel_(Sigil::CreateBlockLabel("after_return", ctx_->NextLabelNum()));
-
-  return std::nullopt;
+  ctx_->WriteInstr("jmp {}", (*return_target_));
+  ctx_->WriteLabel(
+      Sigil::CreateBlockLabel("after_return", ctx_->NextLabelNum()));
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitGotoStmt(
-    const GotoStmtNode& goto_stmt) {
-  WriteInstr_("jmp {}", Sigil::CreateBlockLabel(goto_stmt.label));
-  return std::nullopt;
+void QbeIrGenerator::VisitGotoStmt(const GotoStmtNode& goto_stmt) {
+  ctx_->WriteInstr("jmp {}", Sigil::CreateBlockLabel(goto_stmt.label));
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitBreakStmt(
-    const BreakStmtNode& break_stmt) {
-  WriteInstr_("jmp {}", ctx_->CurrentBreakTarget());
-  return std::nullopt;
+void QbeIrGenerator::VisitBreakStmt(const BreakStmtNode& break_stmt) {
+  ctx_->WriteInstr("jmp {}", jump_target_ctxs_.back().break_target);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitContinueStmt(
-    const ContinueStmtNode& continue_stmt) {
-  WriteInstr_("jmp {}", ctx_->CurrentContinueTarget());
-  return std::nullopt;
+void QbeIrGenerator::VisitContinueStmt(const ContinueStmtNode& continue_stmt) {
+  ctx_->WriteInstr("jmp {}", jump_target_ctxs_.back().continue_target);
 }
 
 namespace {
 
 /// @brief The label of the next condition depends on whether we've already
 /// handled the last one and whether there is a default label.
-Sigil GetNextCondLabel(QbeContext& ctx, bool is_last_cond,
-                       const std::optional<Sigil>& default_label) {
+Sigil GetNextCondLabel(QbeCodeGenContext& ctx, bool is_last_cond,
+                       const std::optional<Sigil>& default_label,
+                       const Sigil& exit_label) {
   if (is_last_cond && default_label) {
     return *default_label;
   }
   if (is_last_cond) {
-    return ctx.CurrentSwitchBlock().exit_label;
+    return exit_label;
   }
   return Sigil::CreateBlockLabel("switch_cond", ctx.NextLabelNum());
 }
 
 }  // namespace
 
-std::optional<Sigil> QbeIrGenerator::VisitSwitchStmt(
-    const SwitchStmtNode& switch_stmt) {
+void QbeIrGenerator::VisitSwitchStmt(const SwitchStmtNode& switch_stmt) {
   // The structure of a switch statement, including the labeled statements
   // inside, is represented in the following pseudo IR:
   //
@@ -927,104 +901,97 @@ std::optional<Sigil> QbeIrGenerator::VisitSwitchStmt(
   //     the conditions.
   // (2) Evaluation of case expressions is done in the condition part.
 
-  WriteComment_("switch");
-  const auto ctrl = Visit(*switch_stmt.ctrl).value();
+  ctx_->WriteComment("switch");
+  const auto ctrl = expr_gen_.Visit(*switch_stmt.ctrl).value();
   auto cond_label =
       Sigil::CreateBlockLabel("switch_cond", ctx_->NextLabelNum());
-  WriteInstr_("jmp {}", cond_label);
+  ctx_->WriteInstr("jmp {}", cond_label);
 
-  ctx_->PushSwitchBlock(SwitchBlock{
-      Sigil::CreateBlockLabel("switch_exit", ctx_->NextLabelNum())});
+  switch_blocks_.emplace_back(
+      Sigil::CreateBlockLabel("switch_exit", ctx_->NextLabelNum()));
   GenerateCases_(switch_stmt);
   GenerateConditions_(switch_stmt, cond_label, ctrl);
 
-  WriteLabel_(ctx_->CurrentSwitchBlock().exit_label);
-  ctx_->PopSwitchBlock();
-
-  return std::nullopt;
+  ctx_->WriteLabel(switch_blocks_.back().exit_label);
+  switch_blocks_.pop_back();
 }
 
 void QbeIrGenerator::GenerateCases_(const SwitchStmtNode& switch_stmt) {
-  ctx_->PushJumpTargetContext(
+  jump_target_ctxs_.push_back({
       // FIXME: The break statement only jumps to the exit label; there's no
       // appropriate entry label to set here.
-      ctx_->CurrentSwitchBlock().exit_label,
-      ctx_->CurrentSwitchBlock().exit_label);
-  (void)Visit(*switch_stmt.stmt);
-  ctx_->PopJumpTargetContext();
-  WriteLabel_(Sigil::CreateBlockLabel("switch_bottom", ctx_->NextLabelNum()));
-  WriteInstr_("jmp {}", ctx_->CurrentSwitchBlock().exit_label);
+      switch_blocks_.back().exit_label,
+      switch_blocks_.back().exit_label,
+  });
+  Visit(*switch_stmt.stmt);
+  jump_target_ctxs_.pop_back();
+  ctx_->WriteLabel(
+      Sigil::CreateBlockLabel("switch_bottom", ctx_->NextLabelNum()));
+  ctx_->WriteInstr("jmp {}", switch_blocks_.back().exit_label);
 }
 
 void QbeIrGenerator::GenerateConditions_(const SwitchStmtNode& switch_stmt,
                                          const Sigil& first_cond_label,
                                          const Sigil& ctrl) {
   auto cond_label = first_cond_label;
-  for (auto i = std::size_t{0}, e = ctx_->CurrentSwitchBlock().cases.size();
-       i < e; ++i) {
-    WriteLabel_(cond_label);
-    const auto& case_block = ctx_->CurrentSwitchBlock().cases.at(i);
+  for (auto i = std::size_t{0}, e = switch_blocks_.back().cases.size(); i < e;
+       ++i) {
+    ctx_->WriteLabel(cond_label);
+    const auto& case_block = switch_blocks_.back().cases.at(i);
     const auto expr = Sigil::CreateIntegerConstant(case_block.value);
     const auto match = ctx_->CreateNextFuncScopeTempSigil();
-    WriteInstr_("{} =w ceqw {}, {}", match, ctrl, expr);
+    ctx_->WriteInstr("{} =w ceqw {}, {}", match, ctrl, expr);
     const auto is_last_cond = i == e - 1;
     cond_label = GetNextCondLabel(*ctx_, is_last_cond,
-                                  ctx_->CurrentSwitchBlock().default_label);
-    WriteInstr_("jnz {}, {}, {}", match, case_block.label, cond_label);
+                                  switch_blocks_.back().default_label,
+                                  switch_blocks_.back().exit_label);
+    ctx_->WriteInstr("jnz {}, {}, {}", match, case_block.label, cond_label);
   }
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitIdLabeledStmt(
+void QbeIrGenerator::VisitIdLabeledStmt(
     const IdLabeledStmtNode& id_labeled_stmt) {
-  WriteLabel_(Sigil::CreateBlockLabel(id_labeled_stmt.label));
-  (void)Visit(*id_labeled_stmt.stmt);
-  return std::nullopt;
+  ctx_->WriteLabel(Sigil::CreateBlockLabel(id_labeled_stmt.label));
+  Visit(*id_labeled_stmt.stmt);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitCaseStmt(
-    const CaseStmtNode& case_stmt) {
+void QbeIrGenerator::VisitCaseStmt(const CaseStmtNode& case_stmt) {
   // The evaluation of the case expression is done in the condition part.
   auto case_label =
       Sigil::CreateBlockLabel("switch_case", ctx_->NextLabelNum());
-  WriteLabel_(case_label);
-  ctx_->CurrentSwitchBlock().cases.push_back(
+  ctx_->WriteLabel(case_label);
+  switch_blocks_.back().cases.push_back(
       CaseBlock{case_stmt.expr->int_const_val.value(), case_label});
-  (void)Visit(*case_stmt.stmt);
-
-  return std::nullopt;
+  Visit(*case_stmt.stmt);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitDefaultStmt(
-    const DefaultStmtNode& default_stmt) {
+void QbeIrGenerator::VisitDefaultStmt(const DefaultStmtNode& default_stmt) {
   auto default_label =
       Sigil::CreateBlockLabel("switch_default", ctx_->NextLabelNum());
-  WriteLabel_(default_label);
-  ctx_->CurrentSwitchBlock().default_label = default_label;
-  (void)Visit(*default_stmt.stmt);
-
-  return std::nullopt;
+  ctx_->WriteLabel(default_label);
+  switch_blocks_.back().default_label = default_label;
+  Visit(*default_stmt.stmt);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitExprStmt(
-    const ExprStmtNode& expr_stmt) {
-  (void)Visit(*expr_stmt.expr);
-  return std::nullopt;
+void QbeIrGenerator::VisitExprStmt(const ExprStmtNode& expr_stmt) {
+  expr_gen_.Visit(*expr_stmt.expr);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitInitListExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitInitListExpr(
     const InitListExprNode& init_expr) {
   // The initializer list itself has no value. Only its individual initializers
   // are relevant, so they should be visited directly.
   assert(false);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitNullExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitNullExpr(
     const NullExprNode& null_expr) {
   /* do nothing */
   return std::nullopt;
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitIdExpr(const IdExprNode& id_expr) {
+std::optional<Sigil> QbeExprCodeGenerator::VisitIdExpr(
+    const IdExprNode& id_expr) {
   // The id expression acts as a constant expression.
   if (id_expr.const_expr) {
     return Visit(*id_expr.const_expr);
@@ -1036,38 +1003,39 @@ std::optional<Sigil> QbeIrGenerator::VisitIdExpr(const IdExprNode& id_expr) {
 
   if (id_expr.IsLvalue() || id_expr.type->Is<ArrType, RecordType>()) {
     if (id_expr.decl_ref->storage_duration == StorageDuration::kStatic) {
-      return Sigil::CreateGlobalPointer(GetStaticVarName_(*id_expr.decl_ref));
+      return Sigil::CreateGlobalPointer(
+          ctx_.GetStaticVarName(*id_expr.decl_ref));
     }
-    return ctx_->GetSigilOfDecl(*id_expr.decl_ref);
+    return ctx_.GetSigilOfDecl(*id_expr.decl_ref);
   }
 
   if (id_expr.decl_ref->storage_duration == StorageDuration::kStatic) {
-    auto reg = ctx_->CreateNextFuncScopeTempSigil();
-    WriteInstr_(
+    auto reg = ctx_.CreateNextFuncScopeTempSigil();
+    ctx_.WriteInstr(
         "{} ={} {} {}", reg, GetRegType(*id_expr.type),
         GetLoadOp(*id_expr.type),
-        Sigil::CreateGlobalPointer(GetStaticVarName_(*id_expr.decl_ref)));
+        Sigil::CreateGlobalPointer(ctx_.GetStaticVarName(*id_expr.decl_ref)));
     return reg;
   } else {
-    const auto addr = ctx_->GetSigilOfDecl(*id_expr.decl_ref);
-    auto reg = ctx_->CreateNextFuncScopeTempSigil();
-    WriteInstr_("{} ={} {} {}", reg, GetRegType(*id_expr.type),
-                GetLoadOp(*id_expr.type), addr);
+    const auto addr = ctx_.GetSigilOfDecl(*id_expr.decl_ref);
+    auto reg = ctx_.CreateNextFuncScopeTempSigil();
+    ctx_.WriteInstr("{} ={} {} {}", reg, GetRegType(*id_expr.type),
+                    GetLoadOp(*id_expr.type), addr);
     return reg;
   }
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitIntConstExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitIntConstExpr(
     const IntConstExprNode& int_expr) {
   return Sigil::CreateIntegerConstant(int_expr.val);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitStrLiteralExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitStrLiteralExpr(
     const StrLiteralExprNode& str_expr) {
-  return RegisterStrLiteral_(str_expr.val + '\0');
+  return ctx_.RegisterStrLiteral(str_expr.val + '\0');
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitArrSubExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitArrSubExpr(
     const ArrSubExprNode& arr_sub_expr) {
   const auto base_addr = Visit(*arr_sub_expr.arr).value();
   const auto index = Visit(*arr_sub_expr.index).value();
@@ -1076,15 +1044,15 @@ std::optional<Sigil> QbeIrGenerator::VisitArrSubExpr(
   const auto* ptr_type = arr_sub_expr.arr->type->As<PtrType>();
   assert(ptr_type);
 
-  const auto ext_index = ctx_->CreateNextFuncScopeTempSigil();
-  WriteInstr_("{} =l extsw {}", ext_index, index);
+  const auto ext_index = ctx_.CreateNextFuncScopeTempSigil();
+  ctx_.WriteInstr("{} =l extsw {}", ext_index, index);
 
-  const auto offset = ctx_->CreateNextFuncScopeTempSigil();
-  WriteInstr_("{} =l mul {}, {}", offset, ext_index,
-              ptr_type->base_type().size());
+  const auto offset = ctx_.CreateNextFuncScopeTempSigil();
+  ctx_.WriteInstr("{} =l mul {}, {}", offset, ext_index,
+                  ptr_type->base_type().size());
 
-  auto res_addr = ctx_->CreateNextFuncScopeTempSigil();
-  WriteInstr_("{} =l add {}, {}", res_addr, base_addr, offset);
+  auto res_addr = ctx_.CreateNextFuncScopeTempSigil();
+  ctx_.WriteInstr("{} =l add {}, {}", res_addr, base_addr, offset);
 
   if (arr_sub_expr.IsLvalue() ||
       arr_sub_expr.type->Is<ArrType, FuncType, RecordType>()) {
@@ -1092,48 +1060,48 @@ std::optional<Sigil> QbeIrGenerator::VisitArrSubExpr(
   }
 
   // load value from res_addr
-  auto res = ctx_->CreateNextFuncScopeTempSigil();
-  WriteInstr_("{} ={} {} {}", res, GetRegType(*arr_sub_expr.type),
-              GetLoadOp(*arr_sub_expr.type), res_addr);
+  auto res = ctx_.CreateNextFuncScopeTempSigil();
+  ctx_.WriteInstr("{} ={} {} {}", res, GetRegType(*arr_sub_expr.type),
+                  GetLoadOp(*arr_sub_expr.type), res_addr);
   return res;
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitCondExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitCondExpr(
     const CondExprNode& cond_expr) {
   const auto predicate = Visit(*cond_expr.predicate).value();
   // The second operand is evaluated only if the first compares unequal to
   // 0; the third operand is evaluated only if the first compares equal to
   // 0; the result is the value of the second or third operand (whichever is
   // evaluated).
-  const int label_num = ctx_->NextLabelNum();
+  const int label_num = ctx_.NextLabelNum();
   auto then_label = Sigil::CreateBlockLabel("cond_then", label_num);
   auto else_label = Sigil::CreateBlockLabel("cond_else", label_num);
   auto end_label = Sigil::CreateBlockLabel("cond_end", label_num);
-  const auto predicate_res = ctx_->CreateNextFuncScopeTempSigil();
-  WriteInstr_("{} =w {} {}, 0", predicate_res,
-              GetBinaryOperator(BinaryOperator::kNeq), predicate);
-  WriteInstr_("jnz {}, {}, {}", predicate_res, then_label, else_label);
+  const auto predicate_res = ctx_.CreateNextFuncScopeTempSigil();
+  ctx_.WriteInstr("{} =w {} {}, 0", predicate_res,
+                  GetBinaryOperator(BinaryOperator::kNeq), predicate);
+  ctx_.WriteInstr("jnz {}, {}, {}", predicate_res, then_label, else_label);
   const bool is_void = cond_expr.type->Is<VoidType>();
   auto res =
-      is_void ? ctx_->InvalidVoidSigil() : ctx_->CreateNextFuncScopeTempSigil();
-  WriteLabel_(then_label);
+      is_void ? ctx_.InvalidVoidSigil() : ctx_.CreateNextFuncScopeTempSigil();
+  ctx_.WriteLabel(then_label);
   const auto then = Visit(*cond_expr.then);
   if (!is_void) {
-    WriteInstr_("{} ={} copy {}", res, GetRegType(*cond_expr.type),
-                then.value());
+    ctx_.WriteInstr("{} ={} copy {}", res, GetRegType(*cond_expr.type),
+                    then.value());
   }
-  WriteInstr_("jmp {}", end_label);
-  WriteLabel_(else_label);
+  ctx_.WriteInstr("jmp {}", end_label);
+  ctx_.WriteLabel(else_label);
   const auto or_else = Visit(*cond_expr.or_else);
   if (!is_void) {
-    WriteInstr_("{} ={} copy {}", res, GetRegType(*cond_expr.type),
-                or_else.value());
+    ctx_.WriteInstr("{} ={} copy {}", res, GetRegType(*cond_expr.type),
+                    or_else.value());
   }
-  WriteLabel_(end_label);
+  ctx_.WriteLabel(end_label);
   return is_void ? std::nullopt : std::optional{res};
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitFuncCallExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitFuncCallExpr(
     const FuncCallExprNode& call_expr) {
   const auto func = Visit(*call_expr.func_expr).value();
 
@@ -1146,30 +1114,30 @@ std::optional<Sigil> QbeIrGenerator::VisitFuncCallExpr(
 
   const bool is_void = call_expr.type->Is<VoidType>();
   auto res =
-      is_void ? ctx_->InvalidVoidSigil() : ctx_->CreateNextFuncScopeTempSigil();
-  Write_(kIndentStr);
+      is_void ? ctx_.InvalidVoidSigil() : ctx_.CreateNextFuncScopeTempSigil();
+  ctx_.Write("\t");
   if (is_void) {
     // Call the void function through its address.
-    Write_("call {}(", func);
+    ctx_.Write("call {}(", func);
   } else {
     // Call the function through its address.
-    Write_("{} ={} call {}(", res, GetRegType(*call_expr.type), func);
+    ctx_.Write("{} ={} call {}(", res, GetRegType(*call_expr.type), func);
   }
   // Traverse the argument number along with the argument to get the type.
   // NOTE: Struct/union parameters are passed by the address on the caller's
   // stack. The callee is expected to copy them to its own stack.
   for (auto i = size_t{0}, e = arg_sigils.size(); i < e; ++i) {
-    Write_("{} {}", GetParamArgType_(*call_expr.args.at(i)->type),
-           arg_sigils.at(i));
+    ctx_.Write("{} {}", ctx_.GetParamArgType(*call_expr.args.at(i)->type),
+               arg_sigils.at(i));
     if (i != e - 1) {
-      Write_(", ");
+      ctx_.Write(", ");
     }
   }
-  Write_(")\n");
+  ctx_.Write(")\n");
   return is_void ? std::nullopt : std::optional{res};
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitPostfixArithExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitPostfixArithExpr(
     const PostfixArithExprNode& postfix_expr) {
   // The result of the postfix ++ operator is the value of the operand. As a
   // side effect, the value of the operand object is incremented (that is, the
@@ -1179,32 +1147,32 @@ std::optional<Sigil> QbeIrGenerator::VisitPostfixArithExpr(
   // appropriate type is subtracted from it).
   const auto& operand = postfix_expr.operand;
   const auto addr = Visit(*operand).value();
-  auto expr = ctx_->CreateNextFuncScopeTempSigil();
-  WriteInstr_("{} ={} {} {}", expr, GetRegType(*operand->type),
-              GetLoadOp(*operand->type), addr);
+  auto expr = ctx_.CreateNextFuncScopeTempSigil();
+  ctx_.WriteInstr("{} ={} {} {}", expr, GetRegType(*operand->type),
+                  GetLoadOp(*operand->type), addr);
 
-  auto res = ctx_->CreateNextFuncScopeTempSigil();
+  auto res = ctx_.CreateNextFuncScopeTempSigil();
   const auto arith_op = postfix_expr.op == PostfixOperator::kIncr
                             ? BinaryOperator::kAdd
                             : BinaryOperator::kSub;
   if (const auto* ptr_type = operand->type->As<PtrType>()) {
-    WriteInstr_("{} =l {} {}, {}", res, GetBinaryOperator(arith_op), expr,
-                ptr_type->base_type().size());
+    ctx_.WriteInstr("{} =l {} {}, {}", res, GetBinaryOperator(arith_op), expr,
+                    ptr_type->base_type().size());
   } else {
-    WriteInstr_("{} =w {} {}, 1", res, GetBinaryOperator(arith_op), expr);
+    ctx_.WriteInstr("{} =w {} {}, 1", res, GetBinaryOperator(arith_op), expr);
     if (operand->type->IsCharacter()) {
       // QBE performs word arithmetic without preserving the 8-bit width of
       // char. Sign-extend the result to normalize its representation.
-      const auto trunc = ctx_->CreateNextFuncScopeTempSigil();
-      WriteInstr_("{} =w extsb {}", trunc, res);
+      const auto trunc = ctx_.CreateNextFuncScopeTempSigil();
+      ctx_.WriteInstr("{} =w extsb {}", trunc, res);
       res = trunc;
     }
   }
-  WriteInstr_("{} {}, {}", GetStoreOp(*operand->type), res, addr);
+  ctx_.WriteInstr("{} {}, {}", GetStoreOp(*operand->type), res, addr);
   return expr;
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitRecordMemExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitRecordMemExpr(
     const RecordMemExprNode& mem_expr) {
   auto base_addr = Visit(*mem_expr.expr).value();
 
@@ -1217,22 +1185,22 @@ std::optional<Sigil> QbeIrGenerator::VisitRecordMemExpr(
     record_type = mem_expr.expr->type->As<RecordType>();
   }
 
-  auto res_addr = ctx_->CreateNextFuncScopeTempSigil();
-  WriteInstr_("{} =l add {}, {}", res_addr, base_addr,
-              record_type->OffsetOf(mem_expr.id));
+  auto res_addr = ctx_.CreateNextFuncScopeTempSigil();
+  ctx_.WriteInstr("{} =l add {}, {}", res_addr, base_addr,
+                  record_type->OffsetOf(mem_expr.id));
 
   if (mem_expr.IsLvalue() ||
       mem_expr.type->Is<ArrType, FuncType, RecordType>()) {
     return res_addr;
   }
 
-  auto res = ctx_->CreateNextFuncScopeTempSigil();
-  WriteInstr_("{} ={} {} {}", res, GetRegType(*mem_expr.type),
-              GetLoadOp(*mem_expr.type), res_addr);
+  auto res = ctx_.CreateNextFuncScopeTempSigil();
+  ctx_.WriteInstr("{} ={} {} {}", res, GetRegType(*mem_expr.type),
+                  GetLoadOp(*mem_expr.type), res_addr);
   return res;
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitUnaryExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitUnaryExpr(
     const UnaryExprNode& unary_expr) {
   // Non-null if the operand of the unary expression is an expression.
   const auto* operand =
@@ -1244,35 +1212,36 @@ std::optional<Sigil> QbeIrGenerator::VisitUnaryExpr(
       // Equivalent to i += 1 or i -= 1.
       // `operand` is an lvalue, so `Visit` produced its address once.
       auto addr = Visit(**operand).value();
-      const auto expr = ctx_->CreateNextFuncScopeTempSigil();
-      WriteInstr_("{} ={} {} {}", expr, GetRegType(*(*operand)->type),
-                  GetLoadOp(*(*operand)->type), addr);
+      const auto expr = ctx_.CreateNextFuncScopeTempSigil();
+      ctx_.WriteInstr("{} ={} {} {}", expr, GetRegType(*(*operand)->type),
+                      GetLoadOp(*(*operand)->type), addr);
 
-      auto res = ctx_->CreateNextFuncScopeTempSigil();
+      auto res = ctx_.CreateNextFuncScopeTempSigil();
       const auto arith_op = unary_expr.op == UnaryOperator::kIncr
                                 ? BinaryOperator::kAdd
                                 : BinaryOperator::kSub;
       if (const auto* ptr_type = (*operand)->type->As<PtrType>()) {
-        WriteInstr_("{} =l {} {}, {}", res, GetBinaryOperator(arith_op), expr,
-                    ptr_type->base_type().size());
+        ctx_.WriteInstr("{} =l {} {}, {}", res, GetBinaryOperator(arith_op),
+                        expr, ptr_type->base_type().size());
       } else {
-        WriteInstr_("{} =w {} {}, 1", res, GetBinaryOperator(arith_op), expr);
+        ctx_.WriteInstr("{} =w {} {}, 1", res, GetBinaryOperator(arith_op),
+                        expr);
         if ((*operand)->type->IsCharacter()) {
-          const auto trunc = ctx_->CreateNextFuncScopeTempSigil();
-          WriteInstr_("{} =w extsb {}", trunc, res);
+          const auto trunc = ctx_.CreateNextFuncScopeTempSigil();
+          ctx_.WriteInstr("{} =w extsb {}", trunc, res);
           res = trunc;
         }
       }
 
-      WriteInstr_("{} {}, {}", GetStoreOp(*(*operand)->type), res, addr);
+      ctx_.WriteInstr("{} {}, {}", GetStoreOp(*(*operand)->type), res, addr);
       return res;
     }
     case UnaryOperator::kPos:
       return Visit(**operand);
     case UnaryOperator::kNeg: {
       const auto expr = Visit(**operand).value();
-      auto res = ctx_->CreateNextFuncScopeTempSigil();
-      WriteInstr_("{} =w neg {}", res, expr);
+      auto res = ctx_.CreateNextFuncScopeTempSigil();
+      ctx_.WriteInstr("{} =w neg {}", res, expr);
       return res;
     }
     case UnaryOperator::kNot: {
@@ -1280,16 +1249,16 @@ std::optional<Sigil> QbeIrGenerator::VisitUnaryExpr(
       // of its operand compares equal to 0.
       // The expression !E is equivalent to (0 == E).
       const auto expr = Visit(**operand).value();
-      auto res = ctx_->CreateNextFuncScopeTempSigil();
-      WriteInstr_("{} =w {} {}, 0", res, GetBinaryOperator(BinaryOperator::kEq),
-                  expr);
+      auto res = ctx_.CreateNextFuncScopeTempSigil();
+      ctx_.WriteInstr("{} =w {} {}, 0", res,
+                      GetBinaryOperator(BinaryOperator::kEq), expr);
       return res;
     }
     case UnaryOperator::kBitComp: {
       const auto expr = Visit(**operand).value();
-      auto res = ctx_->CreateNextFuncScopeTempSigil();
+      auto res = ctx_.CreateNextFuncScopeTempSigil();
       // Exclusive or with all ones to flip the bits.
-      WriteInstr_("{} =w xor {}, -1", res, expr);
+      ctx_.WriteInstr("{} =w xor {}, -1", res, expr);
       return res;
     }
     case UnaryOperator::kAddr:
@@ -1309,15 +1278,15 @@ std::optional<Sigil> QbeIrGenerator::VisitUnaryExpr(
         return addr;
       }
 
-      auto res = ctx_->CreateNextFuncScopeTempSigil();
+      auto res = ctx_.CreateNextFuncScopeTempSigil();
       // The result might yet be another pointer if the operand is a pointer to
       // a pointer.
-      WriteInstr_("{} ={} {} {}", res, GetRegType(*unary_expr.type),
-                  GetLoadOp(*unary_expr.type), addr);
+      ctx_.WriteInstr("{} ={} {} {}", res, GetRegType(*unary_expr.type),
+                      GetLoadOp(*unary_expr.type), addr);
       return res;
     }
     case UnaryOperator::kSizeof: {
-      auto res = ctx_->CreateNextFuncScopeTempSigil();
+      auto res = ctx_.CreateNextFuncScopeTempSigil();
       const auto& operand_type = std::visit(
           [](auto&& operand) -> Type& {
             using T = std::decay_t<decltype(operand)>;
@@ -1337,7 +1306,7 @@ std::optional<Sigil> QbeIrGenerator::VisitUnaryExpr(
   assert(false);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitCastExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitCastExpr(
     const CastExprNode& cast_expr) {
   // Could be an null if the expression has type void.
   auto val = Visit(*cast_expr.expr);
@@ -1358,11 +1327,11 @@ std::optional<Sigil> QbeIrGenerator::VisitCastExpr(
     const auto src_bytes = src->size();
     const auto dst_bytes = dst->size();
     if (src_bytes < dst_bytes) {
-      auto res = ctx_->CreateNextFuncScopeTempSigil();
+      auto res = ctx_.CreateNextFuncScopeTempSigil();
       if (src->IsSigned()) {
-        WriteInstr_("{} ={} extsb {}", res, GetRegType(*dst), val.value());
+        ctx_.WriteInstr("{} ={} extsb {}", res, GetRegType(*dst), val.value());
       } else {
-        WriteInstr_("{} ={} extub {}", res, GetRegType(*dst), val.value());
+        ctx_.WriteInstr("{} ={} extub {}", res, GetRegType(*dst), val.value());
       }
       return res;
     } else {
@@ -1374,14 +1343,14 @@ std::optional<Sigil> QbeIrGenerator::VisitCastExpr(
   // Extend non-pointer integer values to 64 bits when converting them to
   // pointers.
   if (src->IsInteger() && dst->Is<PtrType>()) {
-    auto res = ctx_->CreateNextFuncScopeTempSigil();
+    auto res = ctx_.CreateNextFuncScopeTempSigil();
     const auto* ext_op = cast_expr.expr->type->IsUnsigned() ? "extuw" : "extsw";
-    WriteInstr_("{} =l {} {}", res, ext_op, val.value());
+    ctx_.WriteInstr("{} =l {} {}", res, ext_op, val.value());
     return res;
   }
   if (src->Is<PtrType>() && dst->IsInteger()) {
-    auto res = ctx_->CreateNextFuncScopeTempSigil();
-    WriteInstr_("{} =w copy {}", res, val.value());
+    auto res = ctx_.CreateNextFuncScopeTempSigil();
+    ctx_.WriteInstr("{} =w copy {}", res, val.value());
     return res;
   }
   if (src->Is<PtrType>() && dst->Is<PtrType>()) {
@@ -1390,16 +1359,16 @@ std::optional<Sigil> QbeIrGenerator::VisitCastExpr(
   assert(false);
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitBinaryExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitBinaryExpr(
     const BinaryExprNode& bin_expr) {
   auto lhs_op_rhs = [&]() {
-    auto res = ctx_->CreateNextFuncScopeTempSigil();
+    auto res = ctx_.CreateNextFuncScopeTempSigil();
     const auto lhs = Visit(*bin_expr.lhs).value();
     const auto rhs = Visit(*bin_expr.rhs).value();
     const bool is_unsigned =
         bin_expr.lhs->type->IsUnsigned() || bin_expr.type->IsUnsigned();
-    WriteInstr_("{} =w {} {}, {}", res,
-                GetBinaryOperator(bin_expr.op, is_unsigned), lhs, rhs);
+    ctx_.WriteInstr("{} =w {} {}, {}", res,
+                    GetBinaryOperator(bin_expr.op, is_unsigned), lhs, rhs);
     return res;
   };
   switch (bin_expr.op) {
@@ -1417,33 +1386,34 @@ std::optional<Sigil> QbeIrGenerator::VisitBinaryExpr(
       // The && operator shall yield 1 if both of its operands compare unequal
       // to 0; otherwise, it yields 0; The || operator shall yield 1 if either
       // of its operands compare unequal to 0; otherwise, it yields 0.
-      const int label_num = ctx_->NextLabelNum();
+      const int label_num = ctx_.NextLabelNum();
       const auto rhs_label = Sigil::CreateBlockLabel("logic_rhs", label_num);
       // Early exit after evaluating the first operand.
       const auto short_circuit_label =
           Sigil::CreateBlockLabel("short_circuit", label_num);
       const auto end_label = Sigil::CreateBlockLabel("logic_end", label_num);
-      const auto lhs_res = ctx_->CreateNextFuncScopeTempSigil();
+      const auto lhs_res = ctx_.CreateNextFuncScopeTempSigil();
       // (&& operator) If the first operand compares equal to 0, the second
       // operand is not evaluated. (|| operator)  If the first operand compares
       // unequal to 0, the second operand is not evaluated.
       const auto lhs = Visit(*bin_expr.lhs).value();
-      WriteInstr_("{} =w {} {}, 0", lhs_res,
-                  bin_expr.op == BinaryOperator::kLand
-                      ? GetBinaryOperator(BinaryOperator::kNeq)
-                      : GetBinaryOperator(BinaryOperator::kEq),
-                  lhs);
-      WriteInstr_("jnz {}, {}, {}", lhs_res, rhs_label, short_circuit_label);
-      WriteLabel_(rhs_label);
-      auto res = ctx_->CreateNextFuncScopeTempSigil();
+      ctx_.WriteInstr("{} =w {} {}, 0", lhs_res,
+                      bin_expr.op == BinaryOperator::kLand
+                          ? GetBinaryOperator(BinaryOperator::kNeq)
+                          : GetBinaryOperator(BinaryOperator::kEq),
+                      lhs);
+      ctx_.WriteInstr("jnz {}, {}, {}", lhs_res, rhs_label,
+                      short_circuit_label);
+      ctx_.WriteLabel(rhs_label);
+      auto res = ctx_.CreateNextFuncScopeTempSigil();
       const auto rhs = Visit(*bin_expr.rhs).value();
-      WriteInstr_("{} =w {} {}, 0", res,
-                  GetBinaryOperator(BinaryOperator::kNeq), rhs);
-      WriteInstr_("jmp {}", end_label);
-      WriteLabel_(short_circuit_label);
-      WriteInstr_("{} =w copy {}", res,
-                  bin_expr.op == BinaryOperator::kLand ? 0 : 1);
-      WriteLabel_(end_label);
+      ctx_.WriteInstr("{} =w {} {}, 0", res,
+                      GetBinaryOperator(BinaryOperator::kNeq), rhs);
+      ctx_.WriteInstr("jmp {}", end_label);
+      ctx_.WriteLabel(short_circuit_label);
+      ctx_.WriteInstr("{} =w copy {}", res,
+                      bin_expr.op == BinaryOperator::kLand ? 0 : 1);
+      ctx_.WriteLabel(end_label);
       return res;
     }
     case BinaryOperator::kAdd: {
@@ -1457,15 +1427,15 @@ std::optional<Sigil> QbeIrGenerator::VisitBinaryExpr(
         }
         const auto ptr = Visit(*lhs).value();
         const auto index = Visit(*rhs).value();
-        const auto ext_index = ctx_->CreateNextFuncScopeTempSigil();
-        WriteInstr_("{} =l extsw {}", ext_index, index);
+        const auto ext_index = ctx_.CreateNextFuncScopeTempSigil();
+        ctx_.WriteInstr("{} =l extsw {}", ext_index, index);
 
-        const auto offset = ctx_->CreateNextFuncScopeTempSigil();
+        const auto offset = ctx_.CreateNextFuncScopeTempSigil();
         const auto base_size = lhs->type->As<PtrType>()->base_type().size();
-        WriteInstr_("{} =l mul {}, {}", offset, ext_index, base_size);
-        auto res = ctx_->CreateNextFuncScopeTempSigil();
-        WriteInstr_("{} =l {} {}, {}", res, GetBinaryOperator(bin_expr.op), ptr,
-                    offset);
+        ctx_.WriteInstr("{} =l mul {}, {}", offset, ext_index, base_size);
+        auto res = ctx_.CreateNextFuncScopeTempSigil();
+        ctx_.WriteInstr("{} =l {} {}, {}", res, GetBinaryOperator(bin_expr.op),
+                        ptr, offset);
         return res;
       }
 
@@ -1480,15 +1450,15 @@ std::optional<Sigil> QbeIrGenerator::VisitBinaryExpr(
         if (rhs->type->IsInteger()) {
           const auto ptr = Visit(*lhs).value();
           const auto index = Visit(*rhs).value();
-          const auto ext_index = ctx_->CreateNextFuncScopeTempSigil();
-          WriteInstr_("{} =l extsw {}", ext_index, index);
+          const auto ext_index = ctx_.CreateNextFuncScopeTempSigil();
+          ctx_.WriteInstr("{} =l extsw {}", ext_index, index);
 
-          const auto offset = ctx_->CreateNextFuncScopeTempSigil();
-          WriteInstr_("{} =l mul {}, {}", offset, ext_index,
-                      lhs_ptr_type->base_type().size());
-          auto res = ctx_->CreateNextFuncScopeTempSigil();
-          WriteInstr_("{} =l {} {}, {}", res, GetBinaryOperator(bin_expr.op),
-                      ptr, offset);
+          const auto offset = ctx_.CreateNextFuncScopeTempSigil();
+          ctx_.WriteInstr("{} =l mul {}, {}", offset, ext_index,
+                          lhs_ptr_type->base_type().size());
+          auto res = ctx_.CreateNextFuncScopeTempSigil();
+          ctx_.WriteInstr("{} =l {} {}, {}", res,
+                          GetBinaryOperator(bin_expr.op), ptr, offset);
           return res;
         }
         // Handle (ptr - ptr).
@@ -1496,13 +1466,13 @@ std::optional<Sigil> QbeIrGenerator::VisitBinaryExpr(
           // [addr(lhs) - addr(rhs)] / base_size
           const auto lhs_addr = Visit(*lhs).value();
           const auto rhs_addr = Visit(*rhs).value();
-          const auto addr_diff = ctx_->CreateNextFuncScopeTempSigil();
-          WriteInstr_("{} =l {} {}, {}", addr_diff,
-                      GetBinaryOperator(bin_expr.op), lhs_addr, rhs_addr);
-          auto res = ctx_->CreateNextFuncScopeTempSigil();
-          WriteInstr_("{} =l {} {}, {}", res,
-                      GetBinaryOperator(BinaryOperator::kDiv), addr_diff,
-                      lhs_ptr_type->base_type().size());
+          const auto addr_diff = ctx_.CreateNextFuncScopeTempSigil();
+          ctx_.WriteInstr("{} =l {} {}, {}", addr_diff,
+                          GetBinaryOperator(bin_expr.op), lhs_addr, rhs_addr);
+          auto res = ctx_.CreateNextFuncScopeTempSigil();
+          ctx_.WriteInstr("{} =l {} {}, {}", res,
+                          GetBinaryOperator(BinaryOperator::kDiv), addr_diff,
+                          lhs_ptr_type->base_type().size());
           return res;
         }
         assert(false);
@@ -1515,7 +1485,7 @@ std::optional<Sigil> QbeIrGenerator::VisitBinaryExpr(
   }
 }
 
-std::optional<Sigil> QbeIrGenerator::VisitSimpleAssignmentExpr(
+std::optional<Sigil> QbeExprCodeGenerator::VisitSimpleAssignmentExpr(
     const SimpleAssignmentExprNode& assign_expr) {
   auto lhs_addr = Visit(*assign_expr.lhs).value();
   if (assign_expr.type->Is<RecordType>()) {
@@ -1524,28 +1494,14 @@ std::optional<Sigil> QbeIrGenerator::VisitSimpleAssignmentExpr(
     return lhs_addr;
   } else {
     auto rhs = Visit(*assign_expr.rhs).value();
-    WriteInstr_("{} {}, {}", GetStoreOp(*assign_expr.lhs->type), rhs, lhs_addr);
+    ctx_.WriteInstr("{} {}, {}", GetStoreOp(*assign_expr.lhs->type), rhs,
+                    lhs_addr);
     return rhs;
   }
 }
 
-Sigil QbeIrGenerator::GetOrCreateAggregateType_(const RecordType& type) {
-  // Aggregate types are represented as byte sequences.
-  if (!agg_types_.count(type.size())) {
-    (void)agg_types_.emplace(
-        type.size(),
-        Sigil::CreateAggregateType("agg", static_cast<int>(type.size())));
-  }
-  return agg_types_.at(type.size());
-}
-
-std::string QbeIrGenerator::GetParamArgType_(const Type& type) {
-  if (const auto* record_type = type.As<RecordType>()) {
-    return GetOrCreateAggregateType_(*record_type).Repr();
-  }
-  return GetRegType(type);
-}
-
-void QbeIrGenerator::VWrite_(fmt::string_view format, fmt::format_args args) {
-  fmt::vprint(*cur_output_, format, args);
+void QbeExprCodeGenerator::Memcpy_(const Sigil& dst_addr,
+                                   const ExprNode& expr) {
+  auto src_addr = Visit(expr).value();
+  ctx_.Memcpy(dst_addr, src_addr, expr.type->size());
 }

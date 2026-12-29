@@ -2,54 +2,36 @@
 #define VITAMINC_INCLUDE_CODEGEN_LLVM_IR_GENERATOR_HPP_
 
 #include <llvm/IR/Constant.h>
-#include <llvm/IR/IRBuilder.h>
-#include <llvm/IR/LLVMContext.h>
-#include <llvm/IR/Module.h>
 #include <llvm/IR/Value.h>
-#include <llvm/IR/ValueHandle.h>
 #include <llvm/Support/raw_os_ostream.h>
 
+#include <cassert>
 #include <cstddef>
 #include <iosfwd>
 #include <string>
-#include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "ast/ast.hpp"
 #include "ast/visitor.hpp"
-#include "codegen/llvm/ir_builder_helper.hpp"
 #include "support/type.hpp"
 #include "support/unique_ptr.hpp"
 
-class LlvmIrGenerator
-    : public NonModifyingAstVisitor<LlvmIrGenerator,
+struct LlvmCodeGenContext;
+
+class LlvmExprCodeGenerator
+    : public NonModifyingAstVisitor<LlvmExprCodeGenerator,
                                     /*RetTy=*/llvm::Value * VITAMINC_NULLABLE> {
  public:
-  /// @note Nodes other than `*ExprNode`s have no values and are expected to
-  /// return `nullptr`.
   using RetTy = llvm::Value* VITAMINC_NULLABLE;
 
-  RetTy VisitDeclStmt(const DeclStmtNode&);
-  RetTy VisitLoopInit(const LoopInitNode&);
-  RetTy VisitVarDecl(const VarDeclNode&);
-  RetTy VisitRecordDecl(const RecordDeclNode&);
-  RetTy VisitField(const FieldNode&);
-  RetTy VisitFuncDecl(const FuncDeclNode&);
-  RetTy VisitParam(const ParamNode&);
-  RetTy VisitCompoundStmt(const CompoundStmtNode&);
-  RetTy VisitTransUnit(const TransUnitNode&);
-  RetTy VisitExternDecl(const ExternDeclNode&);
-  RetTy VisitIfStmt(const IfStmtNode&);
-  RetTy VisitWhileStmt(const WhileStmtNode&);
-  RetTy VisitForStmt(const ForStmtNode&);
-  RetTy VisitReturnStmt(const ReturnStmtNode&);
-  RetTy VisitGotoStmt(const GotoStmtNode&);
-  RetTy VisitBreakStmt(const BreakStmtNode&);
-  RetTy VisitContinueStmt(const ContinueStmtNode&);
-  RetTy VisitSwitchStmt(const SwitchStmtNode&);
-  RetTy VisitIdLabeledStmt(const IdLabeledStmtNode&);
-  RetTy VisitCaseStmt(const CaseStmtNode&);
-  RetTy VisitDefaultStmt(const DefaultStmtNode&);
-  RetTy VisitExprStmt(const ExprStmtNode&);
+  explicit LlvmExprCodeGenerator(LlvmCodeGenContext& ctx) : ctx_{ctx} {}
+
+  RetTy VisitAstNode(const AstNode&) {
+    assert(false && "LlvmExprCodeGenerator only visits ExprNode");
+    return nullptr;
+  }
+
   RetTy VisitInitListExpr(const InitListExprNode&);
   RetTy VisitNullExpr(const NullExprNode&);
   RetTy VisitIdExpr(const IdExprNode&);
@@ -65,38 +47,66 @@ class LlvmIrGenerator
   RetTy VisitBinaryExpr(const BinaryExprNode&);
   RetTy VisitSimpleAssignmentExpr(const SimpleAssignmentExprNode&);
 
+ private:
+  LlvmCodeGenContext& ctx_;
+};
+
+// NOLINTBEGIN(cppcoreguidelines-special-member-functions):
+// The base class already deletes copy and move operations.
+// The destructor is defined out-of-class using `= default` because
+// `LlvmCodeGenContext` is an incomplete type in this header; it is not a custom
+// destructor.
+class LlvmIrGenerator : public NonModifyingAstVisitor<LlvmIrGenerator> {
+  // NOLINTEND(cppcoreguidelines-special-member-functions)
+ public:
+  void VisitDeclStmt(const DeclStmtNode&);
+  void VisitLoopInit(const LoopInitNode&);
+  void VisitVarDecl(const VarDeclNode&);
+  void VisitRecordDecl(const RecordDeclNode&);
+  void VisitField(const FieldNode&);
+  void VisitFuncDecl(const FuncDeclNode&);
+  void VisitParam(const ParamNode&);
+  void VisitCompoundStmt(const CompoundStmtNode&);
+  void VisitTransUnit(const TransUnitNode&);
+  void VisitExternDecl(const ExternDeclNode&);
+  void VisitIfStmt(const IfStmtNode&);
+  void VisitWhileStmt(const WhileStmtNode&);
+  void VisitForStmt(const ForStmtNode&);
+  void VisitReturnStmt(const ReturnStmtNode&);
+  void VisitGotoStmt(const GotoStmtNode&);
+  void VisitBreakStmt(const BreakStmtNode&);
+  void VisitContinueStmt(const ContinueStmtNode&);
+  void VisitSwitchStmt(const SwitchStmtNode&);
+  void VisitIdLabeledStmt(const IdLabeledStmtNode&);
+  void VisitCaseStmt(const CaseStmtNode&);
+  void VisitDefaultStmt(const DefaultStmtNode&);
+  void VisitExprStmt(const ExprStmtNode&);
+
   LlvmIrGenerator(std::ostream& output, const std::string& filename);
+  ~LlvmIrGenerator();
 
   /// @brief Print LLVM IR to output.
-  void PrintIR() {
-    module_.print(output_, nullptr);
-  }
+  void PrintIR();
 
  private:
   /// @brief A LLVM ostream wrapper for writing to output.
   llvm::raw_os_ostream output_;
-  /// @brief A LLVM object that includes core LLVM infrastructure.
-  llvm::LLVMContext context_;
-  /// @brief Provides LLVM Builder API for constructing IR. By default, Constant
-  /// folding is enabled and we have more flexibility for inserting
-  /// instructions.
-  llvm::IRBuilder<> builder_;
-  /// @brief Stores global variables, function lists, and the constructed IR.
-  llvm::Module module_;
-  /// @brief Wrapping IR builder to provide handy LLVM types and functions for
-  /// IR generation.
-  LLVMIRBuilderHelper builder_helper_;
-
-  /// @brief Stores the `AllocaInst` for automatic variables and
-  /// `GlobalVariable` for static variables.
-  /// @note Because a later definition may create a new `GlobalVariable` with
-  /// the complete type and erases the old one, the value handled is stored
-  /// instead to have the uses updated automatically.
-  std::unordered_map<const DeclNode * VITAMINC_NONNULL,
-                     llvm::TrackingVH<llvm::Value>>
-      decl_to_val_;
+  NonNullUniquePtr<LlvmCodeGenContext> ctx_;
+  LlvmExprCodeGenerator expr_gen_;
   /// @brief Counter to disambiguate block-scope static variable names in IR.
   std::size_t static_var_counter_ = 0;
+
+  struct LabelInfo {
+    llvm::BasicBlock* VITAMINC_NONNULL entry;
+    llvm::BasicBlock* VITAMINC_NONNULL exit;
+    std::vector<std::pair<llvm::Value * VITAMINC_NULLABLE,
+                          llvm::BasicBlock * VITAMINC_NONNULL>>
+        cases{};
+  };
+
+  /// @note Blocks that allow jumping within or out of them should add their
+  /// labels to this list.
+  std::vector<LabelInfo> jumpable_block_labels_{};
 
   /// @brief Generates initializers recursively.
   /// @param addr If is `nullptr`, the initializer is for a global variable.

@@ -1193,6 +1193,7 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
   };
   switch (unary_expr.op) {
     case UnaryOperator::kAddr: {
+      assert(operand);
       // 6.5.3.2p1 The operand of the unary & operator shall be either a
       // function designator, the result of a [] or unary * operator, or an
       // lvalue that designates an object...
@@ -1204,6 +1205,7 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
     } break;
     case UnaryOperator::kIncr:
     case UnaryOperator::kDecr:
+      assert(operand);
       // 6.5.3.1p1 The operand of the prefix increment or decrement operator
       // shall be a modifiable lvalue.
       if (!(*operand)->IsModifiableLvalue()) {
@@ -1212,6 +1214,7 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
       unary_expr.type = (*operand)->type->Clone();
       break;
     case UnaryOperator::kDeref: {
+      assert(operand);
       const auto* ptr_type = (*operand)->type->As<PtrType>();
       if (!ptr_type) {
         ErrorTypeAt_((*operand)->loc,
@@ -1258,6 +1261,7 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
       break;
     case UnaryOperator::kPos:
     case UnaryOperator::kNeg:
+      assert(operand);
       // 6.5.3.3 The result of the unary +/- operator is the value of its
       // (promoted) operand. The integer promotions are performed on the
       // operand, and the result has the promoted type.
@@ -1268,6 +1272,7 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
       unary_expr.type = (*operand)->type->Clone();
       break;
     case UnaryOperator::kBitComp:
+      assert(operand);
       // 6.5.3.3 The result of the ~ operator is the bitwise complement of its
       // (promoted) operand (that is, each bit in the result is set if and only
       // if the corresponding bit in the converted operand is not set). The
@@ -1280,6 +1285,7 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
       unary_expr.type = (*operand)->type->Clone();
       break;
     case UnaryOperator::kNot:
+      assert(operand);
       // 6.5.3.3 The result of the logical negation operator ! is 0 if the value
       // of its operand compares unequal to 0, 1 if the value of its operand
       // compares equal to 0. The result has type `int`.
@@ -1298,6 +1304,7 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
             std::get_if<NonNullUniquePtr<Type>>(&unary_expr.operand)) {
       size = ResolveType_(**type)->size();
     } else {
+      assert(operand);
       size = (*operand)->type->size();
     }
     if (size <=
