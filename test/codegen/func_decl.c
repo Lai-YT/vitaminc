@@ -17,3 +17,5 @@ int add(int a, int b) {
 int foo(int* arr, int (*func)(int, int)) {
   return func(func(arr[0], arr[1]), arr[2]);
 }
+
+// CHECK: 6

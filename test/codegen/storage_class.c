@@ -48,3 +48,11 @@ int main() {
   }
   return 0;
 }
+
+// CHECK: 0 10
+// CHECK-NEXT: 0 20
+// CHECK-NEXT: 1 2 3
+// CHECK-NEXT: 42
+// CHECK-NEXT: 1 2
+// CHECK-NEXT: 102 104
+// CHECK-NEXT: 20 7

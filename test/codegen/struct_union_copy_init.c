@@ -41,3 +41,16 @@ int main() {
   printf("%d\n", vos1.val);
   return 0;
 }
+
+// CHECK: 2
+// CHECK-NEXT: 3
+// CHECK-NEXT: 1
+// CHECK-NEXT: 4
+// CHECK-NEXT: 1
+// CHECK-NEXT: 2
+// CHECK-NEXT: 3
+// CHECK-NEXT: 1
+// CHECK-NEXT: 2
+// CHECK-NEXT: 3
+// CHECK-NEXT: 1
+// CHECK-NEXT: 5

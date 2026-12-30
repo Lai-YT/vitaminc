@@ -5,3 +5,6 @@ int foo() {
 int foo() {
   return 1;
 }
+
+// CHECK: func_decl_redefinition.c:5:5: error: int foo() {
+// CHECK:                                          ^ redefinition of 'foo'

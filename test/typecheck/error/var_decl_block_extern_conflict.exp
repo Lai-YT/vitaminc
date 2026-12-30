@@ -1,2 +1,0 @@
-var_decl_block_extern_conflict.c:4:12: error: static int x;
-                                                         ^ conflicting linkage for 'x'

@@ -53,3 +53,16 @@ int main(void) {
 
   return 0;
 }
+
+// CHECK: 11 100
+// CHECK-NEXT: 100
+// CHECK-NEXT: 30
+// CHECK-NEXT: 5
+// CHECK-NEXT: -7
+// CHECK-NEXT: 7
+// CHECK-NEXT: 3
+// CHECK-NEXT: 4
+// CHECK-NEXT: 77
+// CHECK-NEXT: 8
+// CHECK-NEXT: 1
+// CHECK-NEXT: 1

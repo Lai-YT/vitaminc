@@ -20,3 +20,7 @@ int main(void) {
 
   return 0;
 }
+
+// CHECK: 4660 52
+// CHECK-NEXT: 4694 86
+// CHECK-NEXT: 42 42

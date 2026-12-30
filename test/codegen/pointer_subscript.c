@@ -17,3 +17,8 @@ int main() {
 
   return 0;
 }
+
+// CHECK: 8
+// CHECK-NEXT: 9
+// CHECK-NEXT: 7
+// CHECK-NEXT: 11

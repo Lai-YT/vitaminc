@@ -86,3 +86,10 @@ int main() {
 
   return 0;
 }
+
+// CHECK: 3
+// CHECK-NEXT: 5
+// CHECK-NEXT: 7
+// CHECK-NEXT: 30
+// CHECK-NEXT: 50
+// CHECK-NEXT: 70

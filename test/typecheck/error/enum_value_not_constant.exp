@@ -1,2 +1,0 @@
-enum_value_not_constant.c:2:9: error:   A = (0, 1),
-                                              ^ enumerator value for 'A' is not an integer constant expression

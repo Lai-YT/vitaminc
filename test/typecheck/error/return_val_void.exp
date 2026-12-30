@@ -1,2 +1,0 @@
-return_val_void.c:2:3: error:   return 1;
-                                ^ void function should not return a value

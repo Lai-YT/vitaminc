@@ -11,3 +11,6 @@ int main() {
   }
   return 0;
 }
+
+// CHECK: default_duplicate.c:9:5: error:     default:
+// CHECK:                                     ^ multiple 'default' labels in one switch

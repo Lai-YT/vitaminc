@@ -39,3 +39,11 @@ int main() {
   printf("%u\n", sizeof(int[N]));
   return 0;
 }
+
+// CHECK: 6
+// CHECK-NEXT: 40
+// CHECK-NEXT: 42 99
+// CHECK-NEXT: 6
+// CHECK-NEXT: 2
+// CHECK-NEXT: 77
+// CHECK-NEXT: 12

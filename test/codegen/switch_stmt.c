@@ -49,3 +49,6 @@ int main(void) {
   printf("%d %d\n", no_default(2), no_default(99));
   return 0;
 }
+
+// CHECK: 10 20 21 30 130
+// CHECK-NEXT: 20 -1

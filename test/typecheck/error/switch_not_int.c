@@ -7,3 +7,6 @@ int main() {
   }
   return 0;
 }
+
+// CHECK: switch_not_int.c:4:11: error:   switch (a) {
+// CHECK:                                         ^ statement requires expression of integer type, not 'int*'

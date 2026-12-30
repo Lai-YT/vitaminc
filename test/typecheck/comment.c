@@ -14,3 +14,10 @@ int main(/* C style inline comment */) {  // C++ style inline comment
 
   return 0;
 }
+
+// CHECK: TransUnit <invalid loc>
+// CHECK-NEXT:   ExternDecl <4:1>
+// CHECK-NEXT:     FuncDecl <4:5> main: int () definition
+// CHECK-NEXT:       CompoundStmt <4:40>
+// CHECK-NEXT:         ReturnStmt <15:3>
+// CHECK-NEXT:           IntConstExpr <15:10> 0: int

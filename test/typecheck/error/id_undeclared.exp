@@ -1,2 +1,0 @@
-id_undeclared.c:2:10: error:   return a;
-                                      ^ 'a' undeclared

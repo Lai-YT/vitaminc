@@ -31,3 +31,8 @@ int main(void) {
 
   return 0;
 }
+
+// CHECK: 1 2 3 4 5
+// CHECK-NEXT: 1 2 3 4
+// CHECK-NEXT: 1 2 3 4
+// CHECK-NEXT: 1 3

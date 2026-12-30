@@ -97,3 +97,18 @@ int main(void) {
 int fwd_small(struct Small s) {
   return s.a * 100 + s.b * 10 + s.c;
 }
+
+// CHECK: 6
+// CHECK-NEXT: 123
+// CHECK-NEXT: 60
+// CHECK-NEXT: 330
+// CHECK-NEXT: 60
+// CHECK-NEXT: 60
+// CHECK-NEXT: 6
+// CHECK-NEXT: 60
+// CHECK-NEXT: 60
+// CHECK-NEXT: 21
+// CHECK-NEXT: 27
+// CHECK-NEXT: 21
+// CHECK-NEXT: 42
+// CHECK-NEXT: 212

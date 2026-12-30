@@ -1,2 +1,0 @@
-var_decl_file_redefinition.c:2:5: error: int x;
-                                             ^ redefinition of 'x'

@@ -24,3 +24,14 @@ int main() {
   printf("%d\n", sizeof(struct S));
   return 0;
 }
+
+// CHECK: 4
+// CHECK-NEXT: 8
+// CHECK-NEXT: 12
+// CHECK-NEXT: 4
+// CHECK-NEXT: 4
+// CHECK-NEXT: 12
+// CHECK-NEXT: 4
+// CHECK-NEXT: 8
+// CHECK-NEXT: 12
+// CHECK-NEXT: 12

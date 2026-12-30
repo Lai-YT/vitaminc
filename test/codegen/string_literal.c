@@ -102,3 +102,41 @@ int main() {
 
   return 0;
 }
+
+// CHECK: 6
+// CHECK-NEXT: 101
+// CHECK-NEXT: 0
+// CHECK-NEXT: hello from puts
+// CHECK-NEXT: concat string
+// CHECK-NEXT: escapes:	x41102"\
+// CHECK-NEXT: local ptr
+// CHECK-NEXT: local brace ptr
+// CHECK-NEXT: global ptr
+// CHECK-NEXT: global brace ptr
+// CHECK-NEXT: 10
+// CHECK-NEXT: local arr
+// CHECK-NEXT: 3
+// CHECK-NEXT: hi
+// CHECK-NEXT: 8
+// CHECK-NEXT: 363
+// CHECK-NEXT: 3
+// CHECK-NEXT: 150
+// CHECK-NEXT: 11
+// CHECK-NEXT: global arr
+// CHECK-NEXT: global arr
+// CHECK-NEXT: 294
+// CHECK-NEXT: 294
+// CHECK-NEXT: one
+// CHECK-NEXT: two
+// CHECK-NEXT: ab
+// CHECK-NEXT: cd
+// CHECK-NEXT: g_s_ptr
+// CHECK-NEXT: g_s
+// CHECK-NEXT: l_s_ptr
+// CHECK-NEXT: l_s
+// CHECK-NEXT: 4
+// CHECK-NEXT: 97
+// CHECK-NEXT: 0
+// CHECK-NEXT: 98
+// CHECK-NEXT: 0
+// CHECK-NEXT: 5

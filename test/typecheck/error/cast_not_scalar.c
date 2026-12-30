@@ -7,3 +7,6 @@ int main() {
   int a = (int)s;
   return 0;
 }
+
+// CHECK: cast_not_scalar.c:7:11: error:   int a = (int)s;
+// CHECK:                                          ^ operand of type 'struct S' where scalar type is required

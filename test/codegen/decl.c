@@ -14,3 +14,7 @@ int main() {
   printf("%d\n", b);
   return 0;
 }
+
+// CHECK: 2
+// CHECK-NEXT: 3
+// CHECK-NEXT: 1

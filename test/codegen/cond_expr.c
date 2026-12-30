@@ -21,3 +21,9 @@ int main() {
   printf("%d\n", (1 ? s2 : s1).x);
   return 0;
 }
+
+// CHECK: -1
+// CHECK-NEXT: 6
+// CHECK-NEXT: 1
+// CHECK-NEXT: 1
+// CHECK-NEXT: 2

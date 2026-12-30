@@ -45,3 +45,10 @@ int main(void) {
 
   return 0;
 }
+
+// CHECK: 1 0 0 0
+// CHECK-NEXT: 42 99
+// CHECK-NEXT: 1 2 3 4 5
+// CHECK-NEXT: 1 2 3 4
+// CHECK-NEXT: 1 2 3 4
+// CHECK-NEXT: 1 3

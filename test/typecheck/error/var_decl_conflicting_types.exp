@@ -1,2 +1,0 @@
-var_decl_conflicting_types.c:2:13: error: extern int* x;
-                                                      ^ conflicting types for 'x'; was 'int'

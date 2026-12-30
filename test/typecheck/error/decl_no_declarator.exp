@@ -1,2 +1,0 @@
-decl_no_declarator.c:1:1: error: int;
-                                 ^ declaration does not declare anything

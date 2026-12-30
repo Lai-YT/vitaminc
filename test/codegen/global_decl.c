@@ -26,3 +26,14 @@ int main() {
   printf("%d\n", e[3]);
   return 0;
 }
+
+// CHECK: 0
+// CHECK-NEXT: 4
+// CHECK-NEXT: 0
+// CHECK-NEXT: 7
+// CHECK-NEXT: 5
+// CHECK-NEXT: 4
+// CHECK-NEXT: 8
+// CHECK-NEXT: 9
+// CHECK-NEXT: 0
+// CHECK-NEXT: 0

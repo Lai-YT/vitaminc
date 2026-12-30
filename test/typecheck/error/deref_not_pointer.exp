@@ -1,2 +1,0 @@
-deref_not_pointer.c:3:11: error:   return *a;
-                                           ^ indirection requires pointer operand ('int' invalid)

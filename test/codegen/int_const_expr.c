@@ -55,3 +55,9 @@ int main(void) {
          U_SHL, U_SHR, U_AND, U_OR, U_XOR, U_CMP);
   return 0;
 }
+
+// CHECK: 13 7 30 3 1 -3 -1
+// CHECK-NEXT: 16 8 8 14 6
+// CHECK-NEXT: 1 1 1 0 1 1
+// CHECK-NEXT: 1 2 2 30 7
+// CHECK-NEXT: 13 7 30 3 1 16 8 8 14 6 0

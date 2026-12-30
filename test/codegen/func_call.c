@@ -38,3 +38,9 @@ int main() {
   printf("%d\n", variadic(1, 2, 3));
   return 0;
 }
+
+// CHECK: 15
+// CHECK-NEXT: 1
+// CHECK-NEXT: 2
+// CHECK-NEXT: 3
+// CHECK-NEXT: 3

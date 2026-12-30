@@ -46,7 +46,7 @@ The compiler primarily targets C99, with the goal of ensuring that programs acce
 - [LLVM-18 and Clang-18](https://releases.llvm.org/): for generating LLVM IR, compiling it to assembly, and driving the assembler and linker.
 - [cxxopts](https://github.com/jarro2783/cxxopts): for command-line argument parsing.
 - [fmt](https://fmt.dev/latest/index.html): for modern C++ formatting.
-- (test-only) [turnt](https://github.com/cucapra/turnt): for snapshot testing.
+- (test-only) [FileCheck](https://llvm.org/docs/CommandGuide/FileCheck.html): for pattern-matched output testing.
 
 > [!NOTE]
 > We provide installation scripts under the `scripts/` directory to install some of the prerequisites. You can run the corresponding script to install the prerequisites or to see what versions we are using.
@@ -61,7 +61,7 @@ make
 
 This will generate an executable named `vitaminc`.
 
-If you have _turnt_ installed, you can run the tests with:
+If you have _FileCheck_ installed, you can run the tests with:
 
 ```console
 make test

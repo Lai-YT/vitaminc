@@ -5,3 +5,6 @@ exit:
 exit:
   return 1;
 }
+
+// CHECK: label_redefinition.c:5:1: error: exit:
+// CHECK:                                  ^ redefinition of label 'exit'

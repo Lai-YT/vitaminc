@@ -18,3 +18,11 @@ int main(void) {
 
   return 0;
 }
+
+// CHECK: 2 2
+// CHECK-NEXT: 1 1
+// CHECK-NEXT: 3 3
+// CHECK-NEXT: 2 2
+// CHECK-NEXT: 0
+// CHECK-NEXT: 1
+// CHECK-NEXT: 0 1

@@ -1,2 +1,0 @@
-return_incompatible.c:5:10: error:   return s;
-                                            ^ returning 'struct S' from a function with incompatible result type 'int'

@@ -4,3 +4,6 @@ int main() {
   a - p;
   return 0;
 }
+
+// CHECK: bin_sub_invalid.c:4:5: error:   a - p;
+// CHECK:                                   ^ invalid operands to binary expression ('int' and 'int*')

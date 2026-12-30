@@ -13,3 +13,7 @@ third:
 
   return 0;
 }
+
+// CHECK: 1
+// CHECK-NEXT: 2
+// CHECK-NEXT: 3

@@ -34,3 +34,12 @@ int main(void) {
 
   return 0;
 }
+
+// CHECK: 10
+// CHECK-NEXT: 5 5
+// CHECK-NEXT: 4 4
+// CHECK-NEXT: 3 3
+// CHECK-NEXT: 3
+// CHECK-NEXT: 3
+// CHECK-NEXT: 1
+// CHECK-NEXT: 3

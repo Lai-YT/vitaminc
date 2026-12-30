@@ -32,3 +32,8 @@ int main(void) {
 
   return 0;
 }
+
+// CHECK: 2025-12-28
+// CHECK-NEXT: 1 0
+// CHECK-NEXT: 1 2
+// CHECK-NEXT: 3 4

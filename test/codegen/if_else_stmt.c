@@ -20,3 +20,5 @@ int main(void) {
   printf("%d %d %d %d\n", classify(-5), classify(0), classify(5), classify(15));
   return 0;
 }
+
+// CHECK: -1 0 1 2

@@ -61,3 +61,10 @@ int main(void) {
 
   return 0;
 }
+
+// CHECK: 1 100
+// CHECK-NEXT: 2 200
+// CHECK-NEXT: 101
+// CHECK-NEXT: 42
+// CHECK-NEXT: 44 4294967295
+// CHECK-NEXT: 0 1

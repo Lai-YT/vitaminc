@@ -13,3 +13,12 @@ int main(void) {
   printf("%d %d\n", (x > 0) && (y > 0), (x == 0) || (y == 0));
   return 0;
 }
+
+// CHECK: 21
+// CHECK-NEXT: 21
+// CHECK-NEXT: 5 1 4
+// CHECK-NEXT: 7 1 6
+// CHECK-NEXT: 65536 -2147483648
+// CHECK-NEXT: 1 -1
+// CHECK-NEXT: 1 0 1 0
+// CHECK-NEXT: 1 0

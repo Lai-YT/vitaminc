@@ -19,3 +19,12 @@ int main(void) {
 
   return 0;
 }
+
+// CHECK: 1 0 -1
+// CHECK-NEXT: 5 0 -5
+// CHECK-NEXT: -1 0 1
+// CHECK-NEXT: -5 0 5
+// CHECK-NEXT: 0 0 1
+// CHECK-NEXT: 0 1 0
+// CHECK-NEXT: 0 -1 -2
+// CHECK-NEXT: -6 -1 4

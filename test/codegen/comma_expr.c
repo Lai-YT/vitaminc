@@ -7,3 +7,6 @@ int main() {
   printf("%d\n", *p);
   return 0;
 }
+
+// CHECK: 3
+// CHECK-NEXT: 3

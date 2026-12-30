@@ -13,3 +13,5 @@ int main() {
   printf("%d\n", c(add, 1, 2));
   return 0;
 }
+
+// CHECK: 3

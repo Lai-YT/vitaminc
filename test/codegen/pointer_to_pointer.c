@@ -21,3 +21,8 @@ int main(void) {
 
   return 0;
 }
+
+// CHECK: 10
+// CHECK-NEXT: 20
+// CHECK-NEXT: 30
+// CHECK-NEXT: 60

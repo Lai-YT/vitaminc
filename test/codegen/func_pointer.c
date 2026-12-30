@@ -16,3 +16,6 @@ int main() {
   printf("%d\n", d);
   return 0;
 }
+
+// CHECK: 5
+// CHECK-NEXT: 3

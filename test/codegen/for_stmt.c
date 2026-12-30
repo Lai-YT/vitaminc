@@ -22,3 +22,6 @@ int main() {
   printf("%d\n", k);
   return 0;
 }
+
+// CHECK: 5
+// CHECK-NEXT: 25

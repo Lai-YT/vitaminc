@@ -8,3 +8,33 @@ int main() {
 int add(int a, int b) {
   return a + b;
 }
+
+// CHECK: TransUnit <invalid loc>
+// CHECK-NEXT:   ExternDecl <1:1>
+// CHECK-NEXT:     DeclStmt <1:1>
+// CHECK-NEXT:       FuncDecl <1:5> add: int (int, int)
+// CHECK-NEXT:         Param <1:9> : int
+// CHECK-NEXT:         Param <1:14> : int
+// CHECK-NEXT:   ExternDecl <2:1>
+// CHECK-NEXT:     DeclStmt <2:1>
+// CHECK-NEXT:       FuncDecl <2:5> add: int (int, int)
+// CHECK-NEXT:         Param <2:13> a: int
+// CHECK-NEXT:         Param <2:20> b: int
+// CHECK-NEXT:   ExternDecl <4:1>
+// CHECK-NEXT:     FuncDecl <4:5> main: int () definition
+// CHECK-NEXT:       CompoundStmt <4:12>
+// CHECK-NEXT:         ReturnStmt <5:3>
+// CHECK-NEXT:           FuncCallExpr <5:10> int
+// CHECK-NEXT:             CastExpr <5:10> int (*)(int, int)
+// CHECK-NEXT:               IdExpr <5:10> add: int (int, int)
+// CHECK-NEXT:             IntConstExpr <5:14> 1: int
+// CHECK-NEXT:             IntConstExpr <5:17> 2: int
+// CHECK-NEXT:   ExternDecl <8:1>
+// CHECK-NEXT:     FuncDecl <8:5> add: int (int, int) definition
+// CHECK-NEXT:       Param <8:13> a: int
+// CHECK-NEXT:       Param <8:20> b: int
+// CHECK-NEXT:       CompoundStmt <8:23>
+// CHECK-NEXT:         ReturnStmt <9:3>
+// CHECK-NEXT:           BinaryExpr <9:12> int +
+// CHECK-NEXT:             IdExpr <9:10> a: int
+// CHECK-NEXT:             IdExpr <9:14> b: int

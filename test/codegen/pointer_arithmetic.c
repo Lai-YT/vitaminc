@@ -20,3 +20,14 @@ int main() {
 
   return 0;
 }
+
+// CHECK: 3
+// CHECK-NEXT: 4
+// CHECK-NEXT: 1
+// CHECK-NEXT: 3
+// CHECK-NEXT: 1
+// CHECK-NEXT: 3
+// CHECK-NEXT: 1
+// CHECK-NEXT: 0
+// CHECK-NEXT: 1
+// CHECK-NEXT: 0

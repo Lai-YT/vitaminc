@@ -6,3 +6,6 @@ int main() {
   s ^ a;
   return 0;
 }
+
+// CHECK: bin_xor_invalid.c:6:5: error:   s ^ a;
+// CHECK:                                   ^ invalid operands to binary expression ('struct S' and 'int')
