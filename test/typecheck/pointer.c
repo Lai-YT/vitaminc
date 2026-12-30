@@ -32,3 +32,4 @@ int main() {
 // CHECK-NEXT:         ReturnStmt <7:3>
 // CHECK-NEXT:           UnaryExpr <7:10> int *
 // CHECK-NEXT:             IdExpr <7:11> c: int*
+// CHECK-EMPTY:

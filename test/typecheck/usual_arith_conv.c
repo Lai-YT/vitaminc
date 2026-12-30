@@ -86,3 +86,4 @@ int main() {
 // CHECK-NEXT:               CastExpr <13:41> int
 // CHECK-NEXT:                 IdExpr <13:46> cond: unsigned int
 // CHECK-NEXT:             IdExpr <13:53> neg_min: int
+// CHECK-EMPTY:

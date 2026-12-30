@@ -66,3 +66,4 @@ int main() {
 // CHECK-NEXT:             IdExpr <16:19> total: int
 // CHECK-NEXT:             IntConstExpr <16:26> 4: int
 // CHECK-NEXT:             IntConstExpr <16:29> 5: int
+// CHECK-EMPTY:

@@ -17,3 +17,4 @@ int main() {
 // CHECK-NEXT:           BreakStmt <3:5>
 // CHECK-NEXT:         ReturnStmt <5:3>
 // CHECK-NEXT:           IntConstExpr <5:10> 0: int
+// CHECK-EMPTY:

@@ -28,3 +28,4 @@ int main() {
 // CHECK-NEXT:         ReturnStmt <9:3>
 // CHECK-NEXT:           RecordMemExpr <9:10> .i: int
 // CHECK-NEXT:             IdExpr <9:10> dst: union Value
+// CHECK-EMPTY:

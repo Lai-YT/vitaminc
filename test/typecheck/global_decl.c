@@ -63,3 +63,4 @@ int main() {
 // CHECK-NEXT:                 IntConstExpr <14:18> 0: int
 // CHECK-NEXT:             RecordMemExpr <14:23> .lion: int
 // CHECK-NEXT:               IdExpr <14:23> cat: struct Animal
+// CHECK-EMPTY:

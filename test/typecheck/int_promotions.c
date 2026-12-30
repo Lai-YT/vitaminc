@@ -44,3 +44,4 @@ int main() {
 // CHECK-NEXT:                 IdExpr <7:15> p2: int
 // CHECK-NEXT:               IdExpr <7:20> p3: int
 // CHECK-NEXT:             IdExpr <7:25> p4: int
+// CHECK-EMPTY:

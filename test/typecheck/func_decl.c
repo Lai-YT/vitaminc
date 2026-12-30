@@ -59,3 +59,4 @@ struct S foo() {
 // CHECK-NEXT:           VarDecl <17:12> s: struct S
 // CHECK-NEXT:         ReturnStmt <18:3>
 // CHECK-NEXT:           IdExpr <18:10> s: struct S
+// CHECK-EMPTY:

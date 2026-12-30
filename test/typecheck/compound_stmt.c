@@ -32,3 +32,4 @@ int main() {
 // CHECK-NEXT:           BinaryExpr <8:12> int +
 // CHECK-NEXT:             IdExpr <8:10> x: int
 // CHECK-NEXT:             IdExpr <8:14> y: int
+// CHECK-EMPTY:

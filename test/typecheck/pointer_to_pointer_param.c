@@ -49,3 +49,4 @@ int main() {
 // CHECK-NEXT:               IdExpr <10:15> c: int*
 // CHECK-NEXT:             UnaryExpr <10:18> int** &
 // CHECK-NEXT:               IdExpr <10:19> d: int*
+// CHECK-EMPTY:

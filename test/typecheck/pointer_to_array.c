@@ -24,3 +24,4 @@ int main() {
 // CHECK-NEXT:           VarDecl <6:9> ap_incomplete: int[]*
 // CHECK-NEXT:         ReturnStmt <8:3>
 // CHECK-NEXT:           IntConstExpr <8:10> 0: int
+// CHECK-EMPTY:

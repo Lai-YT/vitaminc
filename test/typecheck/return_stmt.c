@@ -53,3 +53,4 @@ int main() {
 // CHECK-NEXT:             CastExpr <16:10> int (*)(char)
 // CHECK-NEXT:               IdExpr <16:10> to_int: int (char)
 // CHECK-NEXT:             IdExpr <16:17> c: char
+// CHECK-EMPTY:

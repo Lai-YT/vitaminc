@@ -11,3 +11,4 @@ int main() {
 // CHECK-NEXT:           NullStmt <2:3>
 // CHECK-NEXT:         ReturnStmt <3:3>
 // CHECK-NEXT:           IntConstExpr <3:10> 0: int
+// CHECK-EMPTY:

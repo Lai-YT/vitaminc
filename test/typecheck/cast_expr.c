@@ -129,3 +129,4 @@ int main() {
 // CHECK-NEXT:               IdExpr <31:70> vp_null: void*
 // CHECK-NEXT:               CastExpr <31:81> void*
 // CHECK-NEXT:                 IntConstExpr <31:88> 0: int
+// CHECK-EMPTY:

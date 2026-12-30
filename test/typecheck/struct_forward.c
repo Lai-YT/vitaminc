@@ -35,3 +35,4 @@ struct S;
 // CHECK-NEXT:   ExternDecl <13:1>
 // CHECK-NEXT:     DeclStmt <13:1>
 // CHECK-NEXT:       RecordDecl <13:8> struct S
+// CHECK-EMPTY:

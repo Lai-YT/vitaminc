@@ -50,3 +50,4 @@ int main() {
 // CHECK-NEXT:           BinaryExpr <11:16> int +
 // CHECK-NEXT:             IdExpr <11:10> count: int
 // CHECK-NEXT:             IdExpr <11:18> n: int
+// CHECK-EMPTY:

@@ -74,3 +74,4 @@ int main() {
 // CHECK-NEXT:             BreakStmt <11:5>
 // CHECK-NEXT:         ReturnStmt <14:3>
 // CHECK-NEXT:           IdExpr <14:10> sum: int
+// CHECK-EMPTY:

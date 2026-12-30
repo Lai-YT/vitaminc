@@ -117,3 +117,4 @@ int main() {
 // CHECK-NEXT:               IntConstExpr <44:14> 2: int
 // CHECK-NEXT:         ReturnStmt <46:3>
 // CHECK-NEXT:           IntConstExpr <46:10> 0: int
+// CHECK-EMPTY:

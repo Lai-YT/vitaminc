@@ -50,3 +50,4 @@ int main() {
 // CHECK-NEXT:             IntConstExpr <10:16> 5: int
 // CHECK-NEXT:         ReturnStmt <12:3>
 // CHECK-NEXT:           IdExpr <12:10> sum: int
+// CHECK-EMPTY:

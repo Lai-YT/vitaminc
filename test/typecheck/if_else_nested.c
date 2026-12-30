@@ -103,3 +103,4 @@ int main() {
 // CHECK-NEXT:               IntConstExpr <25:16> 3: int
 // CHECK-NEXT:         ReturnStmt <27:3>
 // CHECK-NEXT:           IdExpr <27:10> category: int
+// CHECK-EMPTY:

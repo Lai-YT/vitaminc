@@ -180,3 +180,4 @@ int main(void) {
 // CHECK-NEXT:                 IdExpr <44:23> implicit_end: void ()
 // CHECK-NEXT:         ReturnStmt <45:3>
 // CHECK-NEXT:           IntConstExpr <45:10> 0: int
+// CHECK-EMPTY:

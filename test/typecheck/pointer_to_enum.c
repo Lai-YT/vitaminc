@@ -52,3 +52,4 @@ int main() {
 // CHECK-NEXT:           VarDecl <15:6> p: enum (unnamed)*
 // CHECK-NEXT:         ReturnStmt <17:3>
 // CHECK-NEXT:           IntConstExpr <17:10> 0: int
+// CHECK-EMPTY:

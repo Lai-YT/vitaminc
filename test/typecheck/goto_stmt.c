@@ -32,3 +32,4 @@ int main() {
 // CHECK-NEXT:           VarDecl <11:7> begin: int
 // CHECK-NEXT:         ReturnStmt <12:3>
 // CHECK-NEXT:           IntConstExpr <12:10> 0: int
+// CHECK-EMPTY:

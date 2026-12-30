@@ -73,3 +73,4 @@ int foo(int* arr, int (*func)(int, int)) {
 // CHECK-NEXT:             ArrSubExpr <14:51> int
 // CHECK-NEXT:               IdExpr <14:51> arr: int*
 // CHECK-NEXT:               IntConstExpr <14:55> 3: int
+// CHECK-EMPTY:

@@ -66,3 +66,4 @@ int main() {
 // CHECK-NEXT:               IdExpr <7:10> arith: int
 // CHECK-NEXT:               IdExpr <7:18> bits: int
 // CHECK-NEXT:             IdExpr <7:25> logic: int
+// CHECK-EMPTY:

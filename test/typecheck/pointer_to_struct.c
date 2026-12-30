@@ -51,3 +51,4 @@ int main() {
 // CHECK-NEXT:           VarDecl <14:6> p: struct (unnamed)*
 // CHECK-NEXT:         ReturnStmt <16:3>
 // CHECK-NEXT:           IntConstExpr <16:10> 0: int
+// CHECK-EMPTY:

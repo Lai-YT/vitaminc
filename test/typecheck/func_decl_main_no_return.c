@@ -6,3 +6,4 @@ int main() {}
 // CHECK-NEXT:       CompoundStmt <1:12>
 // CHECK-NEXT:         ReturnStmt <invalid loc>
 // CHECK-NEXT:           IntConstExpr <invalid loc> 0: int
+// CHECK-EMPTY:

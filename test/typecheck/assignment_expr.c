@@ -57,3 +57,4 @@ int main() {
 // CHECK-NEXT:               IdExpr <13:18> c: int
 // CHECK-NEXT:             RecordMemExpr <13:22> .x: int
 // CHECK-NEXT:               IdExpr <13:22> p2: struct Pair
+// CHECK-EMPTY:

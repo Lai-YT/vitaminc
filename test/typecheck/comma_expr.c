@@ -24,3 +24,4 @@ int main() {
 // CHECK-NEXT:                 IdExpr <5:19> i: int
 // CHECK-NEXT:                 IntConstExpr <5:23> 0: int
 // CHECK-NEXT:             IntConstExpr <5:26> 3: int
+// CHECK-EMPTY:

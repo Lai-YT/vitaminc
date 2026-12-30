@@ -37,3 +37,4 @@ int main() {
 // CHECK-NEXT:             IdExpr <9:3> b: int*
 // CHECK-NEXT:         ReturnStmt <12:3>
 // CHECK-NEXT:           IdExpr <12:10> a: int
+// CHECK-EMPTY:

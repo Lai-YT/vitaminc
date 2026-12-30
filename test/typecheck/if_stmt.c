@@ -73,3 +73,4 @@ int main() {
 // CHECK-NEXT:             CastExpr <19:10> int (*)(int)
 // CHECK-NEXT:               IdExpr <19:10> classify: int (int)
 // CHECK-NEXT:             IntConstExpr <19:19> 2: int
+// CHECK-EMPTY:

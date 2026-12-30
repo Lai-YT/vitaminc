@@ -34,3 +34,4 @@ int main() {
 // CHECK-NEXT:                 IdExpr <6:14> b: int
 // CHECK-NEXT:               IdExpr <6:18> c: int
 // CHECK-NEXT:             IdExpr <6:22> uninit: int
+// CHECK-EMPTY:

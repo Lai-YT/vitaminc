@@ -21,3 +21,4 @@ int main(/* C style inline comment */) {  // C++ style inline comment
 // CHECK-NEXT:       CompoundStmt <4:40>
 // CHECK-NEXT:         ReturnStmt <15:3>
 // CHECK-NEXT:           IntConstExpr <15:10> 0: int
+// CHECK-EMPTY:

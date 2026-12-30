@@ -26,3 +26,4 @@ int main() {
 // CHECK-NEXT:         ReturnStmt <8:3>
 // CHECK-NEXT:           RecordMemExpr <8:10> .member: int
 // CHECK-NEXT:             IdExpr <8:10> copy1: struct S
+// CHECK-EMPTY:

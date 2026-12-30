@@ -41,3 +41,4 @@ int main(int argc, char* argv[]) {
 // CHECK-NEXT:           FuncDecl <14:14> bar: int () extern
 // CHECK-NEXT:         ReturnStmt <15:3>
 // CHECK-NEXT:           IntConstExpr <15:10> 0: int
+// CHECK-EMPTY:
