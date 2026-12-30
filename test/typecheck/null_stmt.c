@@ -1,5 +1,6 @@
 int main() {
   ;
+  return 0;
 }
 
 // CHECK: TransUnit <invalid loc>
@@ -8,3 +9,5 @@ int main() {
 // CHECK-NEXT:       CompoundStmt <1:12>
 // CHECK-NEXT:         ExprStmt <2:3>
 // CHECK-NEXT:           NullStmt <2:3>
+// CHECK-NEXT:         ReturnStmt <3:3>
+// CHECK-NEXT:           IntConstExpr <3:10> 0: int

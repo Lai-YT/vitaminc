@@ -101,7 +101,8 @@ class TypeChecker : public ModifyingAstVisitor<TypeChecker> {
   std::vector<const Type*> switch_control_type_{};
   std::vector<std::unordered_set<std::int64_t>> switch_case_values_{};
 
-  const Type* current_func_return_type_{nullptr};
+  const Type* func_return_type_ = nullptr;
+  bool func_has_return_ = false;
 
   /// @brief Reconstruct a type with resolved named type references using
   /// visible definitions. If there wasn't a definition, the type is kept

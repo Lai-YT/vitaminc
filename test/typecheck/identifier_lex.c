@@ -8,6 +8,7 @@ int main() {
   int _i1_;
   int _I;
   int _I1;
+  return 0;
 }
 
 // CHECK: TransUnit <invalid loc>
@@ -32,3 +33,5 @@ int main() {
 // CHECK-NEXT:           VarDecl <9:7> _I: int
 // CHECK-NEXT:         DeclStmt <10:3>
 // CHECK-NEXT:           VarDecl <10:7> _I1: int
+// CHECK-NEXT:         ReturnStmt <11:3>
+// CHECK-NEXT:           IntConstExpr <11:10> 0: int

@@ -719,15 +719,24 @@ void TypeChecker::VisitFuncDecl(FuncDeclNode& func_decl) {
   if (func_decl.IsDefinition()) {
     defined_labels_.clear();
     pending_gotos_.clear();
-    current_func_return_type_ = &func_decl.type->As<FuncType>()->return_type();
+    func_return_type_ = &func_decl.type->As<FuncType>()->return_type();
+    func_has_return_ = false;
     Visit(*func_decl.body);
-    current_func_return_type_ = nullptr;
     for (const auto* goto_stmt : pending_gotos_) {
       if (!defined_labels_.count(goto_stmt->label)) {
         ErrorAt_(goto_stmt->loc, "label '{}' used but not defined",
                  goto_stmt->label);
       }
     }
+    // 6.9.1 p12 If the } that terminates a function is reached, and the value
+    // of the function call is used by the caller, the behavior is undefined.
+    // NOTE: This diagnostic is stricter than the standard requires, since the
+    // caller is not required to use the return value.
+    if (!func_return_type_->Is<VoidType>() && !func_has_return_) {
+      ErrorAt_(func_decl.loc, "non-void function does not return a value");
+    }
+    func_has_return_ = false;
+    func_return_type_ = nullptr;
     defined_labels_.clear();
     pending_gotos_.clear();
   }
@@ -814,12 +823,12 @@ void TypeChecker::VisitForStmt(ForStmtNode& for_stmt) {
 }
 
 void TypeChecker::VisitReturnStmt(ReturnStmtNode& ret_stmt) {
-  assert(current_func_return_type_);
+  assert(func_return_type_);
   // 6.8.6.4 A return statement with an expression shall not appear in a
   // function whose return type is void. A return statement without an
   // expression shall only appear in a function whose return type is void.
   if (!ret_stmt.expr) {
-    if (!current_func_return_type_->Is<VoidType>()) {
+    if (!func_return_type_->Is<VoidType>()) {
       ErrorAt_(ret_stmt.loc, "non-void function should return a value");
     }
     return;
@@ -829,21 +838,22 @@ void TypeChecker::VisitReturnStmt(ReturnStmtNode& ret_stmt) {
 
   auto expr = AsNonNullUniquePtr(std::move(ret_stmt.expr));
   ConsumeAsRvalue_(expr);
+  func_has_return_ = true;
 
-  if (current_func_return_type_->Is<VoidType>()) {
+  if (func_return_type_->Is<VoidType>()) {
     ErrorAt_(ret_stmt.loc, "void function should not return a value");
   }
-  if (!expr->type->IsConvertibleTo(*current_func_return_type_)) {
+  if (!expr->type->IsConvertibleTo(*func_return_type_)) {
     ErrorTypeAt_(
         expr->loc,
         "returning '{}' from a function with incompatible result type '{}'",
-        *expr->type, *current_func_return_type_);
+        *expr->type, *func_return_type_);
   }
   // 6.8.6.4
   // If the expression has a type different from the return type of the function
   // in which it appears, the value is converted as if by assignment to an
   // object having the return type of the function.
-  ConvertIfNeeded_(*current_func_return_type_, expr);
+  ConvertIfNeeded_(*func_return_type_, expr);
   ret_stmt.expr = std::move(expr);
 }
 
