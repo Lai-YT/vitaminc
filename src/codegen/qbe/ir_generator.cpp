@@ -381,10 +381,12 @@ class QbeStaticInitializerGenerator
 
       if (record_type->Is<UnionType>()) {
         // A union initializes only its first member.
-        Visit(*inits.front(), *fields.front()->type, offset);
+        const auto& field_type = fields.front()->type;
+        Visit(*inits.front(), *field_type, offset);
 
         // Fill the remaining union storage.
-        WriteStaticZero(ctx_, record_type->size() - offset, offset);
+        assert(record_type->size() >= field_type->size());
+        WriteStaticZero(ctx_, record_type->size() - field_type->size(), offset);
         return;
       }
 
