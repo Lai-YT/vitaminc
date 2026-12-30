@@ -9,6 +9,15 @@ int add(int a, int b) {
   return a + b;
 }
 
+struct S {
+  int x;
+} foo();
+
+struct S foo() {
+  struct S s;
+  return s;
+}
+
 // CHECK: TransUnit <invalid loc>
 // CHECK-NEXT:   ExternDecl <1:1>
 // CHECK-NEXT:     DeclStmt <1:1>
@@ -38,3 +47,15 @@ int add(int a, int b) {
 // CHECK-NEXT:           BinaryExpr <9:12> int +
 // CHECK-NEXT:             IdExpr <9:10> a: int
 // CHECK-NEXT:             IdExpr <9:14> b: int
+// CHECK-NEXT:   ExternDecl <12:1>
+// CHECK-NEXT:     DeclStmt <12:1>
+// CHECK-NEXT:       RecordDecl <12:8> struct S definition
+// CHECK-NEXT:         Field <13:7> x: int
+// CHECK-NEXT:       FuncDecl <14:3> foo: struct S ()
+// CHECK-NEXT:   ExternDecl <16:1>
+// CHECK-NEXT:     FuncDecl <16:10> foo: struct S () definition
+// CHECK-NEXT:       CompoundStmt <16:16>
+// CHECK-NEXT:         DeclStmt <17:3>
+// CHECK-NEXT:           VarDecl <17:12> s: struct S
+// CHECK-NEXT:         ReturnStmt <18:3>
+// CHECK-NEXT:           IdExpr <18:10> s: struct S

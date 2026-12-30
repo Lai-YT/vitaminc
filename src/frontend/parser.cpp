@@ -185,7 +185,7 @@ NonNullUniquePtr<ExternDeclNode> Parser::ExternalDecl_() {
                                        NonNullUniquePtr<Type>>) {
             return std::move(spec);
           } else {
-            assert(false);
+            return std::move(spec->type);
           }
         },
         decl_spec.type_spec);
