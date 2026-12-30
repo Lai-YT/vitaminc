@@ -75,8 +75,8 @@ std::vector<NonNullUniquePtr<Type>> CloneParamTypes(
 
 bool IsDeclarationSpecifierStart(const Token& tok) {
   static auto decl_specs = std::array{
-      "void",  "int",  "char",   "unsigned", "struct",
-      "union", "enum", "extern", "static",
+      "void",   "int",   "char", "unsigned", "signed",
+      "struct", "union", "enum", "extern",   "static",
   };
   return tok.kind == TokenKind::kKeyword &&
          std::find(decl_specs.begin(), decl_specs.end(), tok.lex) !=
@@ -316,6 +316,7 @@ Parser::DeclSpec Parser::DeclarationSpecifiers_() {
 // type_specifier = "void" | "char" ("unsigned" | "signed")? |
 //                  "int" ("unsigned" | "signed")? |
 //                  "unsigned" ("char" | "int"?) |
+//                  "signed" ("char" | "int"?) |
 //                  struct_or_union_specifier | enum_specifier
 Parser::TypeSpec Parser::TypeSpecifier_() {
   if (Match_("void")) {
@@ -325,7 +326,9 @@ Parser::TypeSpec Parser::TypeSpecifier_() {
     if (Match_("unsigned")) {
       return MakeNonNullUniquePtr<UCharType>();
     }
-    Match_("signed");
+    if (Match_("signed")) {
+      return MakeNonNullUniquePtr<SCharType>();
+    }
     return MakeNonNullUniquePtr<CharType>();
   }
   if (Match_("int")) {
@@ -341,6 +344,13 @@ Parser::TypeSpec Parser::TypeSpecifier_() {
     }
     Match_("int");
     return MakeNonNullUniquePtr<UInt32Type>();
+  }
+  if (Match_("signed")) {
+    if (Match_("char")) {
+      return MakeNonNullUniquePtr<SCharType>();
+    }
+    Match_("int");
+    return MakeNonNullUniquePtr<Int32Type>();
   }
   if (Check_("struct") || Check_("union")) {
     return StructOrUnionSpecifier_();
