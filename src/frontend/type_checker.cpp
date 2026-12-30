@@ -730,10 +730,20 @@ void TypeChecker::VisitFuncDecl(FuncDeclNode& func_decl) {
     }
     // 6.9.1 p12 If the } that terminates a function is reached, and the value
     // of the function call is used by the caller, the behavior is undefined.
-    // NOTE: This diagnostic is stricter than the standard requires, since the
-    // caller is not required to use the return value.
     if (!func_return_type_->Is<VoidType>() && !func_has_return_) {
-      ErrorAt_(func_decl.loc, "non-void function does not return a value");
+      // 5.1.2.2.3 ... reaching the } that terminates the main function returns
+      // a value of 0.
+      if (func_decl.id == "main") {
+        auto ret0 = MakeNonNullUniquePtr<ReturnStmtNode>(
+            Location::Invalid(),
+            MakeNonNullUniquePtr<IntConstExprNode>(Location::Invalid(), 0));
+        Visit(*ret0);
+        func_decl.body->stmts.emplace_back(std::move(ret0));
+      } else {
+        // NOTE: This diagnostic is stricter than the standard requires, since
+        // the caller is not required to use the return value.
+        ErrorAt_(func_decl.loc, "non-void function does not return a value");
+      }
     }
     func_has_return_ = false;
     func_return_type_ = nullptr;
