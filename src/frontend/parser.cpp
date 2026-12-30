@@ -179,16 +179,7 @@ NonNullUniquePtr<ExternDeclNode> Parser::ExternalDecl_() {
       ErrorToken_(Peek_(), "expected function declarator before '{'");
     }
     auto body = CompoundStmt_(lbrace_loc);
-    auto base_type = std::visit(
-        [](auto& spec) -> NonNullUniquePtr<Type> {
-          if constexpr (std::is_same_v<std::decay_t<decltype(spec)>,
-                                       NonNullUniquePtr<Type>>) {
-            return std::move(spec);
-          } else {
-            return std::move(spec->type);
-          }
-        },
-        decl_spec.type_spec);
+    auto base_type = ExtractDeclaredType_(decl_spec.type_spec);
     const auto* func_type = func_decl->type->As<FuncType>();
     assert(func_type);
     auto resolved_return_type =
@@ -426,20 +417,24 @@ std::vector<NonNullUniquePtr<FieldNode>> Parser::StructDeclaration_() {
   return fields;
 }
 
+NonNullUniquePtr<Type> Parser::ExtractDeclaredType_(
+    const TypeSpec& type_spec) const {
+  return std::visit(
+      [](const auto& ts) {
+        if constexpr (std::is_same_v<std::decay_t<decltype(ts)>,
+                                     NonNullUniquePtr<Type>>) {
+          return ts->Clone();
+        } else {
+          return ts->type->Clone();
+        }
+      },
+      type_spec);
+}
+
 // specifier_qualifier_list = type_specifier
 NonNullUniquePtr<Type> Parser::SpecifierQualifierList_() {
   auto spec = TypeSpecifier_();
-
-  return std::visit(
-      [](auto& spec) -> NonNullUniquePtr<Type> {
-        if constexpr (std::is_same_v<std::decay_t<decltype(spec)>,
-                                     NonNullUniquePtr<Type>>) {
-          return std::move(spec);
-        } else {
-          return std::move(spec->type);
-        }
-      },
-      spec);
+  return ExtractDeclaredType_(spec);
 }
 
 // enum_specifier =
@@ -505,7 +500,7 @@ NullableUniquePtr<ExprNode> Parser::InitDeclaratorInitializer_() {
   return Initializer_();
 }
 
-void Parser::ApplyInitializer_(InitDeclarator& init_declarator) {
+void Parser::ApplyInitializer_(InitDeclarator& init_declarator) const {
   if (!init_declarator.initializer) {
     return;
   }
@@ -645,16 +640,7 @@ Parser::ParameterList Parser::ParameterTypeList_() {
 NonNullUniquePtr<ParamNode> Parser::ParameterDeclaration_() {
   const auto spec_loc = Peek_().loc;
   auto decl_spec = DeclarationSpecifiers_();
-  auto base_type = std::visit(
-      [](auto& spec) -> NonNullUniquePtr<Type> {
-        if constexpr (std::is_same_v<std::decay_t<decltype(spec)>,
-                                     NonNullUniquePtr<Type>>) {
-          return std::move(spec);
-        } else {
-          return std::move(spec->type);
-        }
-      },
-      decl_spec.type_spec);
+  auto base_type = ExtractDeclaredType_(decl_spec.type_spec);
 
   // Determine whether this parameter has a named declarator or an abstract
   // declarator (or none).

@@ -73,12 +73,15 @@ class Parser {
       std::vector<InitDeclarator> init_decl_list);
   /// @brief Apply the initializer to the declaration. The declarator type
   /// should already be resolved.
-  void ApplyInitializer_(InitDeclarator&);
+  void ApplyInitializer_(InitDeclarator&) const;
   DeclSpec DeclarationSpecifiers_();
   TypeSpec TypeSpecifier_();
   NonNullUniquePtr<RecordDeclNode> StructOrUnionSpecifier_();
   std::vector<NonNullUniquePtr<FieldNode>> StructDeclarationList_();
   std::vector<NonNullUniquePtr<FieldNode>> StructDeclaration_();
+  /// @return The type represented by the type specifier, whether specified
+  /// directly or through a declaration.
+  NonNullUniquePtr<Type> ExtractDeclaredType_(const TypeSpec&) const;
   NonNullUniquePtr<Type> SpecifierQualifierList_();
   TypeSpec EnumSpecifier_();
   std::vector<NonNullUniquePtr<EnumConstDeclNode>> EnumeratorList_();
