@@ -13,19 +13,20 @@ The compiler focuses on core C99 language features and common programming patter
 
 - **Expressions:** Arithmetic, comparison, logical, bitwise, assignment, `?:`, comma, and casts; integer promotions and usual arithmetic conversions.
 - **Statements:** All C99 forms, including `switch`, `do-while`, `goto`, and nested blocks.
-- **Types:** Integer types (`char`, `signed char`, `unsigned char`, `int`, `unsigned int`, enums); pointers, arrays, functions, structs, and unions; arbitrary derived-type nesting.
+- **Types:** All C99 standard integer types; enums, pointers, arrays, functions, structs, and unions; arbitrary derived-type nesting.[^integer-types]
 - **Declarations:** Variables, functions, structs, unions, enums; `extern` and `static` storage classes.[^auto-register]
 - **Initializers:** Scalars, strings, and nested array/struct/union initializer lists.
-- **Constants:** Integer constants, character constants, and string literals.
+- **Constants:** Integer constants with C99 suffixes, character constants, and string literals.
 
+[^integer-types]: Assumes the LP64 data model.
 [^auto-register]: `auto` and `register` are accepted but ignored. `register` constraints are not enforced.
 
 ### Known gaps
 
 - **Preprocessor:** No preprocessing; preprocess input separately.[^preprocess]
 - **Types:** No floating point, type qualifiers (`const`, `volatile`), or `inline`.
-- **Declarations:** No `typedef`, tentative definitions, VLAs, or inline struct/union declarations inside other aggregates. Previously declared aggregate types are allowed as members.
-- **Constants:** No integer/string suffixes. Character constants support standard characters and simple escapes; `\0` is the only numeric escape.
+- **Declarations:** No `typedef`, tentative definitions, VLAs.
+- **Constants:** Character constants support standard characters and simple escapes; `\0` is the only numeric escape.
 - **Initializers:** No designated initializers.[^designator]
 - **Layout:** Struct/union members are packed (no padding).
 - **Optimization:** No IR optimization passes.
@@ -35,7 +36,7 @@ The compiler focuses on core C99 language features and common programming patter
 
 ## Dependencies
 
-- C++17 compiler
+- GCC or Clang (C++17; compiler builtins)
 - [GNU Make](https://www.gnu.org/software/make/)
 - [QBE](https://c9x.me/compile/releases.html): QBE IR backend
 - [LLVM 18 + Clang 18](https://releases.llvm.org/): LLVM IR backend, assembler, and linker driver
