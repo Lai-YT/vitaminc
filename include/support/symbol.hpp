@@ -38,7 +38,12 @@ struct TypeEntry {
   bool has_definition;
 
   TypeEntry(DeclNode& decl, bool has_definition)
-      : id{decl.id}, type{decl.type->Clone()}, has_definition{has_definition} {}
+      : TypeEntry{decl.id, decl.type->Clone(), has_definition} {}
+
+  TypeEntry(std::string id, NonNullUniquePtr<Type> type, bool has_definition)
+      : id{std::move(id)},
+        type{std::move(type)},
+        has_definition{has_definition} {}
 };
 
 template <typename Entry>

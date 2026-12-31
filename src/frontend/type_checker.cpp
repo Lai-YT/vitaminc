@@ -90,8 +90,15 @@ NonNullUniquePtr<Type> TypeChecker::ResolveType_(const Type& type) {
     if (auto* entry = env_.LookUpType(record_type->id())) {
       return entry->type->Clone();
     }
-    // The type is kept, perhaps incomplete.
-    return record_type->Clone();
+    // 6.7.2.3p7: A struct/union tag appearing without a visible prior
+    // declaration (e.g., `struct S *p;`) declares an incomplete type in the
+    // current scope. Registering it here ensures a later definition in the same
+    // scope completes this canonical RecordType in place.
+    auto* entry =
+        env_.AddType(MakeNonNullUniquePtr<TypeEntry>(
+                         record_type->id(), record_type->Clone(), false),
+                     env_.CurrentScopeKind());
+    return entry->type->Clone();
   }
 
   // Resolve recursively.
@@ -550,20 +557,19 @@ void TypeChecker::VisitRecordDecl(RecordDeclNode& record_decl) {
           MakeNonNullUniquePtr<Field>(field->id, field->type->Clone()));
     }
 
-    if (record_decl.type->Is<StructType>()) {
-      record_decl.type =
-          MakeNonNullUniquePtr<StructType>(record_decl.id, std::move(fields));
-    } else {
-      record_decl.type =
-          MakeNonNullUniquePtr<UnionType>(record_decl.id, std::move(fields));
-    }
-
     if (!record_decl.IsUnnamed()) {
-      // Update the type.
-      auto* type = env_.ProbeType(record_decl.id);
-      assert(type);
-      type->type = record_decl.type->Clone();
-      type->has_definition = true;
+      // Complete the canonical RecordType in the type table in place so all
+      // existing cloned handles (e.g. pointers to incomplete structs/unions)
+      // automatically observe the completed fields.
+      auto* type_entry = env_.ProbeType(record_decl.id);
+      assert(type_entry);
+      auto* canonical = type_entry->type->As<RecordType>();
+      assert(canonical);
+      canonical->Complete(std::move(fields));
+      type_entry->has_definition = true;
+      record_decl.type = type_entry->type->Clone();
+    } else {
+      record_decl.type->As<RecordType>()->Complete(std::move(fields));
     }
   }
 }

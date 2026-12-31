@@ -384,12 +384,8 @@ NonNullUniquePtr<Type> FuncType::Clone() const {
                                         is_variadic_);
 }
 
-std::string StructType::id() const noexcept {
-  return id_;
-}
-
 bool StructType::IsMember(const std::string& id) const noexcept {
-  for (const auto& field : fields_) {
+  for (const auto& field : fields()) {
     if (field->id == id) {
       return true;
     }
@@ -399,7 +395,7 @@ bool StructType::IsMember(const std::string& id) const noexcept {
 }
 
 const Type& StructType::MemberType(const std::string& id) const {
-  for (const auto& field : fields_) {
+  for (const auto& field : fields()) {
     if (field->id == id) {
       return *field->type;
     }
@@ -409,8 +405,9 @@ const Type& StructType::MemberType(const std::string& id) const {
 }
 
 std::size_t StructType::MemberIndex(const std::string& id) const {
-  for (auto i = std::size_t{0}, e = fields_.size(); i < e; ++i) {
-    const auto& field = fields_.at(i);
+  const auto& field_list = fields();
+  for (auto i = std::size_t{0}, e = field_list.size(); i < e; ++i) {
+    const auto& field = field_list.at(i);
     if (field->id == id) {
       return i;
     }
@@ -421,8 +418,9 @@ std::size_t StructType::MemberIndex(const std::string& id) const {
 
 std::size_t StructType::OffsetOf(const std::string& id) const {
   std::size_t offset = 0;
-  for (auto i = std::size_t{0}, e = fields_.size(); i < e; ++i) {
-    const auto& field = fields_.at(i);
+  const auto& field_list = fields();
+  for (auto i = std::size_t{0}, e = field_list.size(); i < e; ++i) {
+    const auto& field = field_list.at(i);
     if (field->id == id) {
       return offset;
     }
@@ -434,18 +432,19 @@ std::size_t StructType::OffsetOf(const std::string& id) const {
 }
 
 std::size_t StructType::OffsetOf(const std::size_t index) const {
-  if (index >= fields_.size()) {
+  const auto& field_list = fields();
+  if (index >= field_list.size()) {
     throw std::out_of_range{"index out of bound!"};
   }
 
-  auto end = std::next(fields_.cbegin(), (long)index);
+  auto end = std::next(field_list.cbegin(), (long)index);
   return std::accumulate(
-      fields_.cbegin(), end, std::size_t{0},
+      field_list.cbegin(), end, std::size_t{0},
       [](auto&& size, auto&& field) { return size + field->type->size(); });
 }
 
 std::size_t StructType::SlotCount() const noexcept {
-  return fields_.size();
+  return fields().size();
 }
 
 bool StructType::IsEqual(const Type& that) const noexcept {
@@ -465,17 +464,25 @@ bool StructType::IsEqual(const Type& that) const noexcept {
     return false;
   }
 
-  if (that_struct->id_ != id_) {
+  // Same underlying definition (also avoids infinite recursion on
+  // self-referential structs).
+  if (that_struct->body() == body()) {
+    return true;
+  }
+
+  if (that_struct->id() != id()) {
     return false;
   }
 
-  if (that_struct->fields_.size() != fields_.size()) {
+  const auto& field_list = fields();
+  const auto& that_field_list = that_struct->fields();
+  if (that_field_list.size() != field_list.size()) {
     return false;
   }
 
-  for (auto i = std::size_t{0}, e = fields_.size(); i < e; ++i) {
-    const auto& that_field = that_struct->fields_.at(i);
-    const auto& field = fields_.at(i);
+  for (auto i = std::size_t{0}, e = field_list.size(); i < e; ++i) {
+    const auto& that_field = that_field_list.at(i);
+    const auto& field = field_list.at(i);
     if (that_field->id != field->id ||
         !that_field->type->IsEqual(*field->type)) {
       return false;
@@ -488,8 +495,9 @@ std::size_t StructType::size() const {
   assert(!IsIncomplete());
   // TODO: There may be unnamed padding at the end of a structure or union.
   auto size = std::size_t{0};
-  assert(!fields_.empty());
-  for (const auto& field : fields_) {
+  const auto& field_list = fields();
+  assert(!field_list.empty());
+  for (const auto& field : field_list) {
     size += field->type->size();
   }
   return size;
@@ -499,25 +507,17 @@ std::string StructType::ToString() const {
   if (IsUnnamed()) {
     return "struct (unnamed)";
   }
-  return "struct " + id_;
+  return "struct " + id();
 }
 
 NonNullUniquePtr<Type> StructType::Clone() const {
-  auto cloned_fields = std::vector<NonNullUniquePtr<Field>>{};
-  for (const auto& field : fields_) {
-    auto cloned_field =
-        MakeNonNullUniquePtr<Field>(field->id, field->type->Clone());
-    cloned_fields.push_back(std::move(cloned_field));
-  }
-  return MakeNonNullUniquePtr<StructType>(id_, std::move(cloned_fields));
-}
-
-std::string UnionType::id() const noexcept {
-  return id_;
+  // Share the underlying Body so completing a forward-declared struct updates
+  // all cloned handles (e.g. pointers to incomplete structs) automatically.
+  return MakeNonNullUniquePtr<StructType>(body());
 }
 
 bool UnionType::IsMember(const std::string& id) const noexcept {
-  for (const auto& field : fields_) {
+  for (const auto& field : fields()) {
     if (field->id == id) {
       return true;
     }
@@ -527,7 +527,7 @@ bool UnionType::IsMember(const std::string& id) const noexcept {
 }
 
 const Type& UnionType::MemberType(const std::string& id) const {
-  for (const auto& field : fields_) {
+  for (const auto& field : fields()) {
     if (field->id == id) {
       return *field->type;
     }
@@ -537,8 +537,9 @@ const Type& UnionType::MemberType(const std::string& id) const {
 }
 
 std::size_t UnionType::MemberIndex(const std::string& id) const {
-  for (auto i = std::size_t{0}, e = fields_.size(); i < e; ++i) {
-    const auto& field = fields_.at(i);
+  const auto& field_list = fields();
+  for (auto i = std::size_t{0}, e = field_list.size(); i < e; ++i) {
+    const auto& field = field_list.at(i);
     if (field->id == id) {
       return 0;
     }
@@ -556,7 +557,7 @@ std::size_t UnionType::OffsetOf(const std::size_t index) const {
 }
 
 std::size_t UnionType::SlotCount() const noexcept {
-  return fields_.size() > 0 ? 1 : 0;
+  return fields().size() > 0 ? 1 : 0;
 }
 
 bool UnionType::IsEqual(const Type& that) const noexcept {
@@ -576,17 +577,25 @@ bool UnionType::IsEqual(const Type& that) const noexcept {
     return false;
   }
 
-  if (that_union->id_ != id_) {
+  // Same underlying definition (also avoids infinite recursion on
+  // self-referential unions).
+  if (that_union->body() == body()) {
+    return true;
+  }
+
+  if (that_union->id() != id()) {
     return false;
   }
 
-  if (that_union->fields_.size() != fields_.size()) {
+  const auto& field_list = fields();
+  const auto& that_field_list = that_union->fields();
+  if (that_field_list.size() != field_list.size()) {
     return false;
   }
 
-  for (auto i = std::size_t{0}, e = fields_.size(); i < e; ++i) {
-    const auto& that_field = that_union->fields_.at(i);
-    const auto& field = fields_.at(i);
+  for (auto i = std::size_t{0}, e = field_list.size(); i < e; ++i) {
+    const auto& that_field = that_field_list.at(i);
+    const auto& field = field_list.at(i);
     if (that_field->id != field->id ||
         !that_field->type->IsEqual(*field->type)) {
       return false;
@@ -600,7 +609,7 @@ std::size_t UnionType::size() const {
   // The size of a union is sufficient to contain the largest of its members.
   // TODO: There may be unnamed padding at the end of a structure or union.
   auto size = std::size_t{0};
-  for (const auto& field : fields_) {
+  for (const auto& field : fields()) {
     size = std::max(size, field->type->size());
   }
   return size;
@@ -610,17 +619,13 @@ std::string UnionType::ToString() const {
   if (IsUnnamed()) {
     return "union (unnamed)";
   }
-  return "union " + id_;
+  return "union " + id();
 }
 
 NonNullUniquePtr<Type> UnionType::Clone() const {
-  auto cloned_fields = std::vector<NonNullUniquePtr<Field>>{};
-  for (const auto& field : fields_) {
-    auto cloned_field =
-        MakeNonNullUniquePtr<Field>(field->id, field->type->Clone());
-    cloned_fields.push_back(std::move(cloned_field));
-  }
-  return MakeNonNullUniquePtr<UnionType>(id_, std::move(cloned_fields));
+  // Share the underlying Body so completing a forward-declared union updates
+  // all cloned handles (e.g. pointers to incomplete unions) automatically.
+  return MakeNonNullUniquePtr<UnionType>(body());
 }
 
 std::string EnumType::id() const noexcept {

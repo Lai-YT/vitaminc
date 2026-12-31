@@ -338,16 +338,43 @@ struct Field {
 
 class RecordType : public Type {
  public:
+  /// @brief Shared underlying definition of a record type.
+  /// @note Held via `std::shared_ptr` so that cloned `RecordType` handles
+  /// (e.g., pointees of `PtrType` or elements of `ArrType` created while the
+  /// record was still incomplete) automatically observe the completed fields
+  /// when `Complete()` is called on any handle sharing the same `Body`.
+  struct Body {
+    std::string id;
+    std::vector<NonNullUniquePtr<Field>> fields;
+
+    Body(std::string id, std::vector<NonNullUniquePtr<Field>> fields)
+        : id{std::move(id)}, fields{std::move(fields)} {}
+  };
+
   /// @return The type id.
-  virtual std::string id()  // NOLINT(readability-identifier-naming)
-      const noexcept = 0;
+  std::string id()  // NOLINT(readability-identifier-naming)
+      const noexcept {
+    return body_->id;
+  }
   bool IsUnnamed() const noexcept {
     return id().empty();
   }
   /// @return The fields of a record type.
-  virtual const std::vector<NonNullUniquePtr<Field>>&
+  const std::vector<NonNullUniquePtr<Field>>&
   fields()  // NOLINT(readability-identifier-naming)
-      const noexcept = 0;
+      const noexcept {
+    return body_->fields;
+  }
+  bool IsIncomplete() const noexcept override {
+    return body_->fields.empty();
+  }
+  /// @brief Populates the fields of an incomplete record type in place.
+  /// @note Because all clones of a `RecordType` share the same `Body`, this
+  /// completes every existing reference to this record type at once.
+  void Complete(std::vector<NonNullUniquePtr<Field>> fields) {
+    body_->fields = std::move(fields);
+  }
+
   /// @brief Checks if `id` is a member of the record type.
   virtual bool IsMember(const std::string& id) const noexcept = 0;
   /// @return The type of a member in struct or union.
@@ -368,6 +395,17 @@ class RecordType : public Type {
   /// @return The total number of members a record can hold.
   /// @note For union type, there's at most one slot.
   virtual std::size_t SlotCount() const noexcept = 0;
+
+ protected:
+  explicit RecordType(std::shared_ptr<Body> body) : body_{std::move(body)} {}
+
+  const std::shared_ptr<Body>& body()  // NOLINT(readability-identifier-naming)
+      const noexcept {
+    return body_;
+  }
+
+ private:
+  std::shared_ptr<Body> body_;
 };
 
 class StructType : public RecordType {
@@ -375,12 +413,10 @@ class StructType : public RecordType {
   /// @param id The identifier of the struct type. May be empty ("") for unnamed
   /// structs.
   StructType(std::string id, std::vector<NonNullUniquePtr<Field>> fields)
-      : id_{std::move(id)}, fields_{std::move(fields)} {}
+      : RecordType{std::make_shared<Body>(std::move(id), std::move(fields))} {}
+  explicit StructType(std::shared_ptr<Body> body)
+      : RecordType{std::move(body)} {}
 
-  const std::vector<NonNullUniquePtr<Field>>& fields() const noexcept override {
-    return fields_;
-  }
-  std::string id() const noexcept override;
   bool IsMember(const std::string& id) const noexcept override;
   const Type& MemberType(const std::string& id) const override;
   std::size_t MemberIndex(const std::string& id) const override;
@@ -388,18 +424,10 @@ class StructType : public RecordType {
   std::size_t OffsetOf(std::size_t index) const override;
   std::size_t SlotCount() const noexcept override;
 
-  bool IsIncomplete() const noexcept override {
-    return fields_.empty();
-  }
-
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
   NonNullUniquePtr<Type> Clone() const override;
-
- private:
-  std::string id_;
-  std::vector<NonNullUniquePtr<Field>> fields_;
 };
 
 class UnionType : public RecordType {
@@ -407,12 +435,10 @@ class UnionType : public RecordType {
   /// @param id The identifier of the union type. May be empty ("") for unnamed
   /// unions.
   UnionType(std::string id, std::vector<NonNullUniquePtr<Field>> fields)
-      : id_{std::move(id)}, fields_{std::move(fields)} {}
+      : RecordType{std::make_shared<Body>(std::move(id), std::move(fields))} {}
+  explicit UnionType(std::shared_ptr<Body> body)
+      : RecordType{std::move(body)} {}
 
-  const std::vector<NonNullUniquePtr<Field>>& fields() const noexcept override {
-    return fields_;
-  }
-  std::string id() const noexcept override;
   bool IsMember(const std::string& id) const noexcept override;
   const Type& MemberType(const std::string& id) const override;
   std::size_t MemberIndex(const std::string& id) const override;
@@ -420,18 +446,10 @@ class UnionType : public RecordType {
   std::size_t OffsetOf(std::size_t index) const override;
   std::size_t SlotCount() const noexcept override;
 
-  bool IsIncomplete() const noexcept override {
-    return fields_.empty();
-  }
-
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
   std::string ToString() const override;
   NonNullUniquePtr<Type> Clone() const override;
-
- private:
-  std::string id_;
-  std::vector<NonNullUniquePtr<Field>> fields_;
 };
 
 class EnumType : public Type {

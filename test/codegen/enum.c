@@ -31,7 +31,7 @@ int main() {
   enum {
     MONDAY = 1,
     TUESDAY,
-    WEDNESDAY,
+    WEDNESDAY = TUESDAY + 1,
     THURSDAY,
     FRIDAY = 5,
     SATURDAY,
@@ -40,7 +40,7 @@ int main() {
   int t = TUESDAY;
   printf("%d\n", w);
   printf("%d\n", t);
-  printf("%d\n", WEDNESDAY) ;
+  printf("%d\n", WEDNESDAY);
   printf("%d\n", THURSDAY);
   printf("%d\n", FRIDAY);
   printf("%d\n", SATURDAY);
@@ -53,6 +53,9 @@ int main() {
   v = &u;
   *v = Y;
   printf("%d\n", *v);
+
+  enum F { F = sizeof(enum F*) };
+  printf("%d\n", F);
 
   return 0;
 }
@@ -69,3 +72,4 @@ int main() {
 // CHECK-NEXT: 7
 // CHECK-NEXT: 3
 // CHECK-NEXT: 4
+// CHECK-NEXT: 8
