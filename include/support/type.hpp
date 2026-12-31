@@ -61,6 +61,11 @@ class Type {
   bool IsSigned() const noexcept;
   bool IsUnsigned() const noexcept;
 
+  /// @return Whether this is a 64-bit scalar type (64-bit integer or pointer).
+  bool Is64BitScalar() const noexcept;
+  /// @return The integer conversion rank (6.3.1.1p1).
+  int IntegerRank() const noexcept;
+
   virtual bool IsEqual(const Type& that) const noexcept = 0;
 
   /// @note `that` is not necessarily convertible to `this`.
@@ -135,6 +140,54 @@ class Int32Type : public Type {
 
 /// @brief An unsigned 32-bit integer type.
 class UInt32Type : public Type {
+ public:
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  NonNullUniquePtr<Type> Clone() const override;
+
+ private:
+  bool ConvertibleHook_(const Type& that) const noexcept override;
+};
+
+/// @brief A signed 64-bit `long` integer type (LP64).
+class LongType : public Type {
+ public:
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  NonNullUniquePtr<Type> Clone() const override;
+
+ private:
+  bool ConvertibleHook_(const Type& that) const noexcept override;
+};
+
+/// @brief An unsigned 64-bit `unsigned long` integer type (LP64).
+class ULongType : public Type {
+ public:
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  NonNullUniquePtr<Type> Clone() const override;
+
+ private:
+  bool ConvertibleHook_(const Type& that) const noexcept override;
+};
+
+/// @brief A signed 64-bit `long long` integer type.
+class LongLongType : public Type {
+ public:
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  NonNullUniquePtr<Type> Clone() const override;
+
+ private:
+  bool ConvertibleHook_(const Type& that) const noexcept override;
+};
+
+/// @brief An unsigned 64-bit `unsigned long long` integer type.
+class ULongLongType : public Type {
  public:
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;

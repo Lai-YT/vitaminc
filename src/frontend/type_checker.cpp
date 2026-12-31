@@ -125,7 +125,7 @@ NonNullUniquePtr<Type> TypeChecker::ResolveType_(const Type& type) {
       }
       if (*len_expr->int_const_val <= 0) {
         ErrorAt_(len_expr->loc, "size of array must be positive (got {})",
-                 *len_expr->int_const_val);
+                 static_cast<std::int64_t>(*len_expr->int_const_val));
       }
       return MakeNonNullUniquePtr<ConstBoundArrType>(
           std::move(elem_type),
@@ -159,25 +159,31 @@ void TypeChecker::VisitDeclStmt(DeclStmtNode& decl_stmt) {
   }
 }
 
-std::optional<std::int64_t> TypeChecker::FoldCastConst_(
+std::optional<__int128> TypeChecker::FoldCastConst_(
     const Type& target_type, const ExprNode& expr) const {
   if (!expr.int_const_val) {
     return std::nullopt;
   }
-  const std::int64_t val = *expr.int_const_val;
+  const __int128 val = *expr.int_const_val;
   if (target_type.Is<CharType, SCharType>()) {
     // Plain char is signed; convert through signed char to apply its
     // representation and preserve the resulting value in int_const_val.
-    return static_cast<std::int64_t>(static_cast<signed char>(val));
+    return static_cast<__int128>(static_cast<signed char>(val));
   }
   if (target_type.Is<UCharType>()) {
-    return static_cast<std::int64_t>(static_cast<unsigned char>(val));
+    return static_cast<__int128>(static_cast<unsigned char>(val));
   }
   if (target_type.Is<UInt32Type>()) {
-    return static_cast<std::int64_t>(static_cast<std::uint32_t>(val));
+    return static_cast<__int128>(static_cast<std::uint32_t>(val));
   }
   if (target_type.Is<Int32Type, EnumType>()) {
-    return static_cast<std::int64_t>(static_cast<std::int32_t>(val));
+    return static_cast<__int128>(static_cast<std::int32_t>(val));
+  }
+  if (target_type.Is<ULongType, ULongLongType>()) {
+    return static_cast<__int128>(static_cast<std::uint64_t>(val));
+  }
+  if (target_type.Is<LongType, LongLongType>()) {
+    return static_cast<__int128>(static_cast<std::int64_t>(val));
   }
   // Cannot be folded, e.g., (void*)0.
   return std::nullopt;
@@ -251,38 +257,71 @@ void TypeChecker::PromoteIfNeeded_(NonNullUniquePtr<ExprNode>& expr) {
 NonNullUniquePtr<Type> TypeChecker::UsualArithmeticConvert_(
     NonNullUniquePtr<ExprNode>& lhs, NonNullUniquePtr<ExprNode>& rhs) {
   assert(lhs->type->IsArithmetic() && rhs->type->IsArithmetic());
+
+  auto convert_operands = [&](NonNullUniquePtr<Type> res) {
+    ConvertIfNeeded_(*res, lhs);
+    ConvertIfNeeded_(*res, rhs);
+    return res;
+  };
+
   // 6.3.1.8
   // The integer promotions are performed on both operands.
   // Then the following rules are applied to the promoted operands:
-  //
+  PromoteIfNeeded_(lhs);
+  PromoteIfNeeded_(rhs);
+
   // * If both operands have the same type, then no further conversion is
   // needed.
-  //
+  if (lhs->type->Is<Int32Type, EnumType>() &&
+      rhs->type->Is<Int32Type, EnumType>()) {
+    return convert_operands(MakeNonNullUniquePtr<Int32Type>());
+  }
+  if (lhs->type->IsEqual(*rhs->type)) {
+    return lhs->type->Clone();
+  }
+
   // * Otherwise, if both operands have signed integer types or both have
   // unsigned integer types, the operand with the type of lesser integer
   // conversion rank is converted to the type of the operand with greater
   // rank.
-  //
+  if (lhs->type->IsSigned() == rhs->type->IsSigned()) {
+    const auto& greater = lhs->type->IntegerRank() >= rhs->type->IntegerRank()
+                              ? *lhs->type
+                              : *rhs->type;
+    return convert_operands(greater.Clone());
+  }
+
+  const Type& unsigned_type = lhs->type->IsUnsigned() ? *lhs->type : *rhs->type;
+  const Type& signed_type = lhs->type->IsSigned() ? *lhs->type : *rhs->type;
   // * Otherwise, if the operand that has unsigned integer type has rank greater
   // or equal to the rank of the type of the other operand, then the operand
   // with signed integer type is converted to the type of the operand with
   // unsigned integer type.
-  //
+  if (unsigned_type.IntegerRank() >= signed_type.IntegerRank()) {
+    return convert_operands(unsigned_type.Clone());
+  }
+
   // * Otherwise, if the type of the operand with signed integer type can
   // represent all of the values of the type of the operand with unsigned
   // integer type, then the operand with unsigned integer type is converted to
   // the type of the operand with signed integer type.
-  //
+  if (signed_type.size() > unsigned_type.size()) {
+    return convert_operands(signed_type.Clone());
+  }
+
+  auto corresponding_unsigned =
+      [](const Type& signed_type) -> NonNullUniquePtr<Type> {
+    if (signed_type.Is<LongLongType>()) {
+      return MakeNonNullUniquePtr<ULongLongType>();
+    }
+    if (signed_type.Is<LongType>()) {
+      return MakeNonNullUniquePtr<ULongType>();
+    }
+    return MakeNonNullUniquePtr<UInt32Type>();
+  };
   // * Otherwise, both operands are converted to the unsigned integer type
   // corresponding to the type of the operand with signed integer type.
-  PromoteIfNeeded_(lhs);
-  PromoteIfNeeded_(rhs);
-  if (lhs->type->Is<UInt32Type>() || rhs->type->Is<UInt32Type>()) {
-    ConvertIfNeeded_(UInt32Type{}, lhs);
-    ConvertIfNeeded_(UInt32Type{}, rhs);
-    return MakeNonNullUniquePtr<UInt32Type>();
-  }
-  return MakeNonNullUniquePtr<Int32Type>();
+  return convert_operands(corresponding_unsigned(signed_type));
 }
 
 class TypeChecker::InitializerChecker
@@ -612,7 +651,7 @@ void TypeChecker::VisitEnumDecl(EnumDeclNode& enum_decl) {
   // the value of the previous enumeration constant. (The use of enumerators
   // with = may produce enumeration constants with values that duplicate other
   // values in the same enumeration.)
-  auto next_value = std::int64_t{0};
+  auto next_value = __int128{0};
   for (auto& enum_const : enum_decl.enum_consts) {
     Visit(*enum_const);
     auto value = next_value;
@@ -959,9 +998,13 @@ void TypeChecker::VisitCaseStmt(CaseStmtNode& case_stmt) {
   // 6.8.4.2 The constant expression in each case label is converted to the
   // promoted type of the controlling expression.
   ConvertIfNeeded_(*switch_control_type_.back(), case_stmt.expr);
-  const auto value = *case_stmt.expr->int_const_val;
+  const __int128 value = *case_stmt.expr->int_const_val;
   if (!switch_case_values_.back().insert(value).second) {
-    ErrorAt_(case_stmt.expr->loc, "duplicate case value '{}'", value);
+    const auto formatted =
+        switch_control_type_.back()->IsUnsigned()
+            ? std::to_string(static_cast<std::uint64_t>(value))
+            : std::to_string(static_cast<std::int64_t>(value));
+    ErrorAt_(case_stmt.expr->loc, "duplicate case value '{}'", formatted);
   }
   Visit(*case_stmt.stmt);
 }
@@ -1017,10 +1060,12 @@ void TypeChecker::VisitIdExpr(IdExprNode& id_expr) {
 }
 
 void TypeChecker::VisitIntConstExpr(IntConstExprNode& int_expr) {
+  // 6.4.4.1p5: An unsuffixed decimal constant has the first of int, long int,
+  // long long int in which its value can be represented.
   if (IsInRange<std::int32_t>(int_expr.val)) {
     int_expr.type = MakeNonNullUniquePtr<Int32Type>();
-  } else if (IsInRange<std::uint32_t>(int_expr.val)) {
-    int_expr.type = MakeNonNullUniquePtr<UInt32Type>();
+  } else if (IsInRange<std::int64_t>(int_expr.val)) {
+    int_expr.type = MakeNonNullUniquePtr<LongType>();
   } else {
     ErrorAt_(int_expr.loc, "integer literal out of range");
   }
@@ -1386,13 +1431,10 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
       assert(operand);
       size = (*operand)->type->size();
     }
-    if (size <=
-        static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
-      unary_expr.int_const_val = static_cast<std::int64_t>(size);
-    }
-  } else if (unary_expr.type->Is<Int32Type, UInt32Type>() && operand &&
+    unary_expr.int_const_val = static_cast<__int128>(size);
+  } else if (unary_expr.type->IsInteger() && operand &&
              (*operand)->int_const_val) {
-    const std::int64_t value = *(*operand)->int_const_val;
+    const __int128 value = *(*operand)->int_const_val;
 
     switch (unary_expr.op) {
       case UnaryOperator::kPos:
@@ -1400,11 +1442,19 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
         break;
       case UnaryOperator::kNeg:
         if (unary_expr.type->IsUnsigned()) {
-          // Unsigned negation is performed modulo 2^32.
-          unary_expr.int_const_val = -static_cast<std::uint32_t>(value);
-        } else if (value != std::numeric_limits<std::int32_t>::min()) {
-          // Negating INT32_MIN would cause signed integer overflow.
-          unary_expr.int_const_val = -value;
+          // Unsigned negation is performed modulo 2^32 or 2^64.
+          unary_expr.int_const_val =
+              unary_expr.type->Is64BitScalar()
+                  ? static_cast<__int128>(static_cast<std::uint64_t>(-value))
+                  : static_cast<__int128>(static_cast<std::uint32_t>(-value));
+        } else {
+          const __int128 min_val =
+              unary_expr.type->Is64BitScalar()
+                  ? std::numeric_limits<std::int64_t>::min()
+                  : std::numeric_limits<std::int32_t>::min();
+          if (value != min_val) {
+            unary_expr.int_const_val = -value;
+          }
         }
         break;
       case UnaryOperator::kNot:
@@ -1596,79 +1646,78 @@ void TypeChecker::VisitBinaryExpr(BinaryExprNode& bin_expr) {
       break;
   };
 
-  // Assume int32 or uint32 as they underwent the usual arithmetic conversion.
-  if (!bin_expr.type->Is<Int32Type, UInt32Type>() ||
-      !bin_expr.lhs->int_const_val || !bin_expr.rhs->int_const_val) {
+  if (!bin_expr.type->IsInteger() || !bin_expr.lhs->int_const_val ||
+      !bin_expr.rhs->int_const_val) {
     return;
   }
+  // Assume promoted integer type as operands underwent usual arithmetic
+  // conversions.
+  assert(bin_expr.type->size() >= 4);
 
   // 6.6 Each constant expression shall evaluate to a constant that is in the
   // range of representable values for its type.
 
   // Lhs and rhs are already promoted. They are not necessarily the same type,
   // e.g., for shift operators.
-  const std::int64_t lhs = *FoldCastConst_(*bin_expr.lhs->type, *bin_expr.lhs);
-  const std::int64_t rhs = *FoldCastConst_(*bin_expr.rhs->type, *bin_expr.rhs);
+  const __int128 lhs = *FoldCastConst_(*bin_expr.lhs->type, *bin_expr.lhs);
+  const __int128 rhs = *FoldCastConst_(*bin_expr.rhs->type, *bin_expr.rhs);
   const bool is_unsigned = bin_expr.type->IsUnsigned();
-  const int int_width = std::numeric_limits<unsigned int>::digits;
+  const bool is_64 = bin_expr.type->Is64BitScalar();
+  const int int_width = is_64 ? 64 : 32;
   // Overflowing a signed integer is undefined behavior, thus not a constant
   // expression.
-  const auto checked = [](std::int64_t value) {
-    return IsInRange<std::int32_t>(value) ? std::optional{value} : std::nullopt;
+  const auto checked = [is_64](__int128 value) -> std::optional<__int128> {
+    if ((is_64 && IsInRange<std::int64_t>(value)) ||
+        (!is_64 && IsInRange<std::int32_t>(value))) {
+      return value;
+    }
+    return std::nullopt;
   };
   switch (bin_expr.op) {
     case BinaryOperator::kAdd:
       bin_expr.int_const_val =
-          is_unsigned ? std::optional{static_cast<std::int64_t>(lhs + rhs)}
-                      : checked(lhs + rhs);
+          is_unsigned ? std::optional<__int128>{lhs + rhs} : checked(lhs + rhs);
       break;
     case BinaryOperator::kSub:
       bin_expr.int_const_val =
-          is_unsigned ? std::optional{lhs - rhs} : checked(lhs - rhs);
+          is_unsigned ? std::optional<__int128>{lhs - rhs} : checked(lhs - rhs);
       break;
     case BinaryOperator::kMul:
       bin_expr.int_const_val =
-          is_unsigned ? std::optional{lhs * rhs} : checked(lhs * rhs);
+          is_unsigned ? std::optional<__int128>{lhs * rhs} : checked(lhs * rhs);
       break;
-    case BinaryOperator::kDiv: {
-      if (is_unsigned) {
-        if (rhs != 0) {
-          bin_expr.int_const_val = lhs / rhs;
-        }
-      } else {
-        bool would_overflow =
-            (lhs == std::numeric_limits<std::int32_t>::min() && rhs == -1);
-        if (rhs != 0 && !would_overflow) {
-          bin_expr.int_const_val = checked(lhs / rhs);
-        }
+    case BinaryOperator::kDiv:
+      if (rhs != 0) {
+        bin_expr.int_const_val = is_unsigned
+                                     ? std::optional<__int128>{lhs / rhs}
+                                     : checked(lhs / rhs);
       }
-    } break;
-    case BinaryOperator::kMod: {
-      if (is_unsigned) {
-        if (rhs != 0) {
-          bin_expr.int_const_val = lhs % rhs;
-        }
-      } else {
-        bool would_overflow =
-            (lhs == std::numeric_limits<std::int32_t>::min() && rhs == -1);
-        if (rhs != 0 && !would_overflow) {
-          bin_expr.int_const_val = checked(lhs % rhs);
-        }
+      break;
+    case BinaryOperator::kMod:
+      if (rhs != 0) {
+        bin_expr.int_const_val = is_unsigned
+                                     ? std::optional<__int128>{lhs % rhs}
+                                     : checked(lhs % rhs);
       }
-    } break;
-    case BinaryOperator::kShl:
+      break;
+    case BinaryOperator::kShl: {
+      const __int128 max_val = is_64 ? std::numeric_limits<std::int64_t>::max()
+                                     : std::numeric_limits<std::int32_t>::max();
       if (is_unsigned) {
         if (rhs >= 0 && rhs < int_width) {
-          bin_expr.int_const_val = lhs << rhs;
+          bin_expr.int_const_val =
+              static_cast<__int128>(static_cast<unsigned __int128>(lhs) << rhs);
         }
       } else if (rhs >= 0 && rhs < int_width && lhs >= 0 &&
-                 lhs <= (std::numeric_limits<std::int32_t>::max() >> rhs)) {
+                 lhs <= (max_val >> rhs)) {
         bin_expr.int_const_val = checked(lhs << rhs);
       }
-      break;
+    } break;
     case BinaryOperator::kShr:
       if (rhs >= 0 && rhs < int_width) {
-        bin_expr.int_const_val = is_unsigned ? lhs >> rhs : checked(lhs >> rhs);
+        bin_expr.int_const_val = is_unsigned
+                                     ? std::optional<__int128>{lhs >> rhs}
+                                     : checked(lhs >> rhs);
       }
       break;
     case BinaryOperator::kGt:

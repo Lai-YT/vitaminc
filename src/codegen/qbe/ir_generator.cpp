@@ -28,7 +28,9 @@
 
 namespace {
 
-std::string GetBinaryOperator(BinaryOperator op, bool is_unsigned = false) {
+std::string GetBinaryOperator(BinaryOperator op, bool is_unsigned = false,
+                              bool is_64bit = false) {
+  const std::string suffix = is_64bit ? "l" : "w";
   switch (op) {
     case BinaryOperator::kAdd:
       return "add";
@@ -41,17 +43,17 @@ std::string GetBinaryOperator(BinaryOperator op, bool is_unsigned = false) {
     case BinaryOperator::kMod:
       return is_unsigned ? "urem" : "rem";
     case BinaryOperator::kGt:
-      return is_unsigned ? "cugtw" : "csgtw";
+      return (is_unsigned ? "cugt" : "csgt") + suffix;
     case BinaryOperator::kGte:
-      return is_unsigned ? "cugew" : "csgew";
+      return (is_unsigned ? "cuge" : "csge") + suffix;
     case BinaryOperator::kLt:
-      return is_unsigned ? "cultw" : "csltw";
+      return (is_unsigned ? "cult" : "cslt") + suffix;
     case BinaryOperator::kLte:
-      return is_unsigned ? "culew" : "cslew";
+      return (is_unsigned ? "cule" : "csle") + suffix;
     case BinaryOperator::kEq:
-      return "ceqw";
+      return "ceq" + suffix;
     case BinaryOperator::kNeq:
-      return "cnew";
+      return "cne" + suffix;
     case BinaryOperator::kAnd:
       return "and";
     case BinaryOperator::kXor:
@@ -71,7 +73,7 @@ std::string GetBinaryOperator(BinaryOperator op, bool is_unsigned = false) {
 }
 
 std::string GetStoreOp(const Type& type) {
-  if (type.Is<PtrType>()) {
+  if (type.Is64BitScalar()) {
     return "storel";
   }
   if (type.IsCharacter()) {
@@ -81,7 +83,7 @@ std::string GetStoreOp(const Type& type) {
 }
 
 std::string GetLoadOp(const Type& type) {
-  if (type.Is<PtrType>()) {
+  if (type.Is64BitScalar()) {
     return "loadl";
   }
   if (type.IsCharacter()) {
@@ -91,7 +93,9 @@ std::string GetLoadOp(const Type& type) {
 }
 
 std::string GetRegType(const Type& type) {
-  return type.Is<PtrType, ArrType, FuncType, RecordType>() ? "l" : "w";
+  return (type.Is<ArrType, FuncType, RecordType>() || type.Is64BitScalar())
+             ? "l"
+             : "w";
 }
 
 std::size_t GetAlignment(const Type& type) {
@@ -151,11 +155,18 @@ std::string EscapeString(std::string_view str) {
 /// @brief Format a constant expression as a QBE typed value.
 /// @return Formatted QBE value, e.g. "w 4" (word with value 4).
 std::string FormatQBEConstant(const ExprNode& init) {
+  const auto val_str =
+      init.type->IsUnsigned()
+          ? std::to_string(static_cast<std::uint64_t>(*init.int_const_val))
+          : std::to_string(static_cast<std::int64_t>(*init.int_const_val));
   if (init.type->IsCharacter()) {
-    return "b " + std::to_string(*init.int_const_val);
+    return "b " + val_str;
   }
   if (init.type->Is<Int32Type, UInt32Type, EnumType>()) {
-    return "w " + std::to_string(*init.int_const_val);
+    return "w " + val_str;
+  }
+  if (init.type->Is<LongType, ULongType, LongLongType, ULongLongType>()) {
+    return "l " + val_str;
   }
   assert(false);
 }
@@ -975,9 +986,13 @@ void QbeIrGenerator::GenerateConditions_(const SwitchStmtNode& switch_stmt,
        ++i) {
     ctx_->WriteLabel(cond_label);
     const auto& case_block = switch_blocks_.back().cases.at(i);
-    const auto expr = Sigil::CreateIntegerConstant(case_block.value);
+    const auto expr = Sigil::CreateIntegerConstant(
+        case_block.value, switch_stmt.ctrl->type->IsUnsigned());
     const auto match = ctx_->CreateNextFuncScopeTempSigil();
-    ctx_->WriteInstr("{} =w ceqw {}, {}", match, ctrl, expr);
+    ctx_->WriteInstr("{} =w {} {}, {}", match,
+                     GetBinaryOperator(BinaryOperator::kEq, false,
+                                       switch_stmt.ctrl->type->Is64BitScalar()),
+                     ctrl, expr);
     const auto is_last_cond = i == e - 1;
     cond_label = GetNextCondLabel(*ctx_, is_last_cond,
                                   switch_blocks_.back().default_label,
@@ -1064,7 +1079,8 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitIdExpr(
 
 std::optional<Sigil> QbeExprCodeGenerator::VisitIntConstExpr(
     const IntConstExprNode& int_expr) {
-  return Sigil::CreateIntegerConstant(int_expr.val);
+  return Sigil::CreateIntegerConstant(int_expr.val,
+                                      int_expr.type->IsUnsigned());
 }
 
 std::optional<Sigil> QbeExprCodeGenerator::VisitStrLiteralExpr(
@@ -1116,7 +1132,9 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitCondExpr(
   auto end_label = Sigil::CreateBlockLabel("cond_end", label_num);
   const auto predicate_res = ctx_.CreateNextFuncScopeTempSigil();
   ctx_.WriteInstr("{} =w {} {}, 0", predicate_res,
-                  GetBinaryOperator(BinaryOperator::kNeq), predicate);
+                  GetBinaryOperator(BinaryOperator::kNeq, false,
+                                    cond_expr.predicate->type->Is64BitScalar()),
+                  predicate);
   ctx_.WriteInstr("jnz {}, {}, {}", predicate_res, then_label, else_label);
   const bool is_void = cond_expr.type->Is<VoidType>();
   auto res =
@@ -1196,7 +1214,8 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitPostfixArithExpr(
     ctx_.WriteInstr("{} =l {} {}, {}", res, GetBinaryOperator(arith_op), expr,
                     ptr_type->base_type().size());
   } else {
-    ctx_.WriteInstr("{} =w {} {}, 1", res, GetBinaryOperator(arith_op), expr);
+    ctx_.WriteInstr("{} ={} {} {}, 1", res, GetRegType(*operand->type),
+                    GetBinaryOperator(arith_op), expr);
     if (operand->type->IsCharacter()) {
       // QBE performs word arithmetic without preserving the 8-bit width of
       // char. Sign-extend the result to normalize its representation.
@@ -1261,8 +1280,8 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitUnaryExpr(
         ctx_.WriteInstr("{} =l {} {}, {}", res, GetBinaryOperator(arith_op),
                         expr, ptr_type->base_type().size());
       } else {
-        ctx_.WriteInstr("{} =w {} {}, 1", res, GetBinaryOperator(arith_op),
-                        expr);
+        ctx_.WriteInstr("{} ={} {} {}, 1", res, GetRegType(*(*operand)->type),
+                        GetBinaryOperator(arith_op), expr);
         if ((*operand)->type->IsCharacter()) {
           const auto trunc = ctx_.CreateNextFuncScopeTempSigil();
           ctx_.WriteInstr("{} =w extsb {}", trunc, res);
@@ -1278,7 +1297,7 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitUnaryExpr(
     case UnaryOperator::kNeg: {
       const auto expr = Visit(**operand).value();
       auto res = ctx_.CreateNextFuncScopeTempSigil();
-      ctx_.WriteInstr("{} =w neg {}", res, expr);
+      ctx_.WriteInstr("{} ={} neg {}", res, GetRegType(*unary_expr.type), expr);
       return res;
     }
     case UnaryOperator::kNot: {
@@ -1288,14 +1307,17 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitUnaryExpr(
       const auto expr = Visit(**operand).value();
       auto res = ctx_.CreateNextFuncScopeTempSigil();
       ctx_.WriteInstr("{} =w {} {}, 0", res,
-                      GetBinaryOperator(BinaryOperator::kEq), expr);
+                      GetBinaryOperator(BinaryOperator::kEq, false,
+                                        (*operand)->type->Is64BitScalar()),
+                      expr);
       return res;
     }
     case UnaryOperator::kBitComp: {
       const auto expr = Visit(**operand).value();
       auto res = ctx_.CreateNextFuncScopeTempSigil();
       // Exclusive or with all ones to flip the bits.
-      ctx_.WriteInstr("{} =w xor {}, -1", res, expr);
+      ctx_.WriteInstr("{} ={} xor {}, -1", res, GetRegType(*unary_expr.type),
+                      expr);
       return res;
     }
     case UnaryOperator::kAddr:
@@ -1361,15 +1383,14 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitCastExpr(
   }
 
   if (src->IsInteger() && dst->IsInteger()) {
-    const auto src_bytes = src->size();
-    const auto dst_bytes = dst->size();
-    if (src_bytes < dst_bytes) {
+    if (src->size() < dst->size()) {
       auto res = ctx_.CreateNextFuncScopeTempSigil();
-      if (src->IsSigned()) {
-        ctx_.WriteInstr("{} ={} extsb {}", res, GetRegType(*dst), val.value());
-      } else {
-        ctx_.WriteInstr("{} ={} extub {}", res, GetRegType(*dst), val.value());
-      }
+      using namespace std::literals;
+      const auto ext_suffix = (src->size() == 1)
+                                  ? (src->IsSigned() ? "sb"sv : "ub"sv)
+                                  : (src->IsSigned() ? "sw"sv : "uw"sv);
+      ctx_.WriteInstr("{} ={} ext{} {}", res, GetRegType(*dst), ext_suffix,
+                      val.value());
       return res;
     } else {
       // Truncation are handled implicitly.
@@ -1380,14 +1401,20 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitCastExpr(
   // Extend non-pointer integer values to 64 bits when converting them to
   // pointers.
   if (src->IsInteger() && dst->Is<PtrType>()) {
+    if (src->Is64BitScalar()) {
+      return val;
+    }
     auto res = ctx_.CreateNextFuncScopeTempSigil();
-    const auto* ext_op = cast_expr.expr->type->IsUnsigned() ? "extuw" : "extsw";
-    ctx_.WriteInstr("{} =l {} {}", res, ext_op, val.value());
+    using namespace std::literals;
+    const auto ext_suffix = (src->size() == 1)
+                                ? (src->IsSigned() ? "sb"sv : "ub"sv)
+                                : (src->IsSigned() ? "sw"sv : "uw"sv);
+    ctx_.WriteInstr("{} =l ext{} {}", res, ext_suffix, val.value());
     return res;
   }
   if (src->Is<PtrType>() && dst->IsInteger()) {
     auto res = ctx_.CreateNextFuncScopeTempSigil();
-    ctx_.WriteInstr("{} =w copy {}", res, val.value());
+    ctx_.WriteInstr("{} ={} copy {}", res, GetRegType(*dst), val.value());
     return res;
   }
   if (src->Is<PtrType>() && dst->Is<PtrType>()) {
@@ -1404,8 +1431,10 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitBinaryExpr(
     const auto rhs = Visit(*bin_expr.rhs).value();
     const bool is_unsigned =
         bin_expr.lhs->type->IsUnsigned() || bin_expr.type->IsUnsigned();
-    ctx_.WriteInstr("{} =w {} {}, {}", res,
-                    GetBinaryOperator(bin_expr.op, is_unsigned), lhs, rhs);
+    ctx_.WriteInstr("{} ={} {} {}, {}", res, GetRegType(*bin_expr.type),
+                    GetBinaryOperator(bin_expr.op, is_unsigned,
+                                      bin_expr.lhs->type->Is64BitScalar()),
+                    lhs, rhs);
     return res;
   };
   switch (bin_expr.op) {
@@ -1434,18 +1463,21 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitBinaryExpr(
       // operand is not evaluated. (|| operator)  If the first operand compares
       // unequal to 0, the second operand is not evaluated.
       const auto lhs = Visit(*bin_expr.lhs).value();
-      ctx_.WriteInstr("{} =w {} {}, 0", lhs_res,
-                      bin_expr.op == BinaryOperator::kLand
-                          ? GetBinaryOperator(BinaryOperator::kNeq)
-                          : GetBinaryOperator(BinaryOperator::kEq),
-                      lhs);
+      auto op = bin_expr.op == BinaryOperator::kLand ? BinaryOperator::kNeq
+                                                     : BinaryOperator::kEq;
+      ctx_.WriteInstr(
+          "{} =w {} {}, 0", lhs_res,
+          GetBinaryOperator(op, false, bin_expr.lhs->type->Is64BitScalar()),
+          lhs);
       ctx_.WriteInstr("jnz {}, {}, {}", lhs_res, rhs_label,
                       short_circuit_label);
       ctx_.WriteLabel(rhs_label);
       auto res = ctx_.CreateNextFuncScopeTempSigil();
       const auto rhs = Visit(*bin_expr.rhs).value();
       ctx_.WriteInstr("{} =w {} {}, 0", res,
-                      GetBinaryOperator(BinaryOperator::kNeq), rhs);
+                      GetBinaryOperator(BinaryOperator::kNeq, false,
+                                        bin_expr.rhs->type->Is64BitScalar()),
+                      rhs);
       ctx_.WriteInstr("jmp {}", end_label);
       ctx_.WriteLabel(short_circuit_label);
       ctx_.WriteInstr("{} =w copy {}", res,
@@ -1463,9 +1495,13 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitBinaryExpr(
           std::swap(lhs, rhs);
         }
         const auto ptr = Visit(*lhs).value();
-        const auto index = Visit(*rhs).value();
-        const auto ext_index = ctx_.CreateNextFuncScopeTempSigil();
-        ctx_.WriteInstr("{} =l extsw {}", ext_index, index);
+        auto ext_index = Visit(*rhs).value();
+        if (!rhs->type->Is64BitScalar()) {
+          const auto extended = ctx_.CreateNextFuncScopeTempSigil();
+          ctx_.WriteInstr("{} =l ext{}w {}", extended,
+                          rhs->type->IsUnsigned() ? 'u' : 's', ext_index);
+          ext_index = extended;
+        }
 
         const auto offset = ctx_.CreateNextFuncScopeTempSigil();
         const auto base_size = lhs->type->As<PtrType>()->base_type().size();
@@ -1486,9 +1522,13 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitBinaryExpr(
         // Handle (ptr - int).
         if (rhs->type->IsInteger()) {
           const auto ptr = Visit(*lhs).value();
-          const auto index = Visit(*rhs).value();
-          const auto ext_index = ctx_.CreateNextFuncScopeTempSigil();
-          ctx_.WriteInstr("{} =l extsw {}", ext_index, index);
+          auto ext_index = Visit(*rhs).value();
+          if (!rhs->type->Is64BitScalar()) {
+            const auto extended = ctx_.CreateNextFuncScopeTempSigil();
+            ctx_.WriteInstr("{} =l ext{}w {}", extended,
+                            rhs->type->IsUnsigned() ? 'u' : 's', ext_index);
+            ext_index = extended;
+          }
 
           const auto offset = ctx_.CreateNextFuncScopeTempSigil();
           ctx_.WriteInstr("{} =l mul {}, {}", offset, ext_index,

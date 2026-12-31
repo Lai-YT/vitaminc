@@ -65,12 +65,12 @@ int main() {
 // CHECK-NEXT:         DeclStmt <11:3>
 // CHECK-NEXT:           VarDecl <11:7> neg_min: int
 // CHECK-NEXT:             CastExpr <11:17> int
-// CHECK-NEXT:               UnaryExpr <11:17> unsigned int -
-// CHECK-NEXT:                 BinaryExpr <11:21> unsigned int *
-// CHECK-NEXT:                   CastExpr <11:19> unsigned int
+// CHECK-NEXT:               UnaryExpr <11:17> long -
+// CHECK-NEXT:                 BinaryExpr <11:21> long *
+// CHECK-NEXT:                   CastExpr <11:19> long
 // CHECK-NEXT:                     IntConstExpr <11:19> 1: int
-// CHECK-NEXT:                   UnaryExpr <11:23> unsigned int -
-// CHECK-NEXT:                     IntConstExpr <11:24> 2147483648: unsigned int
+// CHECK-NEXT:                   UnaryExpr <11:23> long -
+// CHECK-NEXT:                     IntConstExpr <11:24> 2147483648: long
 // CHECK-NEXT:         ReturnStmt <13:3>
 // CHECK-NEXT:           BinaryExpr <13:51> int +
 // CHECK-NEXT:             BinaryExpr <13:39> int +

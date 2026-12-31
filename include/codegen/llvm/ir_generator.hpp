@@ -1,7 +1,6 @@
 #ifndef VITAMINC_INCLUDE_CODEGEN_LLVM_IR_GENERATOR_HPP_
 #define VITAMINC_INCLUDE_CODEGEN_LLVM_IR_GENERATOR_HPP_
 
-#include <llvm/IR/Constant.h>
 #include <llvm/IR/Value.h>
 #include <llvm/Support/raw_os_ostream.h>
 
@@ -14,7 +13,6 @@
 
 #include "ast/ast.hpp"
 #include "ast/visitor.hpp"
-#include "support/type.hpp"
 #include "support/unique_ptr.hpp"
 
 struct LlvmCodeGenContext;

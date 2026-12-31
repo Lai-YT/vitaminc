@@ -162,8 +162,11 @@ struct ExprNode  // NOLINT(cppcoreguidelines-special-member-functions)
     return IsLvalue() && !type->Is<ArrType>() && !type->IsIncomplete();
   }
 
-  /// @brief The value if the expression is a integer constant expression.
-  std::optional<std::int64_t> int_const_val{};
+  /// @brief The value if the expression is an integer constant expression.
+  /// @note Held as `__int128` so every 64-bit signed and unsigned integer
+  /// (`[-2^63, 2^64 - 1]`) is represented by its exact mathematical value
+  /// without aliasing negative numbers and large unsigned values.
+  std::optional<__int128> int_const_val{};
 };
 
 /// @brief A declaration statement may declare multiple identifiers.
@@ -467,10 +470,13 @@ struct IdExprNode : public ExprNode {
 };
 
 struct IntConstExprNode : public ConstExprNode {
-  IntConstExprNode(Location loc, std::int64_t val)
+  IntConstExprNode(Location loc, __int128 val)
       : ConstExprNode{loc, NodeKind::kIntConstExpr}, val{val} {}
 
-  std::int64_t val;
+  /// @brief The integer constant value.
+  /// @note Held as `__int128` so both signed and unsigned 64-bit values
+  /// (`[-2^63, 2^64 - 1]`) are represented by their exact mathematical value.
+  __int128 val;
 };
 
 struct StrLiteralExprNode : public ExprNode {

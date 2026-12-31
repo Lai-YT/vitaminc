@@ -1,4 +1,4 @@
-unsigned int a = 4294967296;
+unsigned long a = 9223372036854775808;
 
-// CHECK: integer_literal_out_of_range.c:1:18: error: unsigned int a = 4294967296;
-// CHECK:                                                              ^ integer literal out of range
+// CHECK: integer_literal_out_of_range.c:1:19: error: unsigned long a = 9223372036854775808;
+// CHECK:                                                               ^ integer literal out of range

@@ -2,16 +2,14 @@
 #define VITAMINC_INCLUDE_CODEGEN_QBE_IR_GENERATOR_HPP_
 
 #include <cassert>
-#include <cstddef>
-#include <cstdint>
 #include <iosfwd>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "ast/ast.hpp"
 #include "ast/visitor.hpp"
 #include "codegen/qbe/sigil.hpp"
-#include "support/type.hpp"
 #include "support/unique_ptr.hpp"
 
 class QbeCodeGenContext;
@@ -89,7 +87,7 @@ class QbeIrGenerator : public NonModifyingAstVisitor<QbeIrGenerator> {
 
  private:
   struct CaseBlock {
-    std::int64_t value{};
+    __int128 value{};
     Sigil label;
   };
 

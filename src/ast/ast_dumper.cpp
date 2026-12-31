@@ -1,6 +1,7 @@
 #include "ast/ast_dumper.hpp"
 
 #include <cassert>
+#include <cstdint>
 #include <iostream>
 #include <string>
 #include <type_traits>
@@ -364,8 +365,13 @@ void AstDumper::VisitIdExpr(const IdExprNode& id_expr) {
 }
 
 void AstDumper::VisitIntConstExpr(const IntConstExprNode& int_expr) {
-  std::cout << indenter_.Indent() << "IntConstExpr <" << int_expr.loc << "> "
-            << int_expr.val << ": " << int_expr.type->ToString() << '\n';
+  std::cout << indenter_.Indent() << "IntConstExpr <" << int_expr.loc << "> ";
+  if (int_expr.type->IsUnsigned()) {
+    std::cout << static_cast<std::uint64_t>(int_expr.val);
+  } else {
+    std::cout << static_cast<std::int64_t>(int_expr.val);
+  }
+  std::cout << ": " << int_expr.type->ToString() << '\n';
 }
 
 void AstDumper::VisitStrLiteralExpr(const StrLiteralExprNode& str_expr) {

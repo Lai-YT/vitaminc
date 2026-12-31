@@ -53,8 +53,9 @@ class Sigil {
     return Sigil{Sigil::Prefix::kAggregateType, name};
   }
 
-  static Sigil CreateIntegerConstant(std::int64_t int_const_val) {
-    return Sigil{int_const_val};
+  static Sigil CreateIntegerConstant(__int128 int_const_val,
+                                     bool is_unsigned = false) {
+    return Sigil{int_const_val, is_unsigned};
   }
 
   std::string Repr() const {
@@ -71,8 +72,10 @@ class Sigil {
       : prefix_{preifx}, name_{fmt::format("{}.{}", name, number)} {}
   Sigil(Prefix prefix, int number) : Sigil{prefix, "", number} {}
 
-  explicit Sigil(std::int64_t value)
-      : prefix_{Prefix::kIntegerConstant}, name_{std::to_string(value)} {}
+  explicit Sigil(__int128 value, bool is_unsigned)
+      : prefix_{Prefix::kIntegerConstant},
+        name_{is_unsigned ? std::to_string(static_cast<std::uint64_t>(value))
+                          : std::to_string(static_cast<std::int64_t>(value))} {}
 
   Prefix prefix_;
   std::string name_;

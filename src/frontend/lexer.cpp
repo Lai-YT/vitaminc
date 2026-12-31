@@ -63,10 +63,11 @@ Token Lexer::NextToken() {
 
   // Keyword.
   static auto keywords = std::array{
-      "break",  "continue", "switch", "case",   "default",  "else",   "for",
-      "do",     "if",       "int",    "char",   "unsigned", "signed", "void",
-      "return", "while",    "goto",   "struct", "union",    "enum",   "sizeof",
-      "auto",   "register", "static", "extern",
+      "break",    "continue", "switch", "case",   "default", "else",
+      "for",      "do",       "if",     "int",    "long",    "char",
+      "unsigned", "signed",   "void",   "return", "while",   "goto",
+      "struct",   "union",    "enum",   "sizeof", "auto",    "register",
+      "static",   "extern",
   };
   for (auto& kw : keywords) {
     auto len = std::strlen(kw);
@@ -121,7 +122,7 @@ Token Lexer::NextToken() {
       ++len;
     }
 
-    std::int64_t num = 0;
+    std::uint64_t num = 0;
     auto [ptr, ec] = std::from_chars(
         std::next(content_.data(), static_cast<long>(cursor_)),
         std::next(content_.data(), static_cast<long>(cursor_) + len), num);
@@ -243,7 +244,8 @@ Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len) {
   return Token{kind, loc_, content_.substr(cursor_, lex_len)};
 }
 
-Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len, std::int64_t num) {
+Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len,
+                        std::uint64_t num) {
   return Token{kind, loc_, content_.substr(cursor_, lex_len), num};
 }
 

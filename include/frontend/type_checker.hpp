@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_set>
 #include <utility>
@@ -99,7 +100,9 @@ class TypeChecker : public ModifyingAstVisitor<TypeChecker> {
   std::vector<bool> switch_already_has_default_{};
   /// @brief For the case expressions to perform conversions.
   std::vector<const Type*> switch_control_type_{};
-  std::vector<std::unordered_set<std::int64_t>> switch_case_values_{};
+  /// @note `std::set` is used because `std::hash<__int128>` is not provided in
+  /// standard C++17.
+  std::vector<std::set<__int128>> switch_case_values_{};
 
   const Type* func_return_type_ = nullptr;
   bool func_has_return_ = false;
@@ -128,8 +131,8 @@ class TypeChecker : public ModifyingAstVisitor<TypeChecker> {
   NonNullUniquePtr<Type> UsualArithmeticConvert_(
       NonNullUniquePtr<ExprNode>& lhs, NonNullUniquePtr<ExprNode>& rhs);
   /// @brief Computes `int_const_val` for a cast from `expr` to `target_type`.
-  std::optional<std::int64_t> FoldCastConst_(const Type& target_type,
-                                             const ExprNode& expr) const;
+  std::optional<__int128> FoldCastConst_(const Type& target_type,
+                                         const ExprNode& expr) const;
 
   template <typename... Args>
   [[noreturn]] void ErrorAt_(const Location& loc,

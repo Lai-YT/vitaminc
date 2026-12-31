@@ -35,7 +35,9 @@ bool Type::IsCharacter() const noexcept {
 }
 
 bool Type::IsInteger() const noexcept {
-  return Is<Int32Type, UInt32Type, EnumType>() || IsCharacter();
+  return Is<Int32Type, UInt32Type, LongType, ULongType, LongLongType,
+            ULongLongType, EnumType>() ||
+         IsCharacter();
 }
 
 bool Type::IsArithmetic() const noexcept {
@@ -51,11 +53,34 @@ bool Type::IsScalar() const noexcept {
 }
 
 bool Type::IsSigned() const noexcept {
-  return Is<CharType, SCharType, Int32Type, EnumType>();
+  return Is<CharType, SCharType, Int32Type, LongType, LongLongType, EnumType>();
 }
 
 bool Type::IsUnsigned() const noexcept {
-  return Is<UCharType, UInt32Type>();
+  return Is<UCharType, UInt32Type, ULongType, ULongLongType>();
+}
+
+bool Type::Is64BitScalar() const noexcept {
+  return IsScalar() &&
+         size() == 8;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
+}
+
+int Type::IntegerRank() const noexcept {
+  assert(IsInteger() && "not an integer type");
+
+  if (IsCharacter()) {
+    return 1;
+  }
+  if (Is<Int32Type, UInt32Type, EnumType>()) {
+    return 2;
+  }
+  if (Is<LongType, ULongType>()) {
+    return 3;
+  }
+  if (Is<LongLongType, ULongLongType>()) {
+    return 4;
+  }
+  return 0;
 }
 
 bool UnknownType::IsEqual(const Type& that) const noexcept {
@@ -113,6 +138,86 @@ NonNullUniquePtr<Type> UInt32Type::Clone() const {
 }
 
 bool UInt32Type::ConvertibleHook_(const Type& that) const noexcept {
+  return that.IsArithmetic();
+}
+
+bool LongType::IsEqual(const Type& that) const noexcept {
+  return that.Is<LongType>();
+}
+
+std::size_t LongType::size() const {
+  return 8;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
+}
+
+std::string LongType::ToString() const {
+  return "long";
+}
+
+NonNullUniquePtr<Type> LongType::Clone() const {
+  return MakeNonNullUniquePtr<LongType>();
+}
+
+bool LongType::ConvertibleHook_(const Type& that) const noexcept {
+  return that.IsArithmetic();
+}
+
+bool ULongType::IsEqual(const Type& that) const noexcept {
+  return that.Is<ULongType>();
+}
+
+std::size_t ULongType::size() const {
+  return 8;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
+}
+
+std::string ULongType::ToString() const {
+  return "unsigned long";
+}
+
+NonNullUniquePtr<Type> ULongType::Clone() const {
+  return MakeNonNullUniquePtr<ULongType>();
+}
+
+bool ULongType::ConvertibleHook_(const Type& that) const noexcept {
+  return that.IsArithmetic();
+}
+
+bool LongLongType::IsEqual(const Type& that) const noexcept {
+  return that.Is<LongLongType>();
+}
+
+std::size_t LongLongType::size() const {
+  return 8;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
+}
+
+std::string LongLongType::ToString() const {
+  return "long long";
+}
+
+NonNullUniquePtr<Type> LongLongType::Clone() const {
+  return MakeNonNullUniquePtr<LongLongType>();
+}
+
+bool LongLongType::ConvertibleHook_(const Type& that) const noexcept {
+  return that.IsArithmetic();
+}
+
+bool ULongLongType::IsEqual(const Type& that) const noexcept {
+  return that.Is<ULongLongType>();
+}
+
+std::size_t ULongLongType::size() const {
+  return 8;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
+}
+
+std::string ULongLongType::ToString() const {
+  return "unsigned long long";
+}
+
+NonNullUniquePtr<Type> ULongLongType::Clone() const {
+  return MakeNonNullUniquePtr<ULongLongType>();
+}
+
+bool ULongLongType::ConvertibleHook_(const Type& that) const noexcept {
   return that.IsArithmetic();
 }
 

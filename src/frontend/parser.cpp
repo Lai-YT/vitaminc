@@ -6,6 +6,7 @@
 #include <array>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -75,8 +76,8 @@ std::vector<NonNullUniquePtr<Type>> CloneParamTypes(
 
 bool IsDeclarationSpecifierStart(const Token& tok) {
   static auto decl_specs = std::array{
-      "void",   "int",   "char", "unsigned", "signed",
-      "struct", "union", "enum", "extern",   "static",
+      "void",   "int",   "long", "char",   "unsigned", "signed",
+      "struct", "union", "enum", "extern", "static",
   };
   return tok.kind == TokenKind::kKeyword &&
          std::find(decl_specs.begin(), decl_specs.end(), tok.lex) !=
@@ -304,45 +305,86 @@ Parser::DeclSpec Parser::DeclarationSpecifiers_() {
   return {std::move(type_spec), storage_class};
 }
 
-// type_specifier = "void" | "char" ("unsigned" | "signed")? |
-//                  "int" ("unsigned" | "signed")? |
-//                  "unsigned" ("char" | "int"?) |
-//                  "signed" ("char" | "int"?) |
-//                  struct_or_union_specifier | enum_specifier
+// type_specifier = ("void" | "char" | "int" | "long" | "signed" | "unsigned")+
+//                | struct_or_union_specifier | enum_specifier
 Parser::TypeSpec Parser::TypeSpecifier_() {
-  if (Match_("void")) {
-    return MakeNonNullUniquePtr<VoidType>();
+  enum : std::uint16_t {
+    kVoid = 1u << 0,
+    kChar = 1u << 2,
+    kInt = 1u << 4,
+    kLong = 1u << 6,
+    kSigned = 1u << 8,
+    kUnsigned = 1u << 9,
+  };
+
+  std::uint16_t specifiers = 0;
+  Token first_tok = Peek_();
+
+  while (true) {
+    if (Match_("void")) {
+      specifiers += kVoid;
+    } else if (Match_("char")) {
+      specifiers += kChar;
+    } else if (Match_("int")) {
+      specifiers += kInt;
+    } else if (Match_("long")) {
+      specifiers += kLong;
+    } else if (Match_("signed")) {
+      specifiers |= kSigned;
+    } else if (Match_("unsigned")) {
+      specifiers |= kUnsigned;
+    } else {
+      break;
+    }
   }
-  if (Match_("char")) {
-    if (Match_("unsigned")) {
+
+  switch (specifiers) {
+    case 0:
+      break;
+
+    case kVoid:
+      return MakeNonNullUniquePtr<VoidType>();
+
+    case kChar:
+    case kSigned + kChar:
+      return MakeNonNullUniquePtr<CharType>();
+
+    case kUnsigned + kChar:
       return MakeNonNullUniquePtr<UCharType>();
-    }
-    if (Match_("signed")) {
-      return MakeNonNullUniquePtr<SCharType>();
-    }
-    return MakeNonNullUniquePtr<CharType>();
-  }
-  if (Match_("int")) {
-    if (Match_("unsigned")) {
+
+    case kInt:
+    case kSigned:
+    case kSigned + kInt:
+      return MakeNonNullUniquePtr<Int32Type>();
+
+    case kUnsigned:
+    case kUnsigned + kInt:
       return MakeNonNullUniquePtr<UInt32Type>();
-    }
-    Match_("signed");
-    return MakeNonNullUniquePtr<Int32Type>();
+
+    case kLong:
+    case kLong + kInt:
+    case kSigned + kLong:
+    case kSigned + kLong + kInt:
+      return MakeNonNullUniquePtr<LongType>();
+
+    case kUnsigned + kLong:
+    case kUnsigned + kLong + kInt:
+      return MakeNonNullUniquePtr<ULongType>();
+
+    case kLong + kLong:
+    case kLong + kLong + kInt:
+    case kSigned + kLong + kLong:
+    case kSigned + kLong + kLong + kInt:
+      return MakeNonNullUniquePtr<LongLongType>();
+
+    case kUnsigned + kLong + kLong:
+    case kUnsigned + kLong + kLong + kInt:
+      return MakeNonNullUniquePtr<ULongLongType>();
+
+    default:
+      ErrorToken_(first_tok, "invalid type specifier");
   }
-  if (Match_("unsigned")) {
-    if (Match_("char")) {
-      return MakeNonNullUniquePtr<UCharType>();
-    }
-    Match_("int");
-    return MakeNonNullUniquePtr<UInt32Type>();
-  }
-  if (Match_("signed")) {
-    if (Match_("char")) {
-      return MakeNonNullUniquePtr<SCharType>();
-    }
-    Match_("int");
-    return MakeNonNullUniquePtr<Int32Type>();
-  }
+
   if (Check_("struct") || Check_("union")) {
     return StructOrUnionSpecifier_();
   }

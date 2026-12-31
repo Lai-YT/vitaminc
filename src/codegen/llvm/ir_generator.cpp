@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <iosfwd>
 #include <stdexcept>
 #include <string>
@@ -378,6 +379,9 @@ class LlvmInitializerGenerator
       if (type.IsCharacter()) {
         return ctx_.builder.getInt8(*init.int_const_val);
       }
+      if (type.Is64BitScalar()) {
+        return ctx_.builder.getInt64(*init.int_const_val);
+      }
       assert(type.IsInteger());
       return ctx_.builder.getInt32(*init.int_const_val);
     }
@@ -720,9 +724,15 @@ void LlvmIrGenerator::VisitIdLabeledStmt(
 void LlvmIrGenerator::VisitCaseStmt(const CaseStmtNode& case_stmt) {
   assert(case_stmt.expr->int_const_val);
   const auto value = *case_stmt.expr->int_const_val;
-  auto* val = llvm::ConstantInt::get(ctx_->builder.getInt32Ty(), value, true);
+  auto* cond_type =
+      ctx_->builder_helper.GetOrCreateLLVMType(*case_stmt.expr->type);
+  auto* val = llvm::ConstantInt::get(cond_type, value,
+                                     !case_stmt.expr->type->IsUnsigned());
 
-  auto case_label = "case_" + std::to_string(value);
+  auto case_label =
+      "case_" + (case_stmt.expr->type->IsUnsigned()
+                     ? std::to_string(static_cast<std::uint64_t>(value))
+                     : std::to_string(static_cast<std::int64_t>(value)));
   auto* case_bb = llvm::BasicBlock::Create(ctx_->llvm_ctx, case_label,
                                            ctx_->builder_helper.CurrFunc());
 
@@ -791,7 +801,7 @@ llvm::Value* LlvmExprCodeGenerator::VisitIntConstExpr(
   // NOTE: LLVM Constant does not generate IR code, it can be used directly.
   return llvm::ConstantInt::get(
       ctx_.builder_helper.GetOrCreateLLVMType(*int_expr.type), int_expr.val,
-      true);
+      !int_expr.type->IsUnsigned());
 }
 
 llvm::Value* LlvmExprCodeGenerator::VisitStrLiteralExpr(
@@ -1169,7 +1179,7 @@ llvm::Value* LlvmExprCodeGenerator::VisitBinaryExpr(
         if (rhs->type->IsInteger()) {
           auto* ptr = Visit(*lhs);
           auto* index = Visit(*rhs);
-          index = ctx_.builder.CreateMul(index, ctx_.builder.getInt32(-1));
+          index = ctx_.builder.CreateNeg(index);
           auto* base_type = ctx_.builder_helper.GetOrCreateLLVMType(
               lhs->type->As<PtrType>()->base_type());
           return ctx_.builder.CreateGEP(base_type, ptr, {index});

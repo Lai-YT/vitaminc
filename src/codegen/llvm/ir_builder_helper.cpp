@@ -58,6 +58,8 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
     return builder_.getVoidTy();
   } else if (type.Is<Int32Type, UInt32Type, EnumType>()) {
     return builder_.getInt32Ty();
+  } else if (type.Is<LongType, ULongType, LongLongType, ULongLongType>()) {
+    return builder_.getInt64Ty();
   } else if (type.IsCharacter()) {
     return builder_.getInt8Ty();
   } else if (type.Is<PtrType>()) {
