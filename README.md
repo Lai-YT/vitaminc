@@ -1,71 +1,58 @@
-# VitaminC
+# VitaminC 🍋
 
 [![CI](https://github.com/Lai-YT/vitaminc/actions/workflows/ci.yml/badge.svg)](https://github.com/Lai-YT/vitaminc/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/Lai-YT/vitaminc/graph/badge.svg?token=7D6GR3KA1K)](https://codecov.io/gh/Lai-YT/vitaminc)
 
-VitaminC 🍋 is an educational C compiler frontend written in C++. As a frontend, it generates [intermediate representations](https://en.wikipedia.org/wiki/Intermediate_representation) (IR). The compilation phases—lexer, parser, type checker, and IR generator—are carefully designed as individual classes.
+An educational C compiler frontend written in C++17. Supports a subset of C99 and emits [QBE IR](https://c9x.me/compile/) or [LLVM IR](https://llvm.org/docs/LangRef.html). Organized into lexer, parser, type checker, and IR generator stages.
 
 ## Features
 
-This project demonstrates the implementation of a C compiler frontend. It currently supports generating both [QBE IR](https://c9x.me/compile/) and [LLVM IR](https://llvm.org/docs/LangRef.html).
+The compiler focuses on core C99 language features and common programming patterns rather than full standard conformance.
 
-The compiler primarily targets C99, with the goal of ensuring that programs accepted by this compiler are also valid C99 programs. It is not intended to be a fully conforming C implementation, but aims to support the core language features and common programming patterns.
+### Supported
 
-### Supported Features
-
-- **Expressions:** Arithmetic, relational, logical, bitwise, assignment, conditional (`?:`), comma, and cast expressions, with integer promotions and the usual arithmetic conversions.
-- **Statements:** C99 statement forms, including `switch`, `do-while`, `goto`, and nested compound statements.
-- **Type system:**
-  - Integer types: `char`, `signed char`, `unsigned char`, `int`, `unsigned int`, and enumerations.
-  - Derived types: pointers, arrays, functions, structures, and unions.
-  - Arbitrarily nested combinations of derived types, including function pointers and pointers to arrays.
-- **Declarations:** Variable and function declarations and definitions, as well as structure, union, and enumeration types. `extern` and `static` storage-class specifiers[^auto-register], with linkage and storage-duration semantics.
-- **Initialization:** Scalar and string initializers, as well as nested initializer lists for arrays, structures, and unions.
+- **Expressions:** Arithmetic, comparison, logical, bitwise, assignment, `?:`, comma, and casts; integer promotions and usual arithmetic conversions.
+- **Statements:** All C99 forms, including `switch`, `do-while`, `goto`, and nested blocks.
+- **Types:** Integer types (`char`, `signed char`, `unsigned char`, `int`, `unsigned int`, enums); pointers, arrays, functions, structs, and unions; arbitrary derived-type nesting.
+- **Declarations:** Variables, functions, structs, unions, enums; `extern` and `static` storage classes.[^auto-register]
+- **Initializers:** Scalars, strings, and nested array/struct/union initializer lists.
 - **Constants:** Integer constants, character constants, and string literals.
 
-[^auto-register]: `auto` and `register` are accepted but ignored. `auto` has no effect on storage duration or linkage, while `register` suggests register storage without requiring it. The additional semantic constraints imposed by `register` are not enforced.
+[^auto-register]: `auto` and `register` are accepted but ignored. `register` constraints are not enforced.
 
-### Limitations
+### Known gaps
 
-- **Preprocessing:** Preprocessor directives such as `#include` and `#define`; source files must be preprocessed separately.[^preprocess]
-- **Types:** Floating-point types and operations, type qualifiers (`const`, `volatile`), and function specifiers (`inline`).
-- **Declarations:** `typedef`, tentative definitions, VLAs, and in-place structure and union type declarations within other structures or unions. Previously declared structure and union types can be used as members.
-- **Constants:** Integer and string literal suffixes. Character constants are limited to standard characters and simple escape sequences, with `\0` as the only supported numeric escape.
-- **Initializers:** Designated initializers.[^designator]
-- **Memory layout:** Structure and union members are laid out without padding (effectively packed).
-- **Optimization:** No optimization passes on the generated IR.
+- **Preprocessor:** No preprocessing; preprocess input separately.[^preprocess]
+- **Types:** No floating point, type qualifiers (`const`, `volatile`), or `inline`.
+- **Declarations:** No `typedef`, tentative definitions, VLAs, or inline struct/union declarations inside other aggregates. Previously declared aggregate types are allowed as members.
+- **Constants:** No integer/string suffixes. Character constants support standard characters and simple escapes; `\0` is the only numeric escape.
+- **Initializers:** No designated initializers.[^designator]
+- **Layout:** Struct/union members are packed (no padding).
+- **Optimization:** No IR optimization passes.
 
-[^preprocess]: When using Clang for preprocessing, pass `-P` together with `-E` to suppress `#line` directives in the preprocessed output.
-[^designator]: Designated initializers were previously implemented for simple cases. However, supporting nested designators involving structures, unions, and arrays would substantially increase implementation complexity, so the feature was dropped.
+[^preprocess]: With Clang, use `-E -P` to suppress `#line` directives.
+[^designator]: Simple designated initializers were previously supported. Nested designators across structs, unions, and arrays were dropped due to implementation complexity.
 
-## Prerequisites
+## Dependencies
 
-- A C++ compiler that supports C++17.
-- [GNU Make](https://www.gnu.org/software/make/): for building the project.
-- [QBE](https://c9x.me/compile/releases.html): for compiling QBE IR to assembly.
-- [LLVM-18 and Clang-18](https://releases.llvm.org/): for generating LLVM IR, compiling it to assembly, and driving the assembler and linker.
-- [cxxopts](https://github.com/jarro2783/cxxopts): for command-line argument parsing.
-- [fmt](https://fmt.dev/latest/index.html): for modern C++ formatting.
-- (test-only) [FileCheck](https://llvm.org/docs/CommandGuide/FileCheck.html): for pattern-matched output testing.
+- C++17 compiler
+- [GNU Make](https://www.gnu.org/software/make/)
+- [QBE](https://c9x.me/compile/releases.html): QBE IR backend
+- [LLVM 18 + Clang 18](https://releases.llvm.org/): LLVM IR backend, assembler, and linker driver
+- [cxxopts](https://github.com/jarro2783/cxxopts): CLI parsing
+- [fmt](https://fmt.dev/latest/index.html): formatting
+- [FileCheck](https://llvm.org/docs/CommandGuide/FileCheck.html): tests only
 
-> [!NOTE]
-> We provide installation scripts under the `scripts/` directory to install some of the prerequisites. You can run the corresponding script to install the prerequisites or to see what versions we are using.
+Install scripts are in `scripts/`; run one to install a dependency or check the expected version.
 
 ## Build
 
-To build the project, run the following command:
-
 ```console
 make
+make test  # requires FileCheck
 ```
 
-This will generate an executable named `vitaminc`.
-
-If you have _FileCheck_ installed, you can run the tests with:
-
-```console
-make test
-```
+Build output: `./vitaminc`.
 
 ## Usage
 
@@ -87,25 +74,24 @@ Usage:
 
 ## Examples
 
-The [`examples/`](examples/) directory contains sample programs demonstrating the compiler's language support and compilation capabilities.
+See [`examples/`](examples/) for sample inputs.
 
-- [Conway's Game of Life](examples/life/): A multi-file implementation demonstrating structures, arrays, function pointers, and linking multiple translation units.
+- [Conway's Game of Life](examples/life/) — multi-TU example using structs, arrays, function pointers, and linking.
 
 ## Design
 
-The compiler frontend consists of four main stages:
+The compiler frontend consists of four stages:
 
-1. **Lexical Analysis:** A lexer scans the source code and produces a sequence of tokens.
-2. **Syntax Analysis:** A hand-written recursive-descent parser consumes the tokens and constructs an Abstract Syntax Tree (AST).
-3. **Semantic Analysis:** The type checker resolves types, manages scopes and symbol tables, and verifies that declarations and expressions satisfy the language's type constraints.
-4. **IR Generation:** The IR generator traverses the AST and emits the selected intermediate representation (QBE IR or LLVM IR).
+1. **Lexing:** Scan source code into tokens.
+2. **Parsing:** A hand-written recursive-descent parser builds an AST.
+3. **Semantic Analysis:** Resolve types, manage scopes and symbol tables, and validate declarations and expressions.
+4. **IR Generation:** Traverse the AST and emit QBE IR or LLVM IR.
 
-The compiler frontend does not perform optimization passes on the generated IR.
-The remaining compilation stages are handled by external tools invoked through the compiler driver:
+No IR optimization is performed by the frontend. Remaining stages are delegated to external tools through the compiler driver:
 
-- **Backend Code Generation:** QBE or Clang/LLVM compiles the generated IR into assembly.
-- **Assembly:** The assembler translates assembly code into object files.
-- **Linking:** The linker combines object files and resolves external symbols to produce the final executable.
+- **Codegen:** QBE or Clang/LLVM lowers IR to assembly.
+- **Assembly:** Assemble into object files.
+- **Linking:** Resolve external symbols and produce the executable.
 
 ## License
 
