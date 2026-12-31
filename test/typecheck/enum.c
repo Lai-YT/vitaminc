@@ -22,13 +22,15 @@ int main() {
   enum {
     MONDAY = 1,
     TUESDAY,
-    WEDNESDAY,
+    WEDNESDAY = TUESDAY + 1,
     THURSDAY,
     FRIDAY = 5,
     SATURDAY,
     SUNDAY,
   } w = MONDAY;
   int t = TUESDAY;
+
+  enum E { E = sizeof(enum E*) };
 
   return 0;
 }
@@ -69,6 +71,10 @@ int main() {
 // CHECK-NEXT:               IntConstExpr <23:14> 1: int
 // CHECK-NEXT:             EnumConstDecl <24:5> TUESDAY: int
 // CHECK-NEXT:             EnumConstDecl <25:5> WEDNESDAY: int
+// CHECK-NEXT:               BinaryExpr <25:25> int +
+// CHECK-NEXT:                 IdExpr <25:17> TUESDAY: int
+// CHECK-NEXT:                   IntConstExpr <25:17> 2: int
+// CHECK-NEXT:                 IntConstExpr <25:27> 1: int
 // CHECK-NEXT:             EnumConstDecl <26:5> THURSDAY: int
 // CHECK-NEXT:             EnumConstDecl <27:5> FRIDAY: int
 // CHECK-NEXT:               IntConstExpr <27:14> 5: int
@@ -81,6 +87,11 @@ int main() {
 // CHECK-NEXT:           VarDecl <31:7> t: int
 // CHECK-NEXT:             IdExpr <31:11> TUESDAY: int
 // CHECK-NEXT:               IntConstExpr <31:11> 2: int
-// CHECK-NEXT:         ReturnStmt <33:3>
-// CHECK-NEXT:           IntConstExpr <33:10> 0: int
+// CHECK-NEXT:         DeclStmt <33:3>
+// CHECK-NEXT:           EnumDecl <33:8> enum E
+// CHECK-NEXT:             EnumConstDecl <33:12> E: int
+// CHECK-NEXT:               UnaryExpr <33:16> unsigned int sizeof
+// CHECK-NEXT:                 enum E*
+// CHECK-NEXT:         ReturnStmt <35:3>
+// CHECK-NEXT:           IntConstExpr <35:10> 0: int
 // CHECK-EMPTY:

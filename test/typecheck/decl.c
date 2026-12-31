@@ -3,6 +3,7 @@ int main() {
   int init = 0;
   int a, b = 1, c, d = init;
   uninit = d;
+  int e = e;  // UB but valid
   return a + b + c + uninit;
 }
 
@@ -26,12 +27,16 @@ int main() {
 // CHECK-NEXT:           SimpleAssignmentExpr <5:10> int
 // CHECK-NEXT:             IdExpr <5:3> uninit: int
 // CHECK-NEXT:             IdExpr <5:12> d: int
-// CHECK-NEXT:         ReturnStmt <6:3>
-// CHECK-NEXT:           BinaryExpr <6:20> int +
-// CHECK-NEXT:             BinaryExpr <6:16> int +
-// CHECK-NEXT:               BinaryExpr <6:12> int +
-// CHECK-NEXT:                 IdExpr <6:10> a: int
-// CHECK-NEXT:                 IdExpr <6:14> b: int
-// CHECK-NEXT:               IdExpr <6:18> c: int
-// CHECK-NEXT:             IdExpr <6:22> uninit: int
+// CHECK-NEXT:         DeclStmt <6:3>
+// CHECK-NEXT:           VarDecl <6:7> e: int
+// CHECK-NEXT:             IdExpr <6:11> e: int
+// CHECK-NEXT:         ReturnStmt <7:3>
+// CHECK-NEXT:           BinaryExpr <7:20> int +
+// CHECK-NEXT:             BinaryExpr <7:16> int +
+// CHECK-NEXT:               BinaryExpr <7:12> int +
+// CHECK-NEXT:                 IdExpr <7:10> a: int
+// CHECK-NEXT:                 IdExpr <7:14> b: int
+// CHECK-NEXT:               IdExpr <7:18> c: int
+// CHECK-NEXT:             IdExpr <7:22> uninit: int
 // CHECK-EMPTY:
+

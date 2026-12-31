@@ -43,6 +43,11 @@ int main() {
     int x, y;
   } p2 = {2, 2};
 
+  struct Node {
+    int v;
+    struct Node* next;
+  };
+
   return 0;
 }
 
@@ -115,6 +120,10 @@ int main() {
 // CHECK-NEXT:             InitListExpr <44:10> struct (unnamed)
 // CHECK-NEXT:               IntConstExpr <44:11> 2: int
 // CHECK-NEXT:               IntConstExpr <44:14> 2: int
-// CHECK-NEXT:         ReturnStmt <46:3>
-// CHECK-NEXT:           IntConstExpr <46:10> 0: int
+// CHECK-NEXT:         DeclStmt <46:3>
+// CHECK-NEXT:           RecordDecl <46:10> struct Node definition
+// CHECK-NEXT:             Field <47:9> v: int
+// CHECK-NEXT:             Field <48:18> next: struct Node*
+// CHECK-NEXT:         ReturnStmt <51:3>
+// CHECK-NEXT:           IntConstExpr <51:10> 0: int
 // CHECK-EMPTY:

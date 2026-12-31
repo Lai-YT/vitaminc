@@ -382,8 +382,6 @@ class TypeChecker::InitializerChecker
 };
 
 void TypeChecker::VisitVarDecl(VarDeclNode& decl) {
-  decl.type = ResolveType_(*decl.type);
-
   const bool is_file_scope = env_.CurrentScopeKind() == ScopeKind::kFile;
 
   // Determine linkage (6.2.2).
@@ -425,6 +423,39 @@ void TypeChecker::VisitVarDecl(VarDeclNode& decl) {
              "declaration of block scope identifier with linkage cannot have "
              "an initializer");
   }
+
+  assert(!decl.IsUnnamed());
+  // Two declarations in the same scope conflict if either has no linkage.
+  if (auto* prior = env_.ProbeSymbol(decl.id);
+      prior &&
+      (decl.linkage == Linkage::kNone || prior->linkage == Linkage::kNone)) {
+    ErrorAt_(decl.loc, "redefinition of '{}'", decl.id);
+  }
+
+  decl.type = ResolveType_(*decl.type);
+
+  if (decl.linkage != Linkage::kNone) {
+    // Symbols with linkage must agree across the entire translation unit.
+    if (auto* prior = linkage_symbols_.Probe(decl.id)) {
+      if (prior->linkage != decl.linkage) {
+        ErrorAt_(decl.loc, "conflicting linkage for '{}'", decl.id);
+      }
+      if (!decl.type->IsEqual(*prior->type)) {
+        ErrorAt_(decl.loc, "conflicting types for '{}'; was '{}'", decl.id,
+                 prior->type->ToString());
+      }
+    } else {
+      linkage_symbols_.Add(MakeNonNullUniquePtr<SymbolEntry>(decl, false));
+    }
+  }
+
+  // 6.2.1 p7 ... Any other identifier has scope that begins just after the
+  // completion of its declarator.
+  // `int s = sizeof(s);` is valid as the initialize is in the scope where `s`
+  // is declared. However, `int arr[] = {sizeof(arr)};` is not because the type
+  // of`arr` isn't yet complete.
+  auto* symbol = env_.AddSymbol(MakeNonNullUniquePtr<SymbolEntry>(decl, false),
+                                env_.CurrentScopeKind());
 
   // Validate type completeness and deduce array size from initializer.
   if (auto* arr_type = decl.type->As<ArrType>()) {
@@ -476,58 +507,37 @@ void TypeChecker::VisitVarDecl(VarDeclNode& decl) {
     decl.init = std::move(init);
   }
 
-  assert(!decl.IsUnnamed());
-  if (auto* local_sym = env_.ProbeSymbol(decl.id)) {
-    // Two declarations in the same scope conflict if either has no linkage.
-    if (decl.linkage == Linkage::kNone ||
-        local_sym->linkage == Linkage::kNone) {
-      ErrorAt_(decl.loc, "redefinition of '{}'", decl.id);
-    }
-  }
-
   if (decl.linkage != Linkage::kNone) {
     // Symbols with linkage must agree across the entire translation unit.
-    if (auto* linked_sym = linkage_symbols_.Probe(decl.id)) {
-      if (linked_sym->linkage != decl.linkage) {
-        ErrorAt_(decl.loc, "conflicting linkage for '{}'", decl.id);
-      }
-      if (!decl.type->IsEqual(*linked_sym->type)) {
-        ErrorAt_(decl.loc, "conflicting types for '{}'; was '{}'", decl.id,
-                 linked_sym->type->ToString());
-      }
-      if (linked_sym->has_definition && decl.IsDefinition()) {
-        ErrorAt_(decl.loc, "redefinition of '{}'", decl.id);
-      }
-      // Update incomplete type if this declaration completes it.
-      if (linked_sym->type->IsIncomplete() && !decl.type->IsIncomplete()) {
-        linked_sym->type = decl.type->Clone();
-      }
-      linked_sym->has_definition |= decl.IsDefinition();
-    } else {
-      linkage_symbols_.Add(
-          MakeNonNullUniquePtr<SymbolEntry>(decl, decl.IsDefinition()));
+    auto* linked_sym = linkage_symbols_.Probe(decl.id);
+    assert(linked_sym);
+    if (linked_sym->has_definition && decl.IsDefinition()) {
+      ErrorAt_(decl.loc, "redefinition of '{}'", decl.id);
     }
-
-    auto* symbol = env_.AddSymbol(
-        MakeNonNullUniquePtr<SymbolEntry>(decl, decl.IsDefinition()),
-        env_.CurrentScopeKind());
     // Update incomplete type if this declaration completes it.
-    if (symbol->type->IsIncomplete() && !decl.type->IsIncomplete()) {
-      symbol->type = decl.type->Clone();
+    if (linked_sym->type->IsIncomplete() && !decl.type->IsIncomplete()) {
+      linked_sym->type = decl.type->Clone();
     }
-    symbol->has_definition |= decl.IsDefinition();
-  } else {
-    auto* symbol = env_.AddSymbol(
-        MakeNonNullUniquePtr<SymbolEntry>(decl, decl.IsDefinition()),
-        env_.CurrentScopeKind());
-    symbol->has_definition |= decl.IsDefinition();
+    linked_sym->has_definition |= decl.IsDefinition();
   }
+  // Update incomplete type if this declaration completes it.
+  if (symbol->type->IsIncomplete() && !decl.type->IsIncomplete()) {
+    symbol->type = decl.type->Clone();
+  }
+  symbol->has_definition |= decl.IsDefinition();
 }
 
 void TypeChecker::VisitRecordDecl(RecordDeclNode& record_decl) {
   if (auto* type = env_.ProbeType(record_decl.id);
       type && type->has_definition && record_decl.IsDefinition()) {
     ErrorAt_(record_decl.loc, "redefinition of '{}'", record_decl.id);
+  }
+
+  // 6.2.1 p7 Structure, union, and enumeration tags have scope that begins just
+  // after the appearance of the tag in a type specifier that declares the tag
+  if (!record_decl.IsUnnamed()) {
+    auto decl_type = MakeNonNullUniquePtr<TypeEntry>(record_decl, false);
+    env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
   }
 
   // For definitions, resolve the fields' type.
@@ -547,16 +557,13 @@ void TypeChecker::VisitRecordDecl(RecordDeclNode& record_decl) {
       record_decl.type =
           MakeNonNullUniquePtr<UnionType>(record_decl.id, std::move(fields));
     }
-  }
 
-  if (!record_decl.IsUnnamed()) {
-    // If there's already a declaration; update its type.
-    if (auto* type = env_.ProbeType(record_decl.id)) {
+    if (!record_decl.IsUnnamed()) {
+      // Update the type.
+      auto* type = env_.ProbeType(record_decl.id);
+      assert(type);
       type->type = record_decl.type->Clone();
-    } else {
-      auto decl_type = MakeNonNullUniquePtr<TypeEntry>(
-          record_decl, record_decl.IsDefinition());
-      env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
+      type->has_definition = true;
     }
   }
 }
@@ -583,6 +590,13 @@ void TypeChecker::VisitEnumDecl(EnumDeclNode& enum_decl) {
   // NOTE: There's no forward declaration for enum.
   if (env_.ProbeType(enum_decl.id)) {
     ErrorAt_(enum_decl.loc, "redefinition of '{}'", enum_decl.id);
+  }
+
+  // 6.2.1 p7 Structure, union, and enumeration tags have scope that begins just
+  // after the appearance of the tag in a type specifier that declares the tag.
+  if (!enum_decl.IsUnnamed()) {
+    auto decl_type = MakeNonNullUniquePtr<TypeEntry>(enum_decl, false);
+    env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
   }
 
   // Set the value of the enumerators.
@@ -622,15 +636,15 @@ void TypeChecker::VisitEnumDecl(EnumDeclNode& enum_decl) {
     env_.AddSymbol(std::move(symbol), env_.CurrentScopeKind());
     next_value = value + 1;
   }
+
   if (!enum_decl.IsUnnamed()) {
-    auto decl_type = MakeNonNullUniquePtr<TypeEntry>(enum_decl, true);
-    env_.AddType(std::move(decl_type), env_.CurrentScopeKind());
+    auto* symbol = env_.LookUpType(enum_decl.id);
+    assert(symbol);
+    symbol->has_definition = true;
   }
 }
 
 void TypeChecker::VisitFuncDecl(FuncDeclNode& func_decl) {
-  func_decl.type = ResolveType_(*func_decl.type);
-
   auto func_symbol_scope = ScopeKind::kFile;
   if (func_decl.IsDefinition()) {
     // This invariant is enforced by the grammar.
@@ -674,11 +688,6 @@ void TypeChecker::VisitFuncDecl(FuncDeclNode& func_decl) {
     if (linked_sym->has_definition && func_decl.IsDefinition()) {
       ErrorAt_(func_decl.loc, "redefinition of '{}'", func_decl.id);
     }
-    // The function type must be resolved at this point.
-    if (!func_decl.type->IsEqual(*linked_sym->type)) {
-      ErrorAt_(func_decl.loc, "conflicting types for '{}'; was '{}'",
-               func_decl.id, linked_sym->type->ToString());
-    }
   }
 
   if (func_decl.IsDefinition()) {
@@ -693,6 +702,9 @@ void TypeChecker::VisitFuncDecl(FuncDeclNode& func_decl) {
   for (auto& parameter : func_decl.parameters) {
     Visit(*parameter);
   }
+
+  func_decl.type = ResolveType_(*func_decl.type);
+
   // The type of some parameters may be decayed to pointer type.
   // The type of the function should be updated accordingly.
   auto decayed_param_types = std::vector<NonNullUniquePtr<Type>>{};
@@ -704,12 +716,18 @@ void TypeChecker::VisitFuncDecl(FuncDeclNode& func_decl) {
   func_decl.type = MakeNonNullUniquePtr<FuncType>(
       func_type->return_type().Clone(), std::move(decayed_param_types),
       func_type->IsVariadic());
+  // 6.2.1 p7 ... Any other identifier has scope that begins just after the
+  // completion of its declarator.
   auto symbol =
       MakeNonNullUniquePtr<SymbolEntry>(func_decl, func_decl.IsDefinition());
   auto* added_sym = env_.AddSymbol(std::move(symbol), func_symbol_scope);
   added_sym->has_definition |= func_decl.IsDefinition();
 
   if (auto* linked_sym = linkage_symbols_.Probe(func_decl.id)) {
+    if (!func_decl.type->IsEqual(*linked_sym->type)) {
+      ErrorAt_(func_decl.loc, "conflicting types for '{}'; was '{}'",
+               func_decl.id, linked_sym->type->ToString());
+    }
     linked_sym->has_definition |= func_decl.IsDefinition();
   } else {
     linkage_symbols_.Add(

@@ -18,6 +18,8 @@ struct S foo() {
   return s;
 }
 
+int vla(int n, int arr[sizeof(n)]);
+
 // CHECK: TransUnit <invalid loc>
 // CHECK-NEXT:   ExternDecl <1:1>
 // CHECK-NEXT:     DeclStmt <1:1>
@@ -59,4 +61,9 @@ struct S foo() {
 // CHECK-NEXT:           VarDecl <17:12> s: struct S
 // CHECK-NEXT:         ReturnStmt <18:3>
 // CHECK-NEXT:           IdExpr <18:10> s: struct S
+// CHECK-NEXT:   ExternDecl <21:1>
+// CHECK-NEXT:     DeclStmt <21:1>
+// CHECK-NEXT:       FuncDecl <21:5> vla: int (int, int*)
+// CHECK-NEXT:         Param <21:13> n: int
+// CHECK-NEXT:         Param <21:20> arr: int*
 // CHECK-EMPTY:
