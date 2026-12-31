@@ -1285,10 +1285,10 @@ std::vector<NonNullUniquePtr<ExprNode>> Parser::ArgListOpt_() {
 
 [[noreturn]] void Parser::ErrorToken_(const Token& tok,
                                       std::string_view msg) const {
-  ErrorAt(lexer_.filename(), lexer_.content(), tok.loc, msg);
+  ErrorAt(lexer_.filename(), lexer_.content(), tok.loc, "{}", msg);
 }
 
 [[noreturn]] void Parser::ErrorAt_(const Location& loc,
                                    std::string_view msg) const {
-  ErrorAt(lexer_.filename(), lexer_.content(), loc, msg);
+  ErrorAt(lexer_.filename(), lexer_.content(), loc, "{}", msg);
 }
