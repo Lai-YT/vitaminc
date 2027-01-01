@@ -8,6 +8,15 @@ int main() {
   for (int i = 0; i < 5; i = i + 1) {
     j = j + 1;
   }
+  // CHECK: 5
+  printf("%d\n", j);
+
+  int i = 0;
+  for (; i < 5;) {
+    j = j + 1;
+    i = i + 1;
+  }
+  // CHECK-NEXT: 10
   printf("%d\n", j);
 
   //
@@ -19,9 +28,7 @@ int main() {
       k = k + 1;
     }
   }
+  // CHECK-NEXT: 25
   printf("%d\n", k);
   return 0;
 }
-
-// CHECK: 5
-// CHECK-NEXT: 25
