@@ -77,8 +77,8 @@ class Parser {
   DeclSpec DeclarationSpecifiers_();
   TypeSpec TypeSpecifier_();
   NonNullUniquePtr<RecordDeclNode> StructOrUnionSpecifier_();
-  std::vector<NonNullUniquePtr<FieldNode>> StructDeclarationList_();
-  std::vector<NonNullUniquePtr<FieldNode>> StructDeclaration_();
+  std::vector<NonNullUniquePtr<DeclNode>> StructDeclarationList_();
+  std::vector<NonNullUniquePtr<DeclNode>> StructDeclaration_();
   /// @return The type represented by the type specifier, whether specified
   /// directly or through a declaration.
   NonNullUniquePtr<Type> ExtractDeclaredType_(const TypeSpec&) const;

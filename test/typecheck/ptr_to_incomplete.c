@@ -69,14 +69,14 @@ int main(void) {
 // CHECK-NEXT:   ExternDecl <4:1>
 // CHECK-NEXT:     DeclStmt <4:1>
 // CHECK-NEXT:       RecordDecl <4:8> struct S definition
-// CHECK-NEXT:         Field <5:7> x: int
+// CHECK-NEXT:         FieldDecl <5:7> x: int
 // CHECK-NEXT:   ExternDecl <8:1>
 // CHECK-NEXT:     DeclStmt <8:1>
 // CHECK-NEXT:       VarDecl <8:18> imp: struct Implicit*
 // CHECK-NEXT:   ExternDecl <9:1>
 // CHECK-NEXT:     DeclStmt <9:1>
 // CHECK-NEXT:       RecordDecl <9:8> struct Implicit definition
-// CHECK-NEXT:         Field <10:7> y: int
+// CHECK-NEXT:         FieldDecl <10:7> y: int
 // CHECK-NEXT:   ExternDecl <13:1>
 // CHECK-NEXT:     DeclStmt <13:1>
 // CHECK-NEXT:       RecordDecl <13:7> union U
@@ -86,12 +86,12 @@ int main(void) {
 // CHECK-NEXT:   ExternDecl <15:1>
 // CHECK-NEXT:     DeclStmt <15:1>
 // CHECK-NEXT:       RecordDecl <15:7> union U definition
-// CHECK-NEXT:         Field <16:7> a: int
-// CHECK-NEXT:         Field <17:8> b: char
+// CHECK-NEXT:         FieldDecl <16:7> a: int
+// CHECK-NEXT:         FieldDecl <17:8> b: char
 // CHECK-NEXT:   ExternDecl <20:1>
 // CHECK-NEXT:     DeclStmt <20:1>
 // CHECK-NEXT:       RecordDecl <20:8> struct Outer definition
-// CHECK-NEXT:         Field <21:7> outer_val: int
+// CHECK-NEXT:         FieldDecl <21:7> outer_val: int
 // CHECK-NEXT:   ExternDecl <24:1>
 // CHECK-NEXT:     FuncDecl <24:5> main: int () definition
 // CHECK-NEXT:       CompoundStmt <24:16>
@@ -107,11 +107,11 @@ int main(void) {
 // CHECK-NEXT:           VarDecl <28:16> early: struct Node*
 // CHECK-NEXT:         DeclStmt <29:3>
 // CHECK-NEXT:           RecordDecl <29:10> struct List definition
-// CHECK-NEXT:             Field <30:18> head: struct Node*
+// CHECK-NEXT:             FieldDecl <30:18> head: struct Node*
 // CHECK-NEXT:         DeclStmt <32:3>
 // CHECK-NEXT:           RecordDecl <32:10> struct Node definition
-// CHECK-NEXT:             Field <33:9> v: int
-// CHECK-NEXT:             Field <34:18> next: struct Node*
+// CHECK-NEXT:             FieldDecl <33:9> v: int
+// CHECK-NEXT:             FieldDecl <34:18> next: struct Node*
 // CHECK-NEXT:         DeclStmt <36:3>
 // CHECK-NEXT:           VarDecl <36:15> one: struct Node
 // CHECK-NEXT:             InitListExpr <36:21> struct Node
@@ -174,7 +174,7 @@ int main(void) {
 // CHECK-NEXT:         CompoundStmt <52:3>
 // CHECK-NEXT:           DeclStmt <53:5>
 // CHECK-NEXT:             RecordDecl <53:12> struct Outer definition
-// CHECK-NEXT:               Field <54:11> inner_val: int
+// CHECK-NEXT:               FieldDecl <54:11> inner_val: int
 // CHECK-NEXT:           DeclStmt <56:5>
 // CHECK-NEXT:             VarDecl <56:9> v4: int
 // CHECK-NEXT:               RecordMemExpr <56:14> ->outer_val: int

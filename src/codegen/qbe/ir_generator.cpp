@@ -679,7 +679,7 @@ void QbeIrGenerator::VisitRecordDecl(const RecordDeclNode& record_decl) {
   /* Do nothing because this node only declares a type. */
 }
 
-void QbeIrGenerator::VisitField(const FieldNode& field) {
+void QbeIrGenerator::VisitFieldDecl(const FieldDeclNode& field) {
   /* Do nothing because this node only declares a member type in a record. */
 }
 

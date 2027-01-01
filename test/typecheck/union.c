@@ -42,16 +42,16 @@ int main() {
 // CHECK-NEXT:           RecordDecl <3:9> union u
 // CHECK-NEXT:         DeclStmt <5:3>
 // CHECK-NEXT:           RecordDecl <5:9> union shape definition
-// CHECK-NEXT:             Field <6:9> square: int
-// CHECK-NEXT:             Field <7:9> circle: int
-// CHECK-NEXT:             Field <8:9> triangle: int
+// CHECK-NEXT:             FieldDecl <6:9> square: int
+// CHECK-NEXT:             FieldDecl <7:9> circle: int
+// CHECK-NEXT:             FieldDecl <8:9> triangle: int
 // CHECK-NEXT:         DeclStmt <11:3>
 // CHECK-NEXT:           RecordDecl <11:8> union (unnamed) definition
-// CHECK-NEXT:             Field <12:9> a: int
-// CHECK-NEXT:             Field <13:9> b: int
-// CHECK-NEXT:             Field <14:9> c: int
-// CHECK-NEXT:             Field <15:9> d: int
-// CHECK-NEXT:             Field <16:9> e: int
+// CHECK-NEXT:             FieldDecl <12:9> a: int
+// CHECK-NEXT:             FieldDecl <13:9> b: int
+// CHECK-NEXT:             FieldDecl <14:9> c: int
+// CHECK-NEXT:             FieldDecl <15:9> d: int
+// CHECK-NEXT:             FieldDecl <16:9> e: int
 // CHECK-NEXT:           VarDecl <17:5> u: union (unnamed)
 // CHECK-NEXT:         DeclStmt <21:3>
 // CHECK-NEXT:           VarDecl <21:15> s: union shape
@@ -72,8 +72,8 @@ int main() {
 // CHECK-NEXT:             IdExpr <27:3> s: union shape
 // CHECK-NEXT:         DeclStmt <29:3>
 // CHECK-NEXT:           RecordDecl <29:9> union birth_place definition
-// CHECK-NEXT:             Field <30:9> tw: int
-// CHECK-NEXT:             Field <31:9> us: int
+// CHECK-NEXT:             FieldDecl <30:9> tw: int
+// CHECK-NEXT:             FieldDecl <31:9> us: int
 // CHECK-NEXT:           VarDecl <32:5> yt: union birth_place
 // CHECK-NEXT:             InitListExpr <32:10> union birth_place
 // CHECK-NEXT:               IntConstExpr <32:11> 1: int

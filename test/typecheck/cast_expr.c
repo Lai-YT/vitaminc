@@ -35,14 +35,14 @@ int main() {
 // CHECK-NEXT:   ExternDecl <1:1>
 // CHECK-NEXT:     DeclStmt <1:1>
 // CHECK-NEXT:       RecordDecl <1:8> struct Header definition
-// CHECK-NEXT:         Field <2:7> tag: int
-// CHECK-NEXT:         Field <3:7> len: int
+// CHECK-NEXT:         FieldDecl <2:7> tag: int
+// CHECK-NEXT:         FieldDecl <3:7> len: int
 // CHECK-NEXT:   ExternDecl <6:1>
 // CHECK-NEXT:     DeclStmt <6:1>
 // CHECK-NEXT:       RecordDecl <6:8> struct Derived definition
-// CHECK-NEXT:         Field <7:7> tag: int
-// CHECK-NEXT:         Field <8:7> len: int
-// CHECK-NEXT:         Field <9:8> payload: char[4]
+// CHECK-NEXT:         FieldDecl <7:7> tag: int
+// CHECK-NEXT:         FieldDecl <8:7> len: int
+// CHECK-NEXT:         FieldDecl <9:8> payload: char[4]
 // CHECK-NEXT:   ExternDecl <12:1>
 // CHECK-NEXT:     FuncDecl <12:6> helper: void () definition
 // CHECK-NEXT:       CompoundStmt <12:19>

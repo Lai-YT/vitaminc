@@ -63,7 +63,7 @@ class QbeIrGenerator : public NonModifyingAstVisitor<QbeIrGenerator> {
   void VisitLoopInit(const LoopInitNode&);
   void VisitVarDecl(const VarDeclNode&);
   void VisitRecordDecl(const RecordDeclNode&);
-  void VisitField(const FieldNode&);
+  void VisitFieldDecl(const FieldDeclNode&);
   void VisitFuncDecl(const FuncDeclNode&);
   void VisitParam(const ParamNode&);
   void VisitCompoundStmt(const CompoundStmtNode&);

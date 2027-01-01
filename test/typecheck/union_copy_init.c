@@ -13,8 +13,8 @@ int main() {
 // CHECK-NEXT:   ExternDecl <1:1>
 // CHECK-NEXT:     DeclStmt <1:1>
 // CHECK-NEXT:       RecordDecl <1:7> union Value definition
-// CHECK-NEXT:         Field <2:7> i: int
-// CHECK-NEXT:         Field <3:8> c: char
+// CHECK-NEXT:         FieldDecl <2:7> i: int
+// CHECK-NEXT:         FieldDecl <3:8> c: char
 // CHECK-NEXT:   ExternDecl <6:1>
 // CHECK-NEXT:     FuncDecl <6:5> main: int () definition
 // CHECK-NEXT:       CompoundStmt <6:12>

@@ -21,7 +21,7 @@ struct AstNode {
     kDeclStmt,
     kVarDecl,
     kRecordDecl,
-    kField,
+    kFieldDecl,
     kEnumConstDecl,
     kEnumDecl,
     kFuncDecl,
@@ -203,23 +203,26 @@ struct VarDeclNode : public DeclNode {
 };
 
 /// @brief A field in a struct or an union.
-struct FieldNode : public DeclNode {
-  FieldNode(Location loc, std::string id, NonNullUniquePtr<Type> type)
-      : DeclNode{loc, NodeKind::kField, std::move(id), std::move(type)} {}
+struct FieldDeclNode : public DeclNode {
+  FieldDeclNode(Location loc, std::string id, NonNullUniquePtr<Type> type)
+      : DeclNode{loc, NodeKind::kFieldDecl, std::move(id), std::move(type)} {}
 };
 
 /// @brief This holds the declaration of struct or union type.
 struct RecordDeclNode : public DeclNode {
   RecordDeclNode(Location loc, std::string id, NonNullUniquePtr<Type> type,
-                 std::vector<NonNullUniquePtr<FieldNode>> fields)
+                 std::vector<NonNullUniquePtr<DeclNode>> members,
+                 bool is_definition)
       : DeclNode{loc, NodeKind::kRecordDecl, std::move(id), std::move(type)},
-        fields{std::move(fields)} {}
+        members{std::move(members)},
+        is_definition{is_definition} {}
 
   bool IsDefinition() const noexcept {
-    return !fields.empty();
+    return is_definition;
   }
 
-  std::vector<NonNullUniquePtr<FieldNode>> fields;
+  std::vector<NonNullUniquePtr<DeclNode>> members;
+  bool is_definition;
 };
 
 /// @brief An enumeration constant in an enumeration.

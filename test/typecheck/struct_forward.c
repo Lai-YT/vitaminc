@@ -19,7 +19,7 @@ struct S;
 // CHECK-NEXT:   ExternDecl <3:1>
 // CHECK-NEXT:     DeclStmt <3:1>
 // CHECK-NEXT:       RecordDecl <3:8> struct S definition
-// CHECK-NEXT:         Field <4:7> member: int
+// CHECK-NEXT:         FieldDecl <4:7> member: int
 // CHECK-NEXT:   ExternDecl <7:1>
 // CHECK-NEXT:     FuncDecl <7:5> main: int () definition
 // CHECK-NEXT:       CompoundStmt <7:12>

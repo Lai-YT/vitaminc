@@ -32,8 +32,8 @@ int main() {
 // CHECK-NEXT:   ExternDecl <5:1>
 // CHECK-NEXT:     DeclStmt <5:1>
 // CHECK-NEXT:       RecordDecl <5:8> struct Animal definition
-// CHECK-NEXT:         Field <6:7> lion: int
-// CHECK-NEXT:         Field <7:7> tiger: int
+// CHECK-NEXT:         FieldDecl <6:7> lion: int
+// CHECK-NEXT:         FieldDecl <7:7> tiger: int
 // CHECK-NEXT:   ExternDecl <10:1>
 // CHECK-NEXT:     FuncDecl <10:5> main: int () definition
 // CHECK-NEXT:       CompoundStmt <10:12>

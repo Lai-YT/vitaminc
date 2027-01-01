@@ -59,14 +59,14 @@ int main() {
 // CHECK-NEXT:           RecordDecl <3:10> struct ss
 // CHECK-NEXT:         DeclStmt <5:3>
 // CHECK-NEXT:           RecordDecl <5:10> struct birth definition
-// CHECK-NEXT:             Field <6:9> date: int
-// CHECK-NEXT:             Field <7:9> month: int
-// CHECK-NEXT:             Field <8:9> year: int
+// CHECK-NEXT:             FieldDecl <6:9> date: int
+// CHECK-NEXT:             FieldDecl <7:9> month: int
+// CHECK-NEXT:             FieldDecl <8:9> year: int
 // CHECK-NEXT:         DeclStmt <11:3>
 // CHECK-NEXT:           RecordDecl <11:9> struct (unnamed) definition
-// CHECK-NEXT:             Field <12:9> quarter: int
-// CHECK-NEXT:             Field <13:9> dime: int
-// CHECK-NEXT:             Field <14:9> penny: int
+// CHECK-NEXT:             FieldDecl <12:9> quarter: int
+// CHECK-NEXT:             FieldDecl <13:9> dime: int
+// CHECK-NEXT:             FieldDecl <14:9> penny: int
 // CHECK-NEXT:           VarDecl <15:5> s: struct (unnamed)
 // CHECK-NEXT:         DeclStmt <17:3>
 // CHECK-NEXT:           VarDecl <17:16> bd: struct birth
@@ -83,15 +83,15 @@ int main() {
 // CHECK-NEXT:             IdExpr <21:3> bd: struct birth
 // CHECK-NEXT:         DeclStmt <23:3>
 // CHECK-NEXT:           RecordDecl <23:10> struct animal definition
-// CHECK-NEXT:             Field <24:9> lion: int
-// CHECK-NEXT:             Field <25:9> tiger: int
-// CHECK-NEXT:             Field <26:9> giraffe: int
+// CHECK-NEXT:             FieldDecl <24:9> lion: int
+// CHECK-NEXT:             FieldDecl <25:9> tiger: int
+// CHECK-NEXT:             FieldDecl <26:9> giraffe: int
 // CHECK-NEXT:           VarDecl <27:5> zoo: struct animal
 // CHECK-NEXT:         DeclStmt <29:3>
 // CHECK-NEXT:           RecordDecl <29:10> struct book definition
-// CHECK-NEXT:             Field <30:9> fiction: int
-// CHECK-NEXT:             Field <31:9> sci_fi: int
-// CHECK-NEXT:             Field <32:9> history: int
+// CHECK-NEXT:             FieldDecl <30:9> fiction: int
+// CHECK-NEXT:             FieldDecl <31:9> sci_fi: int
+// CHECK-NEXT:             FieldDecl <32:9> history: int
 // CHECK-NEXT:           VarDecl <33:5> library: struct book
 // CHECK-NEXT:             InitListExpr <33:15> struct book
 // CHECK-NEXT:               IntConstExpr <33:16> 100: int
@@ -99,8 +99,8 @@ int main() {
 // CHECK-NEXT:               IntConstExpr <33:25> 500: int
 // CHECK-NEXT:         DeclStmt <35:3>
 // CHECK-NEXT:           RecordDecl <35:9> struct (unnamed) definition
-// CHECK-NEXT:             Field <36:9> x: int
-// CHECK-NEXT:             Field <37:9> y: int
+// CHECK-NEXT:             FieldDecl <36:9> x: int
+// CHECK-NEXT:             FieldDecl <37:9> y: int
 // CHECK-NEXT:           VarDecl <38:5> p1: struct (unnamed)
 // CHECK-NEXT:         ExprStmt <39:3>
 // CHECK-NEXT:           SimpleAssignmentExpr <39:8> int
@@ -114,16 +114,16 @@ int main() {
 // CHECK-NEXT:             IntConstExpr <40:10> 1: int
 // CHECK-NEXT:         DeclStmt <42:3>
 // CHECK-NEXT:           RecordDecl <42:9> struct (unnamed) definition
-// CHECK-NEXT:             Field <43:9> x: int
-// CHECK-NEXT:             Field <43:12> y: int
+// CHECK-NEXT:             FieldDecl <43:9> x: int
+// CHECK-NEXT:             FieldDecl <43:12> y: int
 // CHECK-NEXT:           VarDecl <44:5> p2: struct (unnamed)
 // CHECK-NEXT:             InitListExpr <44:10> struct (unnamed)
 // CHECK-NEXT:               IntConstExpr <44:11> 2: int
 // CHECK-NEXT:               IntConstExpr <44:14> 2: int
 // CHECK-NEXT:         DeclStmt <46:3>
 // CHECK-NEXT:           RecordDecl <46:10> struct Node definition
-// CHECK-NEXT:             Field <47:9> v: int
-// CHECK-NEXT:             Field <48:18> next: struct Node*
+// CHECK-NEXT:             FieldDecl <47:9> v: int
+// CHECK-NEXT:             FieldDecl <48:18> next: struct Node*
 // CHECK-NEXT:         ReturnStmt <51:3>
 // CHECK-NEXT:           IntConstExpr <51:10> 0: int
 // CHECK-EMPTY:

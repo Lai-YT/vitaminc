@@ -12,7 +12,7 @@ int main() {
 // CHECK-NEXT:   ExternDecl <1:1>
 // CHECK-NEXT:     DeclStmt <1:1>
 // CHECK-NEXT:       RecordDecl <1:8> struct S definition
-// CHECK-NEXT:         Field <2:7> member: int
+// CHECK-NEXT:         FieldDecl <2:7> member: int
 // CHECK-NEXT:   ExternDecl <5:1>
 // CHECK-NEXT:     FuncDecl <5:5> main: int () definition
 // CHECK-NEXT:       CompoundStmt <5:12>

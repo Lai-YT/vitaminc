@@ -21,12 +21,12 @@ int main() {
 // CHECK-NEXT:       CompoundStmt <1:12>
 // CHECK-NEXT:         DeclStmt <2:3>
 // CHECK-NEXT:           RecordDecl <2:10> struct S definition
-// CHECK-NEXT:             Field <3:9> x: int
-// CHECK-NEXT:             Field <3:12> y: int
+// CHECK-NEXT:             FieldDecl <3:9> x: int
+// CHECK-NEXT:             FieldDecl <3:12> y: int
 // CHECK-NEXT:         DeclStmt <5:3>
 // CHECK-NEXT:           RecordDecl <5:10> struct T definition
-// CHECK-NEXT:             Field <6:14> s: struct S
-// CHECK-NEXT:             Field <7:9> z: int
+// CHECK-NEXT:             FieldDecl <6:14> s: struct S
+// CHECK-NEXT:             FieldDecl <7:9> z: int
 // CHECK-NEXT:           VarDecl <8:5> t: struct T
 // CHECK-NEXT:             InitListExpr <8:9> struct T
 // CHECK-NEXT:               InitListExpr <8:10> struct S
@@ -50,8 +50,8 @@ int main() {
 // CHECK-NEXT:                 IntConstExpr <10:33> 4: int
 // CHECK-NEXT:         DeclStmt <11:3>
 // CHECK-NEXT:           RecordDecl <11:8> union (unnamed) definition
-// CHECK-NEXT:             Field <12:9> x: int
-// CHECK-NEXT:             Field <13:10> p: int*
+// CHECK-NEXT:             FieldDecl <12:9> x: int
+// CHECK-NEXT:             FieldDecl <13:10> p: int*
 // CHECK-NEXT:           VarDecl <14:5> au: union (unnamed)[2]
 // CHECK-NEXT:             InitListExpr <14:13> union (unnamed)[2]
 // CHECK-NEXT:               InitListExpr <14:14> union (unnamed)

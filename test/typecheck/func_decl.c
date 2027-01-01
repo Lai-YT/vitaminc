@@ -56,7 +56,7 @@ int* ret_null() {
 // CHECK-NEXT:   ExternDecl <12:1>
 // CHECK-NEXT:     DeclStmt <12:1>
 // CHECK-NEXT:       RecordDecl <12:8> struct S definition
-// CHECK-NEXT:         Field <13:7> x: int
+// CHECK-NEXT:         FieldDecl <13:7> x: int
 // CHECK-NEXT:       FuncDecl <14:3> foo: struct S ()
 // CHECK-NEXT:   ExternDecl <16:1>
 // CHECK-NEXT:     FuncDecl <16:10> foo: struct S () definition

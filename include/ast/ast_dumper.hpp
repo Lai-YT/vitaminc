@@ -11,7 +11,7 @@ class AstDumper : public NonModifyingAstVisitor<AstDumper> {
   void VisitLoopInit(const LoopInitNode&);
   void VisitVarDecl(const VarDeclNode&);
   void VisitRecordDecl(const RecordDeclNode&);
-  void VisitField(const FieldNode&);
+  void VisitFieldDecl(const FieldDeclNode&);
   void VisitEnumConstDecl(const EnumConstDeclNode&);
   void VisitEnumDecl(const EnumDeclNode&);
   void VisitFuncDecl(const FuncDeclNode&);

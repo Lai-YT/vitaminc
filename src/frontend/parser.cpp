@@ -424,14 +424,17 @@ NonNullUniquePtr<RecordDeclNode> Parser::StructOrUnionSpecifier_() {
     type_id = id_tok.lex;
   }
 
-  auto field_list = std::vector<NonNullUniquePtr<FieldNode>>{};
+  auto members = std::vector<NonNullUniquePtr<DeclNode>>{};
   auto fields = std::vector<NonNullUniquePtr<Field>>{};
   const bool is_definition = Match_("{");
   if (is_definition) {
-    field_list = StructDeclarationList_();
-    for (const auto& field : field_list) {
-      fields.push_back(
-          MakeNonNullUniquePtr<Field>(field->id, field->type->Clone()));
+    members = StructDeclarationList_();
+    for (const auto& member : members) {
+      if (const auto* field =
+              dynamic_cast<const FieldDeclNode*>(member.get())) {
+        fields.push_back(
+            MakeNonNullUniquePtr<Field>(field->id, field->type->Clone()));
+      }
     }
   } else if (type_id.empty()) {
     ErrorToken_(Peek_(), "expected identifier or '{'");
@@ -443,34 +446,55 @@ NonNullUniquePtr<RecordDeclNode> Parser::StructOrUnionSpecifier_() {
                 : NonNullUniquePtr<Type>{MakeNonNullUniquePtr<UnionType>(
                       type_id, std::move(fields))};
   return MakeNonNullUniquePtr<RecordDeclNode>(
-      loc, std::move(type_id), std::move(type), std::move(field_list));
+      loc, std::move(type_id), std::move(type), std::move(members),
+      is_definition);
 }
 
 // struct_declaration_list = struct_declaration+ "}"
-std::vector<NonNullUniquePtr<FieldNode>> Parser::StructDeclarationList_() {
-  auto fields = std::vector<NonNullUniquePtr<FieldNode>>{};
+std::vector<NonNullUniquePtr<DeclNode>> Parser::StructDeclarationList_() {
+  auto members = std::vector<NonNullUniquePtr<DeclNode>>{};
   do {
-    auto decl_fields = StructDeclaration_();
-    for (auto& field : decl_fields) {
-      fields.push_back(std::move(field));
+    auto decl_members = StructDeclaration_();
+    for (auto& member : decl_members) {
+      members.push_back(std::move(member));
     }
   } while (!Check_("}") && Peek_().kind != TokenKind::kEOF);
   Expect_("}");
-  return fields;
+  return members;
 }
 
 // struct_declaration = specifier_qualifier_list struct_declarator_list ";"
-std::vector<NonNullUniquePtr<FieldNode>> Parser::StructDeclaration_() {
-  auto type = SpecifierQualifierList_();
-  auto fields = std::vector<NonNullUniquePtr<FieldNode>>{};
+std::vector<NonNullUniquePtr<DeclNode>> Parser::StructDeclaration_() {
+  auto type_spec = TypeSpecifier_();
+  auto type = ExtractDeclaredType_(type_spec);
+  auto members = std::vector<NonNullUniquePtr<DeclNode>>{};
+
+  if (auto* nested_decl = std::get_if<NonNullUniquePtr<DeclNode>>(&type_spec)) {
+    const auto* record_decl =
+        dynamic_cast<const RecordDeclNode*>(nested_decl->get());
+    const bool is_record_definition =
+        record_decl && record_decl->IsDefinition();
+    const bool is_enum_definition =
+        !!dynamic_cast<const EnumDeclNode*>(nested_decl->get());
+    if (is_record_definition || is_enum_definition) {
+      members.push_back(std::move(*nested_decl));
+    }
+  }
+
   do {
+    // The following form is syntatically invalid by the standard:
+    //
+    // struct Outer { struct Inner { ... }; struct Inner i; };
+    //                                    ^ expected identifer
+    //
+    // The struct declaration must have a declarator.
     auto decl = Declarator_();
     auto resolved_type = ResolveType(type->Clone(), std::move(decl->type));
-    fields.push_back(MakeNonNullUniquePtr<FieldNode>(
+    members.emplace_back(MakeNonNullUniquePtr<FieldDeclNode>(
         decl->loc, std::move(decl->id), std::move(resolved_type)));
   } while (Match_(","));
   Expect_(";");
-  return fields;
+  return members;
 }
 
 NonNullUniquePtr<Type> Parser::ExtractDeclaredType_(

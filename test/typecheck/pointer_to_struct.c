@@ -20,8 +20,8 @@ int main() {
 // CHECK-NEXT:   ExternDecl <1:1>
 // CHECK-NEXT:     DeclStmt <1:1>
 // CHECK-NEXT:       RecordDecl <1:8> struct S definition
-// CHECK-NEXT:         Field <2:7> x: int
-// CHECK-NEXT:         Field <2:10> y: int
+// CHECK-NEXT:         FieldDecl <2:7> x: int
+// CHECK-NEXT:         FieldDecl <2:10> y: int
 // CHECK-NEXT:   ExternDecl <5:1>
 // CHECK-NEXT:     FuncDecl <5:5> main: int () definition
 // CHECK-NEXT:       CompoundStmt <5:12>
@@ -46,8 +46,8 @@ int main() {
 // CHECK-NEXT:             IntConstExpr <10:11> 2: int
 // CHECK-NEXT:         DeclStmt <12:3>
 // CHECK-NEXT:           RecordDecl <12:9> struct (unnamed) definition
-// CHECK-NEXT:             Field <13:9> u: int
-// CHECK-NEXT:             Field <13:12> v: int
+// CHECK-NEXT:             FieldDecl <13:9> u: int
+// CHECK-NEXT:             FieldDecl <13:12> v: int
 // CHECK-NEXT:           VarDecl <14:6> p: struct (unnamed)*
 // CHECK-NEXT:         ReturnStmt <16:3>
 // CHECK-NEXT:           IntConstExpr <16:10> 0: int

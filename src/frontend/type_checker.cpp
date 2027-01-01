@@ -595,11 +595,13 @@ void TypeChecker::VisitRecordDecl(RecordDeclNode& record_decl) {
   // For definitions, resolve the fields' type.
   if (record_decl.IsDefinition()) {
     auto fields = std::vector<NonNullUniquePtr<Field>>{};
-    fields.reserve(record_decl.fields.size());
-    for (auto& field : record_decl.fields) {
-      Visit(*field);
-      fields.push_back(
-          MakeNonNullUniquePtr<Field>(field->id, field->type->Clone()));
+    fields.reserve(record_decl.members.size());
+    for (auto& member : record_decl.members) {
+      Visit(*member);
+      if (auto* field = dynamic_cast<FieldDeclNode*>(member.get())) {
+        fields.push_back(
+            MakeNonNullUniquePtr<Field>(field->id, field->type->Clone()));
+      }
     }
 
     if (!record_decl.IsUnnamed()) {
@@ -619,7 +621,7 @@ void TypeChecker::VisitRecordDecl(RecordDeclNode& record_decl) {
   }
 }
 
-void TypeChecker::VisitField(FieldNode& field) {
+void TypeChecker::VisitFieldDecl(FieldDeclNode& field) {
   field.type = ResolveType_(*field.type);
   if (field.type->IsIncomplete()) {
     ErrorTypeAt_(field.loc, "field has incomplete type '{}'", *field.type);

@@ -454,7 +454,7 @@ void LlvmIrGenerator::VisitRecordDecl(const RecordDeclNode& record_decl) {
   /* Do nothing because this node only declares a type. */
 }
 
-void LlvmIrGenerator::VisitField(const FieldNode& field) {
+void LlvmIrGenerator::VisitFieldDecl(const FieldDeclNode& field) {
   /* Do nothing because this node only declares a member type in a record. */
 }
 

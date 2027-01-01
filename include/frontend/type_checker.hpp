@@ -30,7 +30,7 @@ class TypeChecker : public ModifyingAstVisitor<TypeChecker> {
   void VisitLoopInit(LoopInitNode&);
   void VisitVarDecl(VarDeclNode&);
   void VisitRecordDecl(RecordDeclNode&);
-  void VisitField(FieldNode&);
+  void VisitFieldDecl(FieldDeclNode&);
   void VisitEnumConstDecl(EnumConstDeclNode&);
   void VisitEnumDecl(EnumDeclNode&);
   void VisitFuncDecl(FuncDeclNode&);

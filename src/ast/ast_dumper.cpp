@@ -145,15 +145,15 @@ void AstDumper::VisitRecordDecl(const RecordDeclNode& record_decl) {
   std::cout << '\n';
 
   indenter_.IncreaseLevel();
-  for (const auto& field : record_decl.fields) {
-    Visit(*field);
+  for (const auto& member : record_decl.members) {
+    Visit(*member);
   }
   indenter_.DecreaseLevel();
 }
 
-void AstDumper::VisitField(const FieldNode& field) {
-  std::cout << indenter_.Indent() << "Field <" << field.loc << "> " << field.id
-            << ": " << field.type->ToString() << '\n';
+void AstDumper::VisitFieldDecl(const FieldDeclNode& field) {
+  std::cout << indenter_.Indent() << "FieldDecl <" << field.loc << "> "
+            << field.id << ": " << field.type->ToString() << '\n';
 }
 
 void AstDumper::VisitEnumDecl(const EnumDeclNode& enum_decl) {

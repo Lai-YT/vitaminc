@@ -27,7 +27,7 @@ int main(int argc, char* argv[]) {
 // CHECK-NEXT:   ExternDecl <7:1>
 // CHECK-NEXT:     DeclStmt <7:1>
 // CHECK-NEXT:       RecordDecl <7:14> struct (unnamed) definition
-// CHECK-NEXT:         Field <8:7> x: int
+// CHECK-NEXT:         FieldDecl <8:7> x: int
 // CHECK-NEXT:       VarDecl <9:3> s: struct (unnamed) static
 // CHECK-NEXT:   ExternDecl <11:1>
 // CHECK-NEXT:     DeclStmt <11:1>
