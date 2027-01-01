@@ -126,6 +126,30 @@ class VoidType : public Type {
   NonNullUniquePtr<Type> Clone() const override;
 };
 
+/// @brief A signed 16-bit integer type.
+class ShortType : public Type {
+ public:
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  NonNullUniquePtr<Type> Clone() const override;
+
+ private:
+  bool ConvertibleHook_(const Type& that) const noexcept override;
+};
+
+/// @brief An unsigned 16-bit integer type.
+class UShortType : public Type {
+ public:
+  bool IsEqual(const Type& that) const noexcept override;
+  std::size_t size() const override;
+  std::string ToString() const override;
+  NonNullUniquePtr<Type> Clone() const override;
+
+ private:
+  bool ConvertibleHook_(const Type& that) const noexcept override;
+};
+
 /// @brief A signed 32-bit integer type.
 class Int32Type : public Type {
  public:

@@ -56,6 +56,8 @@ llvm::Function* LLVMIRBuilderHelper::CurrFunc() {
 llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
   if (type.Is<VoidType>()) {
     return builder_.getVoidTy();
+  } else if (type.Is<ShortType, UShortType>()) {
+    return builder_.getInt16Ty();
   } else if (type.Is<Int32Type, UInt32Type, EnumType>()) {
     return builder_.getInt32Ty();
   } else if (type.Is<LongType, ULongType, LongLongType, ULongLongType>()) {

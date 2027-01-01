@@ -173,6 +173,12 @@ std::optional<__int128> TypeChecker::FoldCastConst_(
   if (target_type.Is<UCharType>()) {
     return static_cast<__int128>(static_cast<unsigned char>(val));
   }
+  if (target_type.Is<ShortType>()) {
+    return static_cast<__int128>(static_cast<std::int16_t>(val));
+  }
+  if (target_type.Is<UShortType>()) {
+    return static_cast<__int128>(static_cast<std::uint16_t>(val));
+  }
   if (target_type.Is<UInt32Type>()) {
     return static_cast<__int128>(static_cast<std::uint32_t>(val));
   }
@@ -247,9 +253,9 @@ void TypeChecker::PromoteIfNeeded_(NonNullUniquePtr<ExprNode>& expr) {
   // are called the integer promotions. All other types are unchanged by the
   // integer promotions.
   //
-  // The integer promotions preserve value including sign. As discussed earlier,
-  // whether a "plain" char is treated as signed is implementation-defined.
-  if (expr->type->IsCharacter()) {
+  // The integer promotions preserve value including sign. This implementation's
+  // int can represent every value of both short types.
+  if (expr->type->IsCharacter() || expr->type->Is<ShortType, UShortType>()) {
     ConvertIfNeeded_(Int32Type{}, expr);
   }
 }

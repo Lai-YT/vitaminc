@@ -379,6 +379,9 @@ class LlvmInitializerGenerator
       if (type.IsCharacter()) {
         return ctx_.builder.getInt8(*init.int_const_val);
       }
+      if (type.Is<ShortType, UShortType>()) {
+        return ctx_.builder.getInt16(*init.int_const_val);
+      }
       if (type.Is64BitScalar()) {
         return ctx_.builder.getInt64(*init.int_const_val);
       }

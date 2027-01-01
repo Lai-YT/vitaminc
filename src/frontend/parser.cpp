@@ -76,8 +76,8 @@ std::vector<NonNullUniquePtr<Type>> CloneParamTypes(
 
 bool IsDeclarationSpecifierStart(const Token& tok) {
   static auto decl_specs = std::array{
-      "void",   "int",   "long", "char",   "unsigned", "signed",
-      "struct", "union", "enum", "extern", "static",
+      "void",   "int",    "long",  "short", "char",   "unsigned",
+      "signed", "struct", "union", "enum",  "extern", "static",
   };
   return tok.kind == TokenKind::kKeyword &&
          std::find(decl_specs.begin(), decl_specs.end(), tok.lex) !=
@@ -305,8 +305,9 @@ Parser::DeclSpec Parser::DeclarationSpecifiers_() {
   return {std::move(type_spec), storage_class};
 }
 
-// type_specifier = ("void" | "char" | "int" | "long" | "signed" | "unsigned")+
-//                | struct_or_union_specifier | enum_specifier
+// type_specifier =
+//     ("void" | "char" | "short" | "int" | "long" | "signed" | "unsigned")+
+//   | struct_or_union_specifier | enum_specifier
 Parser::TypeSpec Parser::TypeSpecifier_() {
   enum : std::uint16_t {
     kVoid = 1u << 0,
@@ -315,6 +316,7 @@ Parser::TypeSpec Parser::TypeSpecifier_() {
     kLong = 1u << 6,
     kSigned = 1u << 8,
     kUnsigned = 1u << 9,
+    kShort = 1u << 10,
   };
 
   std::uint16_t specifiers = 0;
@@ -329,6 +331,8 @@ Parser::TypeSpec Parser::TypeSpecifier_() {
       specifiers += kInt;
     } else if (Match_("long")) {
       specifiers += kLong;
+    } else if (Match_("short")) {
+      specifiers += kShort;
     } else if (Match_("signed")) {
       specifiers |= kSigned;
     } else if (Match_("unsigned")) {
@@ -360,6 +364,16 @@ Parser::TypeSpec Parser::TypeSpecifier_() {
     case kUnsigned:
     case kUnsigned + kInt:
       return MakeNonNullUniquePtr<UInt32Type>();
+
+    case kShort:
+    case kShort + kInt:
+    case kSigned + kShort:
+    case kSigned + kShort + kInt:
+      return MakeNonNullUniquePtr<ShortType>();
+
+    case kUnsigned + kShort:
+    case kUnsigned + kShort + kInt:
+      return MakeNonNullUniquePtr<UShortType>();
 
     case kLong:
     case kLong + kInt:

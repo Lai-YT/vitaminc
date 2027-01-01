@@ -76,6 +76,9 @@ std::string GetStoreOp(const Type& type) {
   if (type.Is64BitScalar()) {
     return "storel";
   }
+  if (type.Is<ShortType, UShortType>()) {
+    return "storeh";
+  }
   if (type.IsCharacter()) {
     return "storeb";
   }
@@ -85,6 +88,12 @@ std::string GetStoreOp(const Type& type) {
 std::string GetLoadOp(const Type& type) {
   if (type.Is64BitScalar()) {
     return "loadl";
+  }
+  if (type.Is<ShortType>()) {
+    return "loadsh";
+  }
+  if (type.Is<UShortType>()) {
+    return "loaduh";
   }
   if (type.IsCharacter()) {
     return "loadsb";
@@ -96,6 +105,11 @@ std::string GetRegType(const Type& type) {
   return (type.Is<ArrType, FuncType, RecordType>() || type.Is64BitScalar())
              ? "l"
              : "w";
+}
+
+std::string GetExtSuffix(const Type& type) {
+  const auto width = type.size() == 1 ? 'b' : type.size() == 2 ? 'h' : 'w';
+  return std::string(type.IsSigned() ? "s" : "u") + width;
 }
 
 std::size_t GetAlignment(const Type& type) {
@@ -161,6 +175,9 @@ std::string FormatQBEConstant(const ExprNode& init) {
           : std::to_string(static_cast<std::int64_t>(*init.int_const_val));
   if (init.type->IsCharacter()) {
     return "b " + val_str;
+  }
+  if (init.type->Is<ShortType, UShortType>()) {
+    return "h " + val_str;
   }
   if (init.type->Is<Int32Type, UInt32Type, EnumType>()) {
     return "w " + val_str;
@@ -1216,11 +1233,13 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitPostfixArithExpr(
   } else {
     ctx_.WriteInstr("{} ={} {} {}, 1", res, GetRegType(*operand->type),
                     GetBinaryOperator(arith_op), expr);
-    if (operand->type->IsCharacter()) {
-      // QBE performs word arithmetic without preserving the 8-bit width of
-      // char. Sign-extend the result to normalize its representation.
+    if (operand->type->IsCharacter() ||
+        operand->type->Is<ShortType, UShortType>()) {
+      // QBE performs word arithmetic.
+      // Sign-extend the result to normalize its representation.
       const auto trunc = ctx_.CreateNextFuncScopeTempSigil();
-      ctx_.WriteInstr("{} =w extsb {}", trunc, res);
+      ctx_.WriteInstr("{} =w ext{} {}", trunc, GetExtSuffix(*operand->type),
+                      res);
       res = trunc;
     }
   }
@@ -1282,9 +1301,11 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitUnaryExpr(
       } else {
         ctx_.WriteInstr("{} ={} {} {}, 1", res, GetRegType(*(*operand)->type),
                         GetBinaryOperator(arith_op), expr);
-        if ((*operand)->type->IsCharacter()) {
+        if ((*operand)->type->IsCharacter() ||
+            (*operand)->type->Is<ShortType, UShortType>()) {
           const auto trunc = ctx_.CreateNextFuncScopeTempSigil();
-          ctx_.WriteInstr("{} =w extsb {}", trunc, res);
+          ctx_.WriteInstr("{} =w ext{} {}", trunc,
+                          GetExtSuffix(*(*operand)->type), res);
           res = trunc;
         }
       }
@@ -1382,44 +1403,66 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitCastExpr(
     return val;
   }
 
-  if (src->IsInteger() && dst->IsInteger()) {
+  // Pointers are effectively 64-bit unsigned int.
+  if ((src->IsInteger() || src->Is<PtrType>()) &&
+      (dst->IsInteger() || dst->Is<PtrType>())) {
+    auto is_unsigned = [](const Type& type) {
+      return type.IsUnsigned() || type.Is<PtrType>();
+    };
+    // Integer widening.
     if (src->size() < dst->size()) {
       auto res = ctx_.CreateNextFuncScopeTempSigil();
-      using namespace std::literals;
-      const auto ext_suffix = (src->size() == 1)
-                                  ? (src->IsSigned() ? "sb"sv : "ub"sv)
-                                  : (src->IsSigned() ? "sw"sv : "uw"sv);
-      ctx_.WriteInstr("{} ={} ext{} {}", res, GetRegType(*dst), ext_suffix,
+
+      if (src->size() < 4) {
+        // Extend narrow integers to the QBE word width first.
+        auto word = ctx_.CreateNextFuncScopeTempSigil();
+        ctx_.WriteInstr("{} =w ext{} {}", word, GetExtSuffix(*src),
+                        val.value());
+
+        if (dst->Is64BitScalar()) {
+          // Extend the word to the QBE long width.
+          ctx_.WriteInstr("{} =l ext{}w {}", res, is_unsigned(*src) ? 'u' : 's',
+                          word);
+          return res;
+        }
+
+        return word;
+      }
+
+      // Extend a 32-bit integer to 64 bits.
+      ctx_.WriteInstr("{} =l ext{}w {}", res, is_unsigned(*src) ? 'u' : 's',
                       val.value());
       return res;
-    } else {
-      // Truncation are handled implicitly.
-      return val;
     }
-  }
 
-  // Extend non-pointer integer values to 64 bits when converting them to
-  // pointers.
-  if (src->IsInteger() && dst->Is<PtrType>()) {
-    if (src->Is64BitScalar()) {
-      return val;
+    // Integer narrowing.
+    if (src->size() > dst->size()) {
+      auto res = ctx_.CreateNextFuncScopeTempSigil();
+
+      if (dst->size() <= 2) {
+        // Narrow integers are represented using QBE's word width.
+        auto narrow_src = val.value();
+
+        if (src->Is64BitScalar()) {
+          // Discard the upper 32 bits.
+          narrow_src = ctx_.CreateNextFuncScopeTempSigil();
+          ctx_.WriteInstr("{} =w copy {}", narrow_src, val.value());
+        }
+
+        // Normalize the resulting value according to the destination type.
+        ctx_.WriteInstr("{} =w ext{} {}", res, GetExtSuffix(*dst), narrow_src);
+        return res;
+      }
+
+      // Truncate a 64-bit integer to the QBE word width.
+      ctx_.WriteInstr("{} =w copy {}", res, val.value());
+      return res;
     }
-    auto res = ctx_.CreateNextFuncScopeTempSigil();
-    using namespace std::literals;
-    const auto ext_suffix = (src->size() == 1)
-                                ? (src->IsSigned() ? "sb"sv : "ub"sv)
-                                : (src->IsSigned() ? "sw"sv : "uw"sv);
-    ctx_.WriteInstr("{} =l ext{} {}", res, ext_suffix, val.value());
-    return res;
-  }
-  if (src->Is<PtrType>() && dst->IsInteger()) {
-    auto res = ctx_.CreateNextFuncScopeTempSigil();
-    ctx_.WriteInstr("{} ={} copy {}", res, GetRegType(*dst), val.value());
-    return res;
-  }
-  if (src->Is<PtrType>() && dst->Is<PtrType>()) {
+
+    // Same-width conversions do not require an instruction.
     return val;
   }
+
   assert(false);
 }
 

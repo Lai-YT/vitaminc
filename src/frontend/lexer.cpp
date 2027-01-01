@@ -63,11 +63,11 @@ Token Lexer::NextToken() {
 
   // Keyword.
   static auto keywords = std::array{
-      "break",    "continue", "switch", "case",   "default", "else",
-      "for",      "do",       "if",     "int",    "long",    "char",
-      "unsigned", "signed",   "void",   "return", "while",   "goto",
-      "struct",   "union",    "enum",   "sizeof", "auto",    "register",
-      "static",   "extern",
+      "break",    "continue", "switch", "case", "default", "else",
+      "for",      "do",       "if",     "int",  "long",    "short",
+      "char",     "unsigned", "signed", "void", "return",  "while",
+      "goto",     "struct",   "union",  "enum", "sizeof",  "auto",
+      "register", "static",   "extern",
   };
   for (auto& kw : keywords) {
     auto len = std::strlen(kw);

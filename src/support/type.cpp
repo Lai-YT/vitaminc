@@ -35,8 +35,8 @@ bool Type::IsCharacter() const noexcept {
 }
 
 bool Type::IsInteger() const noexcept {
-  return Is<Int32Type, UInt32Type, LongType, ULongType, LongLongType,
-            ULongLongType, EnumType>() ||
+  return Is<ShortType, UShortType, Int32Type, UInt32Type, LongType, ULongType,
+            LongLongType, ULongLongType, EnumType>() ||
          IsCharacter();
 }
 
@@ -53,11 +53,12 @@ bool Type::IsScalar() const noexcept {
 }
 
 bool Type::IsSigned() const noexcept {
-  return Is<CharType, SCharType, Int32Type, LongType, LongLongType, EnumType>();
+  return Is<CharType, SCharType, ShortType, Int32Type, LongType, LongLongType,
+            EnumType>();
 }
 
 bool Type::IsUnsigned() const noexcept {
-  return Is<UCharType, UInt32Type, ULongType, ULongLongType>();
+  return Is<UCharType, UShortType, UInt32Type, ULongType, ULongLongType>();
 }
 
 bool Type::Is64BitScalar() const noexcept {
@@ -71,14 +72,17 @@ int Type::IntegerRank() const noexcept {
   if (IsCharacter()) {
     return 1;
   }
-  if (Is<Int32Type, UInt32Type, EnumType>()) {
+  if (Is<ShortType, UShortType>()) {
     return 2;
   }
-  if (Is<LongType, ULongType>()) {
+  if (Is<Int32Type, UInt32Type, EnumType>()) {
     return 3;
   }
-  if (Is<LongLongType, ULongLongType>()) {
+  if (Is<LongType, ULongType>()) {
     return 4;
+  }
+  if (Is<LongLongType, ULongLongType>()) {
+    return 5;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
   }
   return 0;
 }
@@ -99,6 +103,46 @@ std::string UnknownType::ToString() const {
 
 NonNullUniquePtr<Type> UnknownType::Clone() const {
   return MakeNonNullUniquePtr<UnknownType>();
+}
+
+bool ShortType::IsEqual(const Type& that) const noexcept {
+  return that.Is<ShortType>();
+}
+
+std::size_t ShortType::size() const {
+  return 2;
+}
+
+std::string ShortType::ToString() const {
+  return "short";
+}
+
+NonNullUniquePtr<Type> ShortType::Clone() const {
+  return MakeNonNullUniquePtr<ShortType>();
+}
+
+bool ShortType::ConvertibleHook_(const Type& that) const noexcept {
+  return that.IsArithmetic();
+}
+
+bool UShortType::IsEqual(const Type& that) const noexcept {
+  return that.Is<UShortType>();
+}
+
+std::size_t UShortType::size() const {
+  return 2;
+}
+
+std::string UShortType::ToString() const {
+  return "unsigned short";
+}
+
+NonNullUniquePtr<Type> UShortType::Clone() const {
+  return MakeNonNullUniquePtr<UShortType>();
+}
+
+bool UShortType::ConvertibleHook_(const Type& that) const noexcept {
+  return that.IsArithmetic();
 }
 
 bool Int32Type::IsEqual(const Type& that) const noexcept {
