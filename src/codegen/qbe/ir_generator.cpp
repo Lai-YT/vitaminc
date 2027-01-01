@@ -729,9 +729,8 @@ void QbeIrGenerator::VisitFuncDecl(const FuncDeclNode& func_decl) {
   } else {
     // Allocate a return-value slot for return statement(s) to place value in.
     const auto ret_val_addr = ctx_->CreateNextFuncScopeTempSigil();
-    // XXX: What about record types?
-    const int alloc_size = ret_type.Is<PtrType>() ? 8 : 4;
-    ctx_->WriteInstr("{} =l alloc{} {}", ret_val_addr, alloc_size, alloc_size);
+    ctx_->WriteInstr("{} =l alloc{} {}", ret_val_addr, ret_type.size(),
+                     GetAlignment(ret_type));
     return_target_ = ret_label;
     return_value_addr_ = ret_val_addr;
     AllocMemForParams_(func_decl.parameters);
