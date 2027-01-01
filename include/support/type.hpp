@@ -61,8 +61,6 @@ class Type {
   bool IsSigned() const noexcept;
   bool IsUnsigned() const noexcept;
 
-  /// @return Whether this is a 64-bit scalar type (64-bit integer or pointer).
-  bool Is64BitScalar() const noexcept;
   /// @return The integer conversion rank (6.3.1.1p1).
   int IntegerRank() const noexcept;
 

@@ -28,9 +28,46 @@
 
 namespace {
 
+char GetWidthSuffix(std::size_t width) {
+  switch (width) {
+    case 1:
+      return 'b';
+    case 2:
+      return 'h';
+    case 4:
+      return 'w';
+    case 8:
+      return 'l';
+    default:
+      assert(false);
+  }
+}
+
+/// @brief Returns the QBE operation suffix corresponding to the type's width.
+///
+/// @return `b`, `h`, `w`, or `l`.
+char GetWidthSuffix(const Type& type) {
+  return GetWidthSuffix(type.size());
+}
+
+char GetSignSuffix(bool is_signed) {
+  if (is_signed) {
+    return 's';
+  }
+  return 'u';
+}
+
+/// @brief Returns the QBE signedness suffix for an integer type.
+///
+/// @return `s` for signed types or `u` for unsigned types.
+char GetSignSuffix(const Type& type) {
+  assert(type.IsInteger());
+  return (GetSignSuffix(type.IsSigned()));
+}
+
 std::string GetBinaryOperator(BinaryOperator op, bool is_unsigned = false,
                               bool is_64bit = false) {
-  const std::string suffix = is_64bit ? "l" : "w";
+  const auto suffix = std::string{GetWidthSuffix(is_64bit ? 8 : 4)};
   switch (op) {
     case BinaryOperator::kAdd:
       return "add";
@@ -72,21 +109,18 @@ std::string GetBinaryOperator(BinaryOperator op, bool is_unsigned = false,
   }
 }
 
+/// @brief Returns the QBE store instruction for the given type.
+///
+/// Store instructions are selected according to the type's width.
 std::string GetStoreOp(const Type& type) {
-  if (type.Is64BitScalar()) {
-    return "storel";
-  }
-  if (type.Is<ShortType, UShortType>()) {
-    return "storeh";
-  }
-  if (type.IsCharacter()) {
-    return "storeb";
-  }
-  return "storew";
+  return std::string{"store"} + GetWidthSuffix(type);
 }
 
+/// @brief Returns the QBE load instruction for the given type.
+///
+/// Narrow integer types require sign or zero extension to the QBE word width.
 std::string GetLoadOp(const Type& type) {
-  if (type.Is64BitScalar()) {
+  if (type.size() == 8) {
     return "loadl";
   }
   if (type.Is<ShortType>()) {
@@ -96,20 +130,26 @@ std::string GetLoadOp(const Type& type) {
     return "loaduh";
   }
   if (type.IsCharacter()) {
-    return "loadsb";
+    return type.IsSigned() ? "loadsb" : "loadub";
   }
   return "loadw";
 }
 
+/// @brief Returns the QBE register type used to represent the given type.
+///
+/// Arrays, functions, and records are represented using long-sized
+/// addresses. Scalar values use the word or long register type according
+/// to their width.
 std::string GetRegType(const Type& type) {
-  return (type.Is<ArrType, FuncType, RecordType>() || type.Is64BitScalar())
-             ? "l"
-             : "w";
+  return (type.Is<ArrType, FuncType, RecordType>() || type.size() == 8) ? "l"
+                                                                        : "w";
 }
-
+/// @brief Returns the QBE integer extension suffix for the given type.
+///
+/// Combines the signedness prefix and width suffix, producing `sb`, `ub`,
+/// `sh`, or `uh`.
 std::string GetExtSuffix(const Type& type) {
-  const auto width = type.size() == 1 ? 'b' : type.size() == 2 ? 'h' : 'w';
-  return std::string(type.IsSigned() ? "s" : "u") + width;
+  return std::string{GetSignSuffix(type)} + GetWidthSuffix(type);
 }
 
 std::size_t GetAlignment(const Type& type) {
@@ -168,24 +208,13 @@ std::string EscapeString(std::string_view str) {
 
 /// @brief Format a constant expression as a QBE typed value.
 /// @return Formatted QBE value, e.g. "w 4" (word with value 4).
-std::string FormatQBEConstant(const ExprNode& init) {
+std::string FormatConstant(const ExprNode& init) {
   const auto val_str =
       init.type->IsUnsigned()
           ? std::to_string(static_cast<std::uint64_t>(*init.int_const_val))
           : std::to_string(static_cast<std::int64_t>(*init.int_const_val));
-  if (init.type->IsCharacter()) {
-    return "b " + val_str;
-  }
-  if (init.type->Is<ShortType, UShortType>()) {
-    return "h " + val_str;
-  }
-  if (init.type->Is<Int32Type, UInt32Type, EnumType>()) {
-    return "w " + val_str;
-  }
-  if (init.type->Is<LongType, ULongType, LongLongType, ULongLongType>()) {
-    return "l " + val_str;
-  }
-  assert(false);
+
+  return fmt::format("{} {}", GetWidthSuffix(*init.type), val_str);
 }
 
 }  // namespace
@@ -467,7 +496,7 @@ class QbeStaticInitializerGenerator
 
   void VisitExpr(const ExprNode& init, const Type& type, std::size_t& offset) {
     // Scalar initialization.
-    ctx_.Write("{}", FormatQBEConstant(init));
+    ctx_.Write("{}", FormatConstant(init));
     ctx_.Write(", ");
     offset += type.size();
   }
@@ -700,6 +729,7 @@ void QbeIrGenerator::VisitFuncDecl(const FuncDeclNode& func_decl) {
   } else {
     // Allocate a return-value slot for return statement(s) to place value in.
     const auto ret_val_addr = ctx_->CreateNextFuncScopeTempSigil();
+    // XXX: What about record types?
     const int alloc_size = ret_type.Is<PtrType>() ? 8 : 4;
     ctx_->WriteInstr("{} =l alloc{} {}", ret_val_addr, alloc_size, alloc_size);
     return_target_ = ret_label;
@@ -1008,7 +1038,7 @@ void QbeIrGenerator::GenerateConditions_(const SwitchStmtNode& switch_stmt,
     const auto match = ctx_->CreateNextFuncScopeTempSigil();
     ctx_->WriteInstr("{} =w {} {}, {}", match,
                      GetBinaryOperator(BinaryOperator::kEq, false,
-                                       switch_stmt.ctrl->type->Is64BitScalar()),
+                                       switch_stmt.ctrl->type->size() == 8),
                      ctrl, expr);
     const auto is_last_cond = i == e - 1;
     cond_label = GetNextCondLabel(*ctx_, is_last_cond,
@@ -1150,7 +1180,7 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitCondExpr(
   const auto predicate_res = ctx_.CreateNextFuncScopeTempSigil();
   ctx_.WriteInstr("{} =w {} {}, 0", predicate_res,
                   GetBinaryOperator(BinaryOperator::kNeq, false,
-                                    cond_expr.predicate->type->Is64BitScalar()),
+                                    cond_expr.predicate->type->size() == 8),
                   predicate);
   ctx_.WriteInstr("jnz {}, {}, {}", predicate_res, then_label, else_label);
   const bool is_void = cond_expr.type->Is<VoidType>();
@@ -1329,7 +1359,7 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitUnaryExpr(
       auto res = ctx_.CreateNextFuncScopeTempSigil();
       ctx_.WriteInstr("{} =w {} {}, 0", res,
                       GetBinaryOperator(BinaryOperator::kEq, false,
-                                        (*operand)->type->Is64BitScalar()),
+                                        (*operand)->type->size() == 8),
                       expr);
       return res;
     }
@@ -1419,10 +1449,10 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitCastExpr(
         ctx_.WriteInstr("{} =w ext{} {}", word, GetExtSuffix(*src),
                         val.value());
 
-        if (dst->Is64BitScalar()) {
+        if (dst->size() == 8) {
           // Extend the word to the QBE long width.
-          ctx_.WriteInstr("{} =l ext{}w {}", res, is_unsigned(*src) ? 'u' : 's',
-                          word);
+          ctx_.WriteInstr("{} =l ext{}w {}", res,
+                          GetSignSuffix(!is_unsigned(*src)), word);
           return res;
         }
 
@@ -1430,8 +1460,7 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitCastExpr(
       }
 
       // Extend a 32-bit integer to 64 bits.
-      ctx_.WriteInstr("{} =l ext{}w {}", res, is_unsigned(*src) ? 'u' : 's',
-                      val.value());
+      ctx_.WriteInstr("{} =l ext{}w {}", res, GetSignSuffix(*src), val.value());
       return res;
     }
 
@@ -1443,7 +1472,7 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitCastExpr(
         // Narrow integers are represented using QBE's word width.
         auto narrow_src = val.value();
 
-        if (src->Is64BitScalar()) {
+        if (src->size() == 8) {
           // Discard the upper 32 bits.
           narrow_src = ctx_.CreateNextFuncScopeTempSigil();
           ctx_.WriteInstr("{} =w copy {}", narrow_src, val.value());
@@ -1476,7 +1505,7 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitBinaryExpr(
         bin_expr.lhs->type->IsUnsigned() || bin_expr.type->IsUnsigned();
     ctx_.WriteInstr("{} ={} {} {}, {}", res, GetRegType(*bin_expr.type),
                     GetBinaryOperator(bin_expr.op, is_unsigned,
-                                      bin_expr.lhs->type->Is64BitScalar()),
+                                      bin_expr.lhs->type->size() == 8),
                     lhs, rhs);
     return res;
   };
@@ -1510,8 +1539,7 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitBinaryExpr(
                                                      : BinaryOperator::kEq;
       ctx_.WriteInstr(
           "{} =w {} {}, 0", lhs_res,
-          GetBinaryOperator(op, false, bin_expr.lhs->type->Is64BitScalar()),
-          lhs);
+          GetBinaryOperator(op, false, bin_expr.lhs->type->size() == 8), lhs);
       ctx_.WriteInstr("jnz {}, {}, {}", lhs_res, rhs_label,
                       short_circuit_label);
       ctx_.WriteLabel(rhs_label);
@@ -1519,7 +1547,7 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitBinaryExpr(
       const auto rhs = Visit(*bin_expr.rhs).value();
       ctx_.WriteInstr("{} =w {} {}, 0", res,
                       GetBinaryOperator(BinaryOperator::kNeq, false,
-                                        bin_expr.rhs->type->Is64BitScalar()),
+                                        bin_expr.rhs->type->size() == 8),
                       rhs);
       ctx_.WriteInstr("jmp {}", end_label);
       ctx_.WriteLabel(short_circuit_label);
@@ -1539,10 +1567,10 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitBinaryExpr(
         }
         const auto ptr = Visit(*lhs).value();
         auto ext_index = Visit(*rhs).value();
-        if (!rhs->type->Is64BitScalar()) {
+        if (rhs->type->size() != 8) {
           const auto extended = ctx_.CreateNextFuncScopeTempSigil();
           ctx_.WriteInstr("{} =l ext{}w {}", extended,
-                          rhs->type->IsUnsigned() ? 'u' : 's', ext_index);
+                          GetSignSuffix(*rhs->type), ext_index);
           ext_index = extended;
         }
 
@@ -1566,10 +1594,10 @@ std::optional<Sigil> QbeExprCodeGenerator::VisitBinaryExpr(
         if (rhs->type->IsInteger()) {
           const auto ptr = Visit(*lhs).value();
           auto ext_index = Visit(*rhs).value();
-          if (!rhs->type->Is64BitScalar()) {
+          if (rhs->type->size() != 8) {
             const auto extended = ctx_.CreateNextFuncScopeTempSigil();
             ctx_.WriteInstr("{} =l ext{}w {}", extended,
-                            rhs->type->IsUnsigned() ? 'u' : 's', ext_index);
+                            GetSignSuffix(*rhs->type), ext_index);
             ext_index = extended;
           }
 

@@ -61,11 +61,6 @@ bool Type::IsUnsigned() const noexcept {
   return Is<UCharType, UShortType, UInt32Type, ULongType, ULongLongType>();
 }
 
-bool Type::Is64BitScalar() const noexcept {
-  return IsScalar() &&
-         size() == 8;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
-}
-
 int Type::IntegerRank() const noexcept {
   assert(IsInteger() && "not an integer type");
 
@@ -82,7 +77,7 @@ int Type::IntegerRank() const noexcept {
     return 4;
   }
   if (Is<LongLongType, ULongLongType>()) {
-    return 5;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
+    return 5;  // NOLINT(readability-magic-numbers)
   }
   return 0;
 }
@@ -190,7 +185,7 @@ bool LongType::IsEqual(const Type& that) const noexcept {
 }
 
 std::size_t LongType::size() const {
-  return 8;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
+  return 8;
 }
 
 std::string LongType::ToString() const {
@@ -210,7 +205,7 @@ bool ULongType::IsEqual(const Type& that) const noexcept {
 }
 
 std::size_t ULongType::size() const {
-  return 8;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
+  return 8;
 }
 
 std::string ULongType::ToString() const {
@@ -230,7 +225,7 @@ bool LongLongType::IsEqual(const Type& that) const noexcept {
 }
 
 std::size_t LongLongType::size() const {
-  return 8;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
+  return 8;
 }
 
 std::string LongLongType::ToString() const {
@@ -250,7 +245,7 @@ bool ULongLongType::IsEqual(const Type& that) const noexcept {
 }
 
 std::size_t ULongLongType::size() const {
-  return 8;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
+  return 8;
 }
 
 std::string ULongLongType::ToString() const {
@@ -361,7 +356,7 @@ bool PtrType::IsEqual(const Type& that) const noexcept {
 }
 
 std::size_t PtrType::size() const {
-  return 8;  // NOLINT(cppcoreguidelines-avoid-magic-numbers)
+  return 8;
 }
 
 std::string PtrType::ToString() const {

@@ -376,17 +376,18 @@ class LlvmInitializerGenerator
     // Scalar initialization.
     if (is_global) {
       assert(init.int_const_val);
-      if (type.IsCharacter()) {
-        return ctx_.builder.getInt8(*init.int_const_val);
+      switch (type.size()) {
+        case 1:
+          return ctx_.builder.getInt8(*init.int_const_val);
+        case 2:
+          return ctx_.builder.getInt16(*init.int_const_val);
+        case 4:
+          return ctx_.builder.getInt32(*init.int_const_val);
+        case 8:
+          return ctx_.builder.getInt64(*init.int_const_val);
+        default:
+          assert(false);
       }
-      if (type.Is<ShortType, UShortType>()) {
-        return ctx_.builder.getInt16(*init.int_const_val);
-      }
-      if (type.Is64BitScalar()) {
-        return ctx_.builder.getInt64(*init.int_const_val);
-      }
-      assert(type.IsInteger());
-      return ctx_.builder.getInt32(*init.int_const_val);
     }
     auto* val = expr_gen_.Visit(init);
     ctx_.builder.CreateStore(val, addr);

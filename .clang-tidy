@@ -9,8 +9,11 @@
 # -cppcoreguidelines-avoid-do-while:
 #   Clear for parsering "x (, x)*"-like rules.
 #
+# -cppcoreguidelines-avoid-magic-numbers:
+#   An alias of "readability-magic-numbers".
+#
 # -cppcoreguidelines-explicit-virtual-functions:
-#   It's an alias of "modernize-use-override".
+#   An alias of "modernize-use-override".
 #
 # -bugprone-unchecked-optional-access:
 #   Clang-tidy will crash due to unknown reasons.
@@ -30,6 +33,7 @@ Checks: >
   clang-analyzer-*,
   cppcoreguidelines-*,
   -cppcoreguidelines-avoid-do-while,
+  -cppcoreguidelines-avoid-magic-numbers,
   -cppcoreguidelines-explicit-virtual-functions,
   modernize-*,
   -modernize-use-trailing-return-type,
@@ -40,7 +44,7 @@ Checks: >
   readability-identifier-naming,
   readability-inconsistent-declaration-parameter-name,
   readability-isolate-declaration,
-  readability-magic-numbers
+  readability-magic-numbers,
   readability-misleading-indentation,
   readability-non-const-parameter,
   readability-qualified-auto,
@@ -74,4 +78,5 @@ CheckOptions:
   - { key: readability-identifier-naming.ValueTemplateParameterCase, value: lower_case }
   - { key: readability-implicit-bool-conversion.AllowIntegerConditions,  value: 1   }
   - { key: readability-implicit-bool-conversion.AllowPointerConditions,  value: 1   }
-  - { key: readability-function-cognitive-complexity.IgnoreMacros,  value: 1   }
+  - { key: readability-function-cognitive-complexity.IgnoreMacros,  value: 1 }
+  - { key: readability-magic-numbers.IgnorePowersOf2IntegerValues,  value: 1 }

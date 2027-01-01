@@ -1450,12 +1450,12 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
         if (unary_expr.type->IsUnsigned()) {
           // Unsigned negation is performed modulo 2^32 or 2^64.
           unary_expr.int_const_val =
-              unary_expr.type->Is64BitScalar()
+              unary_expr.type->size() == 8
                   ? static_cast<__int128>(static_cast<std::uint64_t>(-value))
                   : static_cast<__int128>(static_cast<std::uint32_t>(-value));
         } else {
           const __int128 min_val =
-              unary_expr.type->Is64BitScalar()
+              unary_expr.type->size() == 8
                   ? std::numeric_limits<std::int64_t>::min()
                   : std::numeric_limits<std::int32_t>::min();
           if (value != min_val) {
@@ -1668,7 +1668,7 @@ void TypeChecker::VisitBinaryExpr(BinaryExprNode& bin_expr) {
   const __int128 lhs = *FoldCastConst_(*bin_expr.lhs->type, *bin_expr.lhs);
   const __int128 rhs = *FoldCastConst_(*bin_expr.rhs->type, *bin_expr.rhs);
   const bool is_unsigned = bin_expr.type->IsUnsigned();
-  const bool is_64 = bin_expr.type->Is64BitScalar();
+  const bool is_64 = bin_expr.type->size() == 8;
   const int int_width = is_64 ? 64 : 32;
   // Overflowing a signed integer is undefined behavior, thus not a constant
   // expression.
