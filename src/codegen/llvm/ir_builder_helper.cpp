@@ -58,7 +58,7 @@ llvm::Type* LLVMIRBuilderHelper::GetOrCreateLLVMType(const Type& type) {
     return builder_.getVoidTy();
   } else if (type.Is<ShortType, UShortType>()) {
     return builder_.getInt16Ty();
-  } else if (type.Is<Int32Type, UInt32Type, EnumType>()) {
+  } else if (type.Is<IntType, UIntType, EnumType>()) {
     return builder_.getInt32Ty();
   } else if (type.Is<LongType, ULongType, LongLongType, ULongLongType>()) {
     return builder_.getInt64Ty();

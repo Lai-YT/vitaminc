@@ -179,10 +179,10 @@ std::optional<__int128> TypeChecker::FoldCastConst_(
   if (target_type.Is<UShortType>()) {
     return static_cast<__int128>(static_cast<std::uint16_t>(val));
   }
-  if (target_type.Is<UInt32Type>()) {
+  if (target_type.Is<UIntType>()) {
     return static_cast<__int128>(static_cast<std::uint32_t>(val));
   }
-  if (target_type.Is<Int32Type, EnumType>()) {
+  if (target_type.Is<IntType, EnumType>()) {
     return static_cast<__int128>(static_cast<std::int32_t>(val));
   }
   if (target_type.Is<ULongType, ULongLongType>()) {
@@ -201,8 +201,8 @@ void TypeChecker::ConvertIfNeeded_(const Type& target_type,
     return;
   }
   // Treat `enum` and `int` as representationally identical.
-  if (expr->type->Is<Int32Type, EnumType>() &&
-      target_type.Is<Int32Type, EnumType>()) {
+  if (expr->type->Is<IntType, EnumType>() &&
+      target_type.Is<IntType, EnumType>()) {
     return;
   }
   auto const_val = FoldCastConst_(target_type, *expr);
@@ -256,7 +256,7 @@ void TypeChecker::PromoteIfNeeded_(NonNullUniquePtr<ExprNode>& expr) {
   // The integer promotions preserve value including sign. This implementation's
   // int can represent every value of both short types.
   if (expr->type->IsCharacter() || expr->type->Is<ShortType, UShortType>()) {
-    ConvertIfNeeded_(Int32Type{}, expr);
+    ConvertIfNeeded_(IntType{}, expr);
   }
 }
 
@@ -278,9 +278,9 @@ NonNullUniquePtr<Type> TypeChecker::UsualArithmeticConvert_(
 
   // * If both operands have the same type, then no further conversion is
   // needed.
-  if (lhs->type->Is<Int32Type, EnumType>() &&
-      rhs->type->Is<Int32Type, EnumType>()) {
-    return convert_operands(MakeNonNullUniquePtr<Int32Type>());
+  if (lhs->type->Is<IntType, EnumType>() &&
+      rhs->type->Is<IntType, EnumType>()) {
+    return convert_operands(MakeNonNullUniquePtr<IntType>());
   }
   if (lhs->type->IsEqual(*rhs->type)) {
     return lhs->type->Clone();
@@ -323,7 +323,7 @@ NonNullUniquePtr<Type> TypeChecker::UsualArithmeticConvert_(
     if (signed_type.Is<LongType>()) {
       return MakeNonNullUniquePtr<ULongType>();
     }
-    return MakeNonNullUniquePtr<UInt32Type>();
+    return MakeNonNullUniquePtr<UIntType>();
   };
   // * Otherwise, both operands are converted to the unsigned integer type
   // corresponding to the type of the operand with signed integer type.
@@ -1069,7 +1069,7 @@ void TypeChecker::VisitIntConstExpr(IntConstExprNode& int_expr) {
   // 6.4.4.1p5: An unsuffixed decimal constant has the first of int, long int,
   // long long int in which its value can be represented.
   if (IsInRange<std::int32_t>(int_expr.val)) {
-    int_expr.type = MakeNonNullUniquePtr<Int32Type>();
+    int_expr.type = MakeNonNullUniquePtr<IntType>();
   } else if (IsInRange<std::int64_t>(int_expr.val)) {
     int_expr.type = MakeNonNullUniquePtr<LongType>();
   } else {
@@ -1387,7 +1387,7 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
       }
       // The value of the result is implementation-defined, and its type (an
       // unsigned integer type) is `size_t`, ...
-      unary_expr.type = MakeNonNullUniquePtr<UInt32Type>();
+      unary_expr.type = MakeNonNullUniquePtr<UIntType>();
       break;
     case UnaryOperator::kPos:
     case UnaryOperator::kNeg:
@@ -1422,7 +1422,7 @@ void TypeChecker::VisitUnaryExpr(UnaryExprNode& unary_expr) {
       if (!(*operand)->type->IsScalar()) {
         error_invalid_argument();
       }
-      unary_expr.type = MakeNonNullUniquePtr<Int32Type>();
+      unary_expr.type = MakeNonNullUniquePtr<IntType>();
       break;
   }
 
@@ -1566,7 +1566,7 @@ void TypeChecker::VisitBinaryExpr(BinaryExprNode& bin_expr) {
       // Is pointer arithemtic.
       if (is_ptr_to_obj(lhs_type) && is_ptr_to_obj(rhs_type) &&
           lhs_type.IsEqual(rhs_type)) {
-        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<IntType>();
         break;
       }
       if (is_ptr_to_obj(lhs_type) && rhs_type.IsInteger()) {
@@ -1601,11 +1601,11 @@ void TypeChecker::VisitBinaryExpr(BinaryExprNode& bin_expr) {
       //   compatible incomplete types.
       if (lhs_type.IsReal() && rhs_type.IsReal()) {
         UsualArithmeticConvert_(bin_expr.lhs, bin_expr.rhs);
-        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<IntType>();
         break;
       }
       if (is_ptr_to_obj(lhs_type) && lhs_type.IsEqual(rhs_type)) {
-        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<IntType>();
         break;
       }
       error_invalid_operand();
@@ -1620,12 +1620,12 @@ void TypeChecker::VisitBinaryExpr(BinaryExprNode& bin_expr) {
       // * one operand is a pointer and the other is a null pointer constant.
       if (lhs_type.IsArithmetic() && rhs_type.IsArithmetic()) {
         UsualArithmeticConvert_(bin_expr.lhs, bin_expr.rhs);
-        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<IntType>();
         break;
       }
       if (lhs_type.Is<PtrType>() && rhs_type.Is<PtrType>() &&
           lhs_type.IsConvertibleTo(rhs_type)) {
-        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<IntType>();
         break;
       }
       error_invalid_operand();
@@ -1640,7 +1640,7 @@ void TypeChecker::VisitBinaryExpr(BinaryExprNode& bin_expr) {
     case BinaryOperator::kLor:
     case BinaryOperator::kLand:
       if (lhs_type.IsScalar() && rhs_type.IsScalar()) {
-        bin_expr.type = MakeNonNullUniquePtr<Int32Type>();
+        bin_expr.type = MakeNonNullUniquePtr<IntType>();
         break;
       }
       error_invalid_operand();

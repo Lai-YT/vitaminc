@@ -359,11 +359,11 @@ Parser::TypeSpec Parser::TypeSpecifier_() {
     case kInt:
     case kSigned:
     case kSigned + kInt:
-      return MakeNonNullUniquePtr<Int32Type>();
+      return MakeNonNullUniquePtr<IntType>();
 
     case kUnsigned:
     case kUnsigned + kInt:
-      return MakeNonNullUniquePtr<UInt32Type>();
+      return MakeNonNullUniquePtr<UIntType>();
 
     case kShort:
     case kShort + kInt:

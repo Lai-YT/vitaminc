@@ -35,7 +35,7 @@ bool Type::IsCharacter() const noexcept {
 }
 
 bool Type::IsInteger() const noexcept {
-  return Is<ShortType, UShortType, Int32Type, UInt32Type, LongType, ULongType,
+  return Is<ShortType, UShortType, IntType, UIntType, LongType, ULongType,
             LongLongType, ULongLongType, EnumType>() ||
          IsCharacter();
 }
@@ -53,12 +53,12 @@ bool Type::IsScalar() const noexcept {
 }
 
 bool Type::IsSigned() const noexcept {
-  return Is<CharType, SCharType, ShortType, Int32Type, LongType, LongLongType,
+  return Is<CharType, SCharType, ShortType, IntType, LongType, LongLongType,
             EnumType>();
 }
 
 bool Type::IsUnsigned() const noexcept {
-  return Is<UCharType, UShortType, UInt32Type, ULongType, ULongLongType>();
+  return Is<UCharType, UShortType, UIntType, ULongType, ULongLongType>();
 }
 
 int Type::IntegerRank() const noexcept {
@@ -70,7 +70,7 @@ int Type::IntegerRank() const noexcept {
   if (Is<ShortType, UShortType>()) {
     return 2;
   }
-  if (Is<Int32Type, UInt32Type, EnumType>()) {
+  if (Is<IntType, UIntType, EnumType>()) {
     return 3;
   }
   if (Is<LongType, ULongType>()) {
@@ -140,43 +140,43 @@ bool UShortType::ConvertibleHook_(const Type& that) const noexcept {
   return that.IsArithmetic();
 }
 
-bool Int32Type::IsEqual(const Type& that) const noexcept {
-  return that.Is<Int32Type>();
+bool IntType::IsEqual(const Type& that) const noexcept {
+  return that.Is<IntType>();
 }
 
-std::size_t Int32Type::size() const {
+std::size_t IntType::size() const {
   return 4;
 }
 
-std::string Int32Type::ToString() const {
+std::string IntType::ToString() const {
   return "int";
 }
 
-NonNullUniquePtr<Type> Int32Type::Clone() const {
-  return MakeNonNullUniquePtr<Int32Type>();
+NonNullUniquePtr<Type> IntType::Clone() const {
+  return MakeNonNullUniquePtr<IntType>();
 }
 
-bool Int32Type::ConvertibleHook_(const Type& that) const noexcept {
+bool IntType::ConvertibleHook_(const Type& that) const noexcept {
   return that.IsArithmetic();
 }
 
-bool UInt32Type::IsEqual(const Type& that) const noexcept {
-  return that.Is<UInt32Type>();
+bool UIntType::IsEqual(const Type& that) const noexcept {
+  return that.Is<UIntType>();
 }
 
-std::size_t UInt32Type::size() const {
+std::size_t UIntType::size() const {
   return 4;
 }
 
-std::string UInt32Type::ToString() const {
+std::string UIntType::ToString() const {
   return "unsigned int";
 }
 
-NonNullUniquePtr<Type> UInt32Type::Clone() const {
-  return MakeNonNullUniquePtr<UInt32Type>();
+NonNullUniquePtr<Type> UIntType::Clone() const {
+  return MakeNonNullUniquePtr<UIntType>();
 }
 
-bool UInt32Type::ConvertibleHook_(const Type& that) const noexcept {
+bool UIntType::ConvertibleHook_(const Type& that) const noexcept {
   return that.IsArithmetic();
 }
 
@@ -795,7 +795,7 @@ bool EnumType::IsEqual(const Type& that) const noexcept {
 }
 
 std::size_t EnumType::size() const {
-  return Int32Type{}.size();
+  return IntType{}.size();
 }
 
 std::string EnumType::ToString() const {

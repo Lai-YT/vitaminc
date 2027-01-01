@@ -149,7 +149,7 @@ class UShortType : public Type {
 };
 
 /// @brief A signed 32-bit integer type.
-class Int32Type : public Type {
+class IntType : public Type {
  public:
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;
@@ -161,7 +161,7 @@ class Int32Type : public Type {
 };
 
 /// @brief An unsigned 32-bit integer type.
-class UInt32Type : public Type {
+class UIntType : public Type {
  public:
   bool IsEqual(const Type& that) const noexcept override;
   std::size_t size() const override;

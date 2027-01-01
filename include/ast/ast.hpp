@@ -227,7 +227,7 @@ struct EnumConstDeclNode : public DeclNode {
   EnumConstDeclNode(Location loc, std::string id,
                     NullableUniquePtr<ExprNode> val_expr = {})
       : DeclNode{loc, NodeKind::kEnumConstDecl, std::move(id),
-                 MakeNonNullUniquePtr<Int32Type>()},
+                 MakeNonNullUniquePtr<IntType>()},
         val_expr{std::move(val_expr)} {}
 
   NullableUniquePtr<ExprNode> val_expr;
