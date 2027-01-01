@@ -20,6 +20,10 @@ struct S foo() {
 
 int vla(int n, int arr[sizeof(n)]);
 
+int* ret_null() {
+  return 0;
+}
+
 // CHECK: TransUnit <invalid loc>
 // CHECK-NEXT:   ExternDecl <1:1>
 // CHECK-NEXT:     DeclStmt <1:1>
@@ -66,4 +70,10 @@ int vla(int n, int arr[sizeof(n)]);
 // CHECK-NEXT:       FuncDecl <21:5> vla: int (int, int*)
 // CHECK-NEXT:         Param <21:13> n: int
 // CHECK-NEXT:         Param <21:20> arr: int*
+// CHECK-NEXT:  ExternDecl <23:1>
+// CHECK-NEXT:    FuncDecl <23:6> ret_null: int* () definition
+// CHECK-NEXT:      CompoundStmt <23:17>
+// CHECK-NEXT:        ReturnStmt <24:3>
+// CHECK-NEXT:          CastExpr <24:10> int*
+// CHECK-NEXT:            IntConstExpr <24:10> 0: int
 // CHECK-EMPTY:

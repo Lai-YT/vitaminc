@@ -922,7 +922,7 @@ void TypeChecker::VisitReturnStmt(ReturnStmtNode& ret_stmt) {
   if (func_return_type_->Is<VoidType>()) {
     ErrorAt_(ret_stmt.loc, "void function should not return a value");
   }
-  if (!expr->type->IsConvertibleTo(*func_return_type_)) {
+  if (!IsCompatibleAssignment(*func_return_type_, *expr)) {
     ErrorTypeAt_(
         expr->loc,
         "returning '{}' from a function with incompatible result type '{}'",
@@ -1228,7 +1228,7 @@ void TypeChecker::VisitFuncCallExpr(FuncCallExprNode& call_expr) {
 
     if (i < param_types.size()) {
       const auto& param_type = param_types.at(i);
-      if (!arg->type->IsConvertibleTo(*param_type)) {
+      if (!IsCompatibleAssignment(*param_type, *arg)) {
         ErrorAt_(
             arg->loc,
             "incompatible type for argument {}, expected '{}' but got '{}'", i,

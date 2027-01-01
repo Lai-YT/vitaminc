@@ -10,10 +10,15 @@ int variadic(int a, int b, ...) {
   return a + b;
 }
 
+int foo(int*) {
+  return 0;
+}
+
 int main() {
   int base = constant_five();
   int total = sum3(base, 2, 3);
-  return variadic(total, 4, 5);
+  int sum = variadic(total, 4, 5);
+  return foo(0);
 }
 
 // CHECK: TransUnit <invalid loc>
@@ -44,26 +49,38 @@ int main() {
 // CHECK-NEXT:             IdExpr <10:10> a: int
 // CHECK-NEXT:             IdExpr <10:14> b: int
 // CHECK-NEXT:   ExternDecl <13:1>
-// CHECK-NEXT:     FuncDecl <13:5> main: int () definition
-// CHECK-NEXT:       CompoundStmt <13:12>
-// CHECK-NEXT:         DeclStmt <14:3>
-// CHECK-NEXT:           VarDecl <14:7> base: int
-// CHECK-NEXT:             FuncCallExpr <14:14> int
-// CHECK-NEXT:               CastExpr <14:14> int (*)()
-// CHECK-NEXT:                 IdExpr <14:14> constant_five: int ()
-// CHECK-NEXT:         DeclStmt <15:3>
-// CHECK-NEXT:           VarDecl <15:7> total: int
-// CHECK-NEXT:             FuncCallExpr <15:15> int
-// CHECK-NEXT:               CastExpr <15:15> int (*)(int, int, int)
-// CHECK-NEXT:                 IdExpr <15:15> sum3: int (int, int, int)
-// CHECK-NEXT:               IdExpr <15:20> base: int
-// CHECK-NEXT:               IntConstExpr <15:26> 2: int
-// CHECK-NEXT:               IntConstExpr <15:29> 3: int
-// CHECK-NEXT:         ReturnStmt <16:3>
-// CHECK-NEXT:           FuncCallExpr <16:10> int
-// CHECK-NEXT:             CastExpr <16:10> int (*)(int, int, ...)
-// CHECK-NEXT:               IdExpr <16:10> variadic: int (int, int, ...)
-// CHECK-NEXT:             IdExpr <16:19> total: int
-// CHECK-NEXT:             IntConstExpr <16:26> 4: int
-// CHECK-NEXT:             IntConstExpr <16:29> 5: int
+// CHECK-NEXT:     FuncDecl <13:5> foo: int (int*) definition
+// CHECK-NEXT:       Param <13:9> : int*
+// CHECK-NEXT:       CompoundStmt <13:15>
+// CHECK-NEXT:         ReturnStmt <14:3>
+// CHECK-NEXT:           IntConstExpr <14:10> 0: int
+// CHECK-NEXT:   ExternDecl <17:1>
+// CHECK-NEXT:     FuncDecl <17:5> main: int () definition
+// CHECK-NEXT:       CompoundStmt <17:12>
+// CHECK-NEXT:         DeclStmt <18:3>
+// CHECK-NEXT:           VarDecl <18:7> base: int
+// CHECK-NEXT:             FuncCallExpr <18:14> int
+// CHECK-NEXT:               CastExpr <18:14> int (*)()
+// CHECK-NEXT:                 IdExpr <18:14> constant_five: int ()
+// CHECK-NEXT:         DeclStmt <19:3>
+// CHECK-NEXT:           VarDecl <19:7> total: int
+// CHECK-NEXT:             FuncCallExpr <19:15> int
+// CHECK-NEXT:               CastExpr <19:15> int (*)(int, int, int)
+// CHECK-NEXT:                 IdExpr <19:15> sum3: int (int, int, int)
+// CHECK-NEXT:               IdExpr <19:20> base: int
+// CHECK-NEXT:               IntConstExpr <19:26> 2: int
+// CHECK-NEXT:               IntConstExpr <19:29> 3: int
+// CHECK-NEXT:         DeclStmt <20:3>
+// CHECK-NEXT:           VarDecl <20:7> sum: int
+// CHECK-NEXT:             FuncCallExpr <20:13> int
+// CHECK-NEXT:               CastExpr <20:13> int (*)(int, int, ...)
+// CHECK-NEXT:                 IdExpr <20:13> variadic: int (int, int, ...)
+// CHECK-NEXT:               IdExpr <20:22> total: int
+// CHECK-NEXT:               IntConstExpr <20:29> 4: int
+// CHECK-NEXT:               IntConstExpr <20:32> 5: int
+// CHECK-NEXT:         ReturnStmt <21:3>
+// CHECK-NEXT:           FuncCallExpr <21:10> int
+// CHECK-NEXT:             CastExpr <21:10> int (*)(int*)
+// CHECK-NEXT:               IdExpr <21:10> foo: int (int*)
+// CHECK-NEXT:             IntConstExpr <21:14> 0: int
 // CHECK-EMPTY:
