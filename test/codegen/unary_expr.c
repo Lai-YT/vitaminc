@@ -17,6 +17,8 @@ int main(void) {
   printf("%d %d %d\n", ~-1, ~0, ~1);
   printf("%d %d %d\n", ~pos, ~zero, ~neg);
 
+  printf("%d\n", -4294967295U);
+
   return 0;
 }
 
@@ -28,3 +30,4 @@ int main(void) {
 // CHECK-NEXT: 0 1 0
 // CHECK-NEXT: 0 -1 -2
 // CHECK-NEXT: -6 -1 4
+// CHECK-NEXT: 1
