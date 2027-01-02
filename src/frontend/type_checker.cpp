@@ -1068,16 +1068,59 @@ void TypeChecker::VisitIdExpr(IdExprNode& id_expr) {
 }
 
 void TypeChecker::VisitIntConstExpr(IntConstExprNode& int_expr) {
-  // 6.4.4.1p5: An unsuffixed decimal constant has the first of int, long int,
-  // long long int in which its value can be represented.
-  if (IsInRange<std::int32_t>(int_expr.val)) {
-    int_expr.type = MakeNonNullUniquePtr<IntType>();
-  } else if (IsInRange<std::int64_t>(int_expr.val)) {
-    int_expr.type = MakeNonNullUniquePtr<LongType>();
-  } else {
+  // 6.4.4.1p5: Decimal constants select the first candidate type that can
+  // represent the value.
+  auto select_type = [&int_expr](auto type, bool can_represent) {
+    if (can_represent) {
+      int_expr.type = std::move(type);
+    }
+    return can_represent;
+  };
+  const auto value = int_expr.val;
+  bool selected = false;
+  switch (int_expr.suffix) {
+    case IntegerSuffix::kNone:
+      selected = select_type(MakeNonNullUniquePtr<IntType>(),
+                             IsInRange<std::int32_t>(value)) ||
+                 select_type(MakeNonNullUniquePtr<LongType>(),
+                             IsInRange<std::int64_t>(value)) ||
+                 select_type(MakeNonNullUniquePtr<LongLongType>(),
+                             IsInRange<std::int64_t>(value));
+      break;
+    case IntegerSuffix::kUnsigned:
+      selected = select_type(MakeNonNullUniquePtr<UIntType>(),
+                             IsInRange<std::uint32_t>(value)) ||
+                 select_type(MakeNonNullUniquePtr<ULongType>(),
+                             IsInRange<std::uint64_t>(value)) ||
+                 select_type(MakeNonNullUniquePtr<ULongLongType>(),
+                             IsInRange<std::uint64_t>(value));
+      break;
+    case IntegerSuffix::kLong:
+      selected = select_type(MakeNonNullUniquePtr<LongType>(),
+                             IsInRange<std::int64_t>(value)) ||
+                 select_type(MakeNonNullUniquePtr<LongLongType>(),
+                             IsInRange<std::int64_t>(value));
+      break;
+    case IntegerSuffix::kUnsignedLong:
+      selected = select_type(MakeNonNullUniquePtr<ULongType>(),
+                             IsInRange<std::uint64_t>(value)) ||
+                 select_type(MakeNonNullUniquePtr<ULongLongType>(),
+                             IsInRange<std::uint64_t>(value));
+      break;
+    case IntegerSuffix::kLongLong:
+      selected = select_type(MakeNonNullUniquePtr<LongLongType>(),
+                             IsInRange<std::int64_t>(value));
+      break;
+    case IntegerSuffix::kUnsignedLongLong:
+      selected = select_type(MakeNonNullUniquePtr<ULongLongType>(),
+                             IsInRange<std::uint64_t>(value));
+      break;
+  }
+  if (!selected) {
     ErrorAt_(int_expr.loc, "integer literal out of range");
   }
-  int_expr.int_const_val = int_expr.val;
+
+  int_expr.int_const_val = value;
 }
 
 void TypeChecker::VisitStrLiteralExpr(StrLiteralExprNode& str_expr) {

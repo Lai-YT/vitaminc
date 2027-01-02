@@ -1,5 +1,7 @@
 #include "frontend/lexer.hpp"
 
+#include <strings.h>
+
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -62,14 +64,14 @@ Token Lexer::NextToken() {
   assert(cursor_ < content_.size());
 
   // Keyword.
-  static auto keywords = std::array{
+  static constexpr auto kKeywords = std::array{
       "break",    "continue", "switch", "case", "default", "else",
       "for",      "do",       "if",     "int",  "long",    "short",
       "char",     "unsigned", "signed", "void", "return",  "while",
       "goto",     "struct",   "union",  "enum", "sizeof",  "auto",
       "register", "static",   "extern",
   };
-  for (auto& kw : keywords) {
+  for (const auto* kw : kKeywords) {
     auto len = std::strlen(kw);
     if (StartsWith_(kw) &&
         !std::isalnum(static_cast<unsigned char>(content_[cursor_ + len])) &&
@@ -117,7 +119,7 @@ Token Lexer::NextToken() {
 
   // Integer literal.
   if (std::isdigit(static_cast<unsigned char>(content_[cursor_]))) {
-    int len = 0;
+    std::size_t len = 0;
     while (std::isdigit(static_cast<unsigned char>(content_[cursor_ + len]))) {
       ++len;
     }
@@ -125,13 +127,52 @@ Token Lexer::NextToken() {
     std::uint64_t num = 0;
     auto [ptr, ec] = std::from_chars(
         std::next(content_.data(), static_cast<long>(cursor_)),
-        std::next(content_.data(), static_cast<long>(cursor_) + len), num);
+        std::next(content_.data(), static_cast<long>(cursor_ + len)), num);
     if (ec == std::errc::result_out_of_range) {
       ErrorAt(filename_, content_, loc_, "integer literal out of range");
     }
 
-    auto tok = MakeToken_(TokenKind::kNumber, len, num);
-    Advance_(len);
+    std::size_t suf_len = 0;
+    while (std::isalpha(
+               static_cast<unsigned char>(content_[cursor_ + len + suf_len])) ||
+           content_[cursor_ + len + suf_len] == '_') {
+      ++suf_len;
+    }
+
+    static constexpr auto kIntegerSuffixes =
+        std::array{"ull", "llu", "ll", "ul", "lu", "ll", "l", "u"};
+    auto suffix = std::string{};
+    for (const char* s : kIntegerSuffixes) {
+      if (std::strlen(s) == suf_len &&
+          strncasecmp(
+              std::next(content_.data(), static_cast<long>(cursor_ + len)), s,
+              suf_len) == 0) {
+        suffix = content_.substr(cursor_ + len, suf_len);
+        break;
+      }
+    }
+
+    // For the long long suffix, the two `l`s should have the same case.
+    for (std::size_t i = 1; i < suffix.size(); ++i) {
+      const char prev = suffix[i - 1];
+      const char curr = suffix[i];
+      if ((prev == 'l' || prev == 'L') && (curr == 'l' || curr == 'L') &&
+          prev != curr) {
+        suffix.clear();
+        break;
+      }
+    }
+
+    if (suffix.empty() && suf_len != 0) {
+      Advance_(len);
+      ErrorAt(filename_, content_, loc_,
+              "invalid suffix '{}' on integer constant",
+              content_.substr(cursor_, suf_len));
+    }
+
+    auto tok =
+        MakeToken_(TokenKind::kNumber, len + suf_len, num, std::move(suffix));
+    Advance_(len + suf_len);
     return tok;
   }
 
@@ -244,14 +285,15 @@ Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len) {
   return Token{kind, loc_, content_.substr(cursor_, lex_len)};
 }
 
-Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len,
-                        std::uint64_t num) {
-  return Token{kind, loc_, content_.substr(cursor_, lex_len), num};
+Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len, std::uint64_t num,
+                        std::string suffix) {
+  return Token{kind, loc_, content_.substr(cursor_, lex_len), num,
+               std::move(suffix)};
 }
 
 Token Lexer::MakeToken_(TokenKind kind, std::size_t lex_len, std::string str) {
-  return Token{kind, loc_, content_.substr(cursor_, lex_len), 0,
-               std::move(str)};
+  return Token{kind, loc_, content_.substr(cursor_, lex_len),
+               0,    "",   std::move(str)};
 }
 
 void Lexer::Advance_(std::size_t len) {

@@ -472,14 +472,25 @@ struct IdExprNode : public ExprNode {
   const VarDeclNode* decl_ref = nullptr;
 };
 
+enum class IntegerSuffix : std::uint8_t {
+  kNone,
+  kUnsigned,
+  kLong,
+  kUnsignedLong,
+  kLongLong,
+  kUnsignedLongLong,
+};
+
 struct IntConstExprNode : public ConstExprNode {
-  IntConstExprNode(Location loc, __int128 val)
-      : ConstExprNode{loc, NodeKind::kIntConstExpr}, val{val} {}
+  IntConstExprNode(Location loc, __int128 val,
+                   IntegerSuffix suffix = IntegerSuffix::kNone)
+      : ConstExprNode{loc, NodeKind::kIntConstExpr}, val{val}, suffix{suffix} {}
 
   /// @brief The integer constant value.
   /// @note Held as `__int128` so both signed and unsigned 64-bit values
   /// (`[-2^63, 2^64 - 1]`) are represented by their exact mathematical value.
   __int128 val;
+  IntegerSuffix suffix;
 };
 
 struct StrLiteralExprNode : public ExprNode {

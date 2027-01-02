@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -1337,7 +1338,26 @@ NonNullUniquePtr<IdExprNode> Parser::Id_() {
 
 NonNullUniquePtr<ExprNode> Parser::Constant_() {
   const Token num = ExpectNum_();
-  return MakeNonNullUniquePtr<IntConstExprNode>(num.loc, num.num);
+  auto suffix = num.suffix;
+  std::transform(suffix.begin(), suffix.end(), suffix.begin(), [](char ch) {
+    return static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  });
+
+  auto suffix_kind = IntegerSuffix::kNone;
+  if (suffix == "u") {
+    suffix_kind = IntegerSuffix::kUnsigned;
+  } else if (suffix == "l") {
+    suffix_kind = IntegerSuffix::kLong;
+  } else if (suffix == "ul" || suffix == "lu") {
+    suffix_kind = IntegerSuffix::kUnsignedLong;
+  } else if (suffix == "ll") {
+    suffix_kind = IntegerSuffix::kLongLong;
+  } else if (suffix == "ull" || suffix == "llu") {
+    suffix_kind = IntegerSuffix::kUnsignedLongLong;
+  } else if (!suffix.empty()) {
+    assert(false);
+  }
+  return MakeNonNullUniquePtr<IntConstExprNode>(num.loc, num.num, suffix_kind);
 }
 
 NonNullUniquePtr<ExprNode> Parser::StringLiteral_() {

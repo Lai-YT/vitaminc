@@ -28,6 +28,8 @@ struct Token {
 
   /// @note Only meaningful when token is of numbers in range [0, 2^64 - 1].
   std::uint64_t num = 0;
+  /// @brief The suffix of the integer constants, if any.
+  std::string suffix{};
 
   /// @note Only meaningful when token is a string literal (decoded contents
   /// without surrounding quotes).
@@ -59,7 +61,8 @@ class Lexer {
   bool StartsWith_(std::string_view prefix) const;
 
   Token MakeToken_(TokenKind, std::size_t lex_len);
-  Token MakeToken_(TokenKind, std::size_t lex_len, std::uint64_t num);
+  Token MakeToken_(TokenKind, std::size_t lex_len, std::uint64_t num,
+                   std::string suffix = "");
   Token MakeToken_(TokenKind, std::size_t lex_len, std::string str);
 
   std::string filename_;
